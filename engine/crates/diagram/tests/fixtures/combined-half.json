@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "bb", "type": "wokwi-breadboard-half", "attrs": {} },
+    { "id": "esp", "type": "board-esp32-devkit-c-v4", "attrs": {} },
+    { "id": "led", "type": "wokwi-led", "attrs": { "color": "red" } },
+    { "id": "res", "type": "wokwi-resistor", "attrs": { "value": "220" } },
+    { "id": "button", "type": "wokwi-pushbutton", "attrs": { "color": "green" } }
+  ],
+  "connections": [
+    [ "esp:2", "bb:1t.a", "green", [] ],
+    [ "led:A", "bb:1t.e", "green", [] ],
+    [ "led:C", "res:1", "green", [] ],
+    [ "res:2", "bb:2b.f", "green", [] ],
+    [ "esp:GND.1", "bb:2b.j", "black", [] ],
+    [ "esp:4", "bb:10t.a", "green", [] ],
+    [ "button:1.l", "bb:10t.e", "green", [] ],
+    [ "button:2.l", "bb:11t.a", "green", [] ],
+    [ "esp:GND.2", "bb:11t.e", "black", [] ]
+  ]
+}
