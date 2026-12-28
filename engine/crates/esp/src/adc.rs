@@ -40,6 +40,8 @@ fn convert(model: Model, attenuation: usize, millivolts: f64) -> f64 {
     let ((at, reading), bend) = match model {
         Model::C3 => (C3_CALIBRATION[attenuation], C3_BEND[attenuation]),
         Model::C6 => (C6_CALIBRATION[attenuation], C6_BEND[attenuation]),
+        Model::S3 => unreachable!("the S3 has its own converters: `s3/sar.rs`"),
+        Model::Esp32 => unreachable!("it has another converter"),
     };
     let slope = at as f64 / reading as f64;
     let seen = |raw: f64| {
@@ -347,6 +349,8 @@ mod tests {
         let ((mv, reading), bend) = match model {
             Model::C3 => (C3_CALIBRATION[attenuation], C3_BEND[attenuation]),
             Model::C6 => (C6_CALIBRATION[attenuation], C6_BEND[attenuation]),
+            Model::S3 => unreachable!("it has its own converters"),
+            Model::Esp32 => unreachable!("it has another converter"),
         };
         let line = raw * (65536 * mv as u64 / reading as u64) / 65536;
         let term = |(i, k): (usize, &f64)| (k.abs() * (line as f64).powi(i as i32)) as i64 * k.signum() as i64;

@@ -10,7 +10,7 @@ use silicon::mem::Mem;
 use silicon::time::Ps;
 use std::sync::OnceLock;
 
-type Block = [u8; 16];
+pub(crate) type Block = [u8; 16];
 
 /// Twice a number of the field of FIPS 197, 4.2.
 fn double(a: u8) -> u8 {
@@ -54,12 +54,12 @@ fn boxes() -> &'static Boxes {
 }
 
 /// An expanded key.
-struct Key {
+pub(crate) struct Key {
     words: Vec<[u8; 4]>,
 }
 
 impl Key {
-    fn new(key: &[u8]) -> Key {
+    pub(crate) fn new(key: &[u8]) -> Key {
         let substitute = |word: [u8; 4]| word.map(|byte| boxes().forward[byte as usize]);
         let length = key.len() / 4;
         let mut words: Vec<[u8; 4]> = key.chunks(4).map(|word| word.try_into().unwrap()).collect();
@@ -90,7 +90,7 @@ impl Key {
         }
     }
 
-    fn encrypt(&self, block: &mut Block) {
+    pub(crate) fn encrypt(&self, block: &mut Block) {
         self.add(0, block);
         for round in 1..=self.rounds() {
             *block = std::array::from_fn(|i| boxes().forward[block[(i + 4 * (i % 4)) % 16] as usize]);
@@ -101,7 +101,7 @@ impl Key {
         }
     }
 
-    fn decrypt(&self, block: &mut Block) {
+    pub(crate) fn decrypt(&self, block: &mut Block) {
         for round in (1..=self.rounds()).rev() {
             self.add(round, block);
             if round < self.rounds() {
@@ -165,7 +165,11 @@ pub struct Aes {
 impl Aes {
     pub fn new(s: &Sys) -> Aes {
         Aes {
-            irq: s.of(c3::ETS_AES_INTR_SOURCE, c6::ETS_AES_INTR_SOURCE),
+            irq: s.each(
+                c3::ETS_AES_INTR_SOURCE,
+                c6::ETS_AES_INTR_SOURCE,
+                s3::ETS_AES_INTR_SOURCE,
+            ),
             r: [0; SIZE as usize / 4],
             state: IDLE,
             busy: 0,

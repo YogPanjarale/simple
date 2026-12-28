@@ -1,4 +1,5 @@
-//! Espressif's ESP32-C3 and ESP32-C6: one RISC-V core, started by the chip's own mask ROM.
+//! Espressif's ESP32-C3 and ESP32-C6 with one RISC-V core, and the ESP32-S3 and the first ESP32
+//! with two Xtensa cores. Each is started by its own mask ROM.
 
 mod adc;
 mod aes;
@@ -7,6 +8,8 @@ mod c3;
 mod c6;
 mod csr;
 mod debug;
+mod driver;
+mod esp32;
 mod flash;
 mod gdma;
 mod hmac;
@@ -17,13 +20,16 @@ mod ledc;
 mod low;
 mod misc;
 mod mspi;
+mod network;
 pub mod packages;
 mod pins;
 mod power;
+mod radio;
 mod reg;
 mod regs;
 mod rmt;
 mod rsa;
+mod s3;
 mod sha;
 mod sleep;
 mod soc;
@@ -33,9 +39,15 @@ mod systimer;
 mod timg;
 mod trace;
 mod twai;
+mod two_cores;
 mod uart;
 mod usb;
 
+pub use esp32::Esp32;
+pub use network::AccessPoint;
+pub use power::Rate;
+pub use radio::{Content, Frame};
+pub use s3::Esp32S3;
 pub use sys::Model;
 
 use csr::Csrs;
@@ -45,7 +57,8 @@ use silicon::chip::{Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, S
 use silicon::core::{Bus, Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER, US};
-use soc::{Soc, FLASH_AT, ROM_END};
+use soc::{Soc, ROM_END};
+use std::collections::HashMap;
 use sys::{Reset, Scope};
 
 const RESET_VECTOR: u32 = 0x4000_0000;
@@ -107,6 +120,15 @@ impl Default for Parts {
     }
 }
 
+impl Parts {
+    fn check(&self) -> Result<(), String> {
+        if self.flash != 0 && (!self.flash.is_power_of_two() || !(1 << 19..=1 << 24).contains(&self.flash)) {
+            return Err(format!("no flash chip for this has {} bytes", self.flash));
+        }
+        Ok(())
+    }
+}
+
 struct Files {
     rom: &'static [u8],
     /// Functions of the ROM, by address.
@@ -146,6 +168,8 @@ pub struct Esp {
     meter: Meter,
     /// Entry of ESP-IDF's panic handler, if the program has one.
     panic_handler: Option<u32>,
+    /// Functions of the program's Wi-Fi driver, which the model replaces.
+    hooks: HashMap<u32, driver::Hook>,
     /// A debugger is attached.
     debugged: bool,
     /// The run is to end after one instruction.
@@ -156,12 +180,12 @@ pub struct Esp {
 
 impl Esp {
     pub fn new(model: Model, parts: Parts) -> Result<Esp, String> {
-        if parts.flash != 0 && (!parts.flash.is_power_of_two() || !(1 << 19..=1 << 24).contains(&parts.flash)) {
-            return Err(format!("no flash chip for this has {} bytes", parts.flash));
-        }
+        parts.check()?;
         let (files, costs, supplies) = match model {
             Model::C3 => (&C3_FILES, COSTS_C3, 4),
             Model::C6 => (&C6_FILES, COSTS_C6, 5),
+            Model::S3 => return Err("the ESP32-S3 is an `Esp32S3`".into()),
+            Model::Esp32 => return Err("this chip is `Esp32`, not `Esp`".into()),
         };
         let extensions = Extensions {
             a: model == Model::C6,
@@ -173,10 +197,6 @@ impl Esp {
         cpu.always_vectored = true;
         let mut soc = Soc::new(model, files.rom, parts.flash);
         soc.s.xtal32k = parts.slow_crystal.unwrap_or(0) as u64;
-        let symbol = |line: &'static str| {
-            let (address, name) = line.split_once(' ')?;
-            Some((u32::from_str_radix(address, 16).ok()?, name))
-        };
         let mut chip = Esp {
             soc,
             cpu,
@@ -188,10 +208,11 @@ impl Esp {
             powered: true,
             held_in_reset: false,
             image: Image::default(),
-            rom_symbols: files.symbols.lines().filter_map(symbol).collect(),
+            rom_symbols: trace::rom_symbols(files.symbols),
             busy: 0,
             meter: Meter::default(),
             panic_handler: None,
+            hooks: HashMap::new(),
             debugged: false,
             single: false,
             halted: None,
@@ -226,6 +247,7 @@ impl Esp {
     pub fn set_symbols(&mut self, image: &Image) {
         self.panic_handler = image.symbol("esp_panic_handler").map(|symbol| symbol.address);
         self.image = image.clone();
+        self.find_driver(image);
     }
 
     /// What the program has sent over its USB serial port since the last call. A computer is
@@ -348,6 +370,10 @@ impl Esp {
             // A step ends after one instruction, or with the halt that instruction brought.
             self.halted = halt.or(self.single.then_some(Halt::Breakpoint));
         }
+        // Functions are entered and left by jumps only.
+        if !self.hooks.is_empty() && self.cpu.pc.wrapping_sub(at) > 4 {
+            self.run_driver();
+        }
     }
 
     fn report_fault(&mut self, pc: u32, cause: u32, value: u32) {
@@ -375,19 +401,7 @@ impl Esp {
 
     /// An address with its function and line, if the program came with symbols.
     fn place(&self, address: u32) -> String {
-        if (RESET_VECTOR..ROM_END).contains(&address) {
-            let after = self.rom_symbols.partition_point(|symbol| symbol.0 <= address);
-            let name = after.checked_sub(1).map_or("start", |index| self.rom_symbols[index].1);
-            return format!("{address:#010x} {name} (ROM)");
-        }
-        let mut place = match self.image.lookup(address) {
-            Some((name, offset)) => format!("{name}+{offset:#x}"),
-            None => format!("{address:#010x}"),
-        };
-        if let Some(line) = self.image.line(address) {
-            place += &format!(" ({}:{})", line.file, line.line);
-        }
-        place
+        trace::place(address, RESET_VECTOR..ROM_END, &self.rom_symbols, &self.image)
     }
 
     /// The processor stands still: reset, wake-up or sleep of the whole chip, or `wfi`.
@@ -458,10 +472,6 @@ impl Esp {
             self.soc.pins.power_off(&mut self.soc.s);
         }
         self.weigh();
-    }
-
-    fn program(&mut self, at: u32, bytes: &[u8]) {
-        self.soc.mem.load(FLASH_AT + at, bytes).expect("checked by the caller");
     }
 }
 
@@ -555,33 +565,8 @@ impl Chip for Esp {
 
     /// Takes an ELF file, an application image, or an image of the whole flash from address 0.
     fn load(&mut self, image: &Image) -> Result<(), String> {
-        let size = self.soc.flash.size;
-        let too_large = |bytes: usize| format!("the program needs {bytes} bytes of flash, the chip has {size}");
-        let raw = match &image.segments[..] {
-            [only] if only.load < size && image.symbols.is_empty() => Some(only),
-            _ => None,
-        };
-        let app = match raw {
-            Some(raw) if raw.load != 0 || !image::is_application(&raw.bytes) => {
-                if raw.load as usize + raw.bytes.len() > size as usize {
-                    return Err(too_large(raw.load as usize + raw.bytes.len()));
-                }
-                self.soc.flash.erase_all(&mut self.soc.mem);
-                self.program(raw.load, &raw.bytes);
-                None
-            }
-            Some(raw) => Some(raw.bytes.clone()),
-            None => Some(image::from_elf(image, self.soc.s.model, size >> 20)?),
-        };
-        if let Some(app) = app {
-            if app.len() + image::APP_AT as usize > size as usize {
-                return Err(too_large(app.len() + image::APP_AT as usize));
-            }
-            self.soc.flash.erase_all(&mut self.soc.mem);
-            self.program(0, &image::bootloader(self.files.boot, size >> 20));
-            self.program(0x8000, &image::partitions(size));
-            self.program(image::APP_AT, &app);
-        }
+        let soc = &mut self.soc;
+        image::install(image, soc.s.model, self.files.boot, &mut soc.flash, &mut soc.mem)?;
         self.set_symbols(image);
         if self.powered {
             self.start(POWER_ON);

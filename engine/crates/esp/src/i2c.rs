@@ -1,5 +1,6 @@
 //! The I2C controller, the same on the C3 and the C6 except for the clock divider, which the C6
-//! keeps in PCR. A list of commands drives the bus as master; as target it answers to its address.
+//! keeps in PCR. The ESP32 has two of an older make: sixteen commands with other codes, no divider,
+//! no clock stretching as target. A list of commands drives the bus as master; as target it answers to its address.
 //! Both sides work on the two lines bit by bit: a device that holds SCL low stretches the clock,
 //! and a second master wins the bus where it pulls a released SDA low.
 //!
@@ -8,14 +9,12 @@
 use crate::pins::Pins;
 use crate::reg::{Field, Regs};
 use crate::regs::*;
-use crate::sys::{periods, Source, Sys};
+use crate::sys::{periods, Model, Source, Sys};
 use silicon::chip::Severity;
 use silicon::time::Ps;
 use std::collections::VecDeque;
 
 const DEPTH: usize = 32;
-/// Entries of the command list.
-const COMMANDS: u32 = 8;
 
 // Interrupt bits
 const RX_WATERMARK: u32 = I2C_RXFIFO_WM_INT_RAW.mask();
@@ -87,6 +86,13 @@ struct Target {
 }
 
 pub struct I2c {
+    /// Number of the controller; the S3 and the ESP32 have two.
+    n: usize,
+    deadline: Source,
+    /// The older make of the ESP32.
+    old: bool,
+    /// Entries of the command list.
+    commands: u32,
     registers: Regs,
     source: u8,
     scl: u8,
@@ -108,22 +114,51 @@ pub struct I2c {
 }
 
 impl I2c {
-    pub fn new(s: &Sys) -> I2c {
+    pub fn new(s: &Sys, n: usize) -> I2c {
         // The matrix numbers a signal the same way in both directions.
-        let (source, scl, sda) = s.of(
-            (
+        let (source, scl, sda) = match s.model {
+            Model::C3 => (
                 c3::ETS_I2C_EXT0_INTR_SOURCE,
                 c3::I2CEXT0_SCL_OUT_IDX,
                 c3::I2CEXT0_SDA_OUT_IDX,
             ),
-            (
+            Model::C6 => (
                 c6::ETS_I2C_EXT0_INTR_SOURCE,
                 c6::I2CEXT0_SCL_OUT_IDX,
                 c6::I2CEXT0_SDA_OUT_IDX,
             ),
-        );
+            Model::S3 => [
+                (
+                    s3::ETS_I2C_EXT0_INTR_SOURCE,
+                    s3::I2CEXT0_SCL_OUT_IDX,
+                    s3::I2CEXT0_SDA_OUT_IDX,
+                ),
+                (
+                    s3::ETS_I2C_EXT1_INTR_SOURCE,
+                    s3::I2CEXT1_SCL_OUT_IDX,
+                    s3::I2CEXT1_SDA_OUT_IDX,
+                ),
+            ][n],
+            Model::Esp32 => [
+                (
+                    esp32::ETS_I2C_EXT0_INTR_SOURCE,
+                    esp32::I2CEXT0_SCL_OUT_IDX,
+                    esp32::I2CEXT0_SDA_OUT_IDX,
+                ),
+                (
+                    esp32::ETS_I2C_EXT1_INTR_SOURCE,
+                    esp32::I2CEXT1_SCL_OUT_IDX,
+                    esp32::I2CEXT1_SDA_OUT_IDX,
+                ),
+            ][n],
+        };
+        let old = s.model == Model::Esp32;
         I2c {
-            registers: Regs::new(s.table, "I2C_EXT", 0x200),
+            n,
+            deadline: Source::I2c0.plus(n),
+            old,
+            commands: if old { 16 } else { 8 },
+            registers: Regs::new(s.table, s.of_s3("I2C_EXT", "I2C"), 0x200),
             source,
             scl,
             sda,
@@ -142,8 +177,8 @@ impl I2c {
     }
 
     pub fn reset(&mut self, s: &mut Sys, p: &mut Pins) {
-        *self = I2c::new(s);
-        s.cancel(Source::I2c);
+        *self = I2c::new(s, self.n);
+        s.cancel(self.deadline);
         s.set_irq(self.source, false);
         self.release(s, p);
     }
@@ -168,7 +203,8 @@ impl I2c {
         if self.rx.len() > I2C_RXFIFO_WM_THRHD.get(fifo) as usize {
             raw |= RX_WATERMARK;
         }
-        raw
+        // The older make has the first thirteen only.
+        raw & if self.old { 0x1fff } else { !0 }
     }
 
     fn interrupt(&self, s: &mut Sys) {
@@ -178,6 +214,9 @@ impl I2c {
     // Timing
 
     fn clocks(&self, s: &Sys, count: u64) -> Ps {
+        if self.old {
+            return periods(count, s.hz.apb);
+        }
         if s.hz.i2c != 0 {
             return periods(count, s.hz.i2c);
         }
@@ -198,6 +237,8 @@ impl I2c {
 
     /// Clocks of a time register, which counts one less than it lasts.
     fn time(&self, s: &Sys, register: u32, field: Field) -> Ps {
+        // The older make has wider fields, alone in their registers.
+        let field = if self.old { Field(0, 14) } else { field };
         self.clocks(s, field.get(self.registers[register]) as u64 + 1)
     }
 
@@ -207,6 +248,12 @@ impl I2c {
 
     fn high(&self, s: &Sys) -> Ps {
         let high = self.registers[I2C_SCL_HIGH_PERIOD_REG];
+        if self.old {
+            // Clocks that the block adds by itself, as `i2c_ll_set_bus_timing` has them.
+            let filter = self.registers[esp32::I2C_SCL_FILTER_CFG_REG];
+            let more = if filter & 8 == 0 { 7 } else { 8.max((filter & 7) + 6) };
+            return self.clocks(s, (high + more) as u64);
+        }
         let count = I2C_SCL_HIGH_PERIOD.get(high) + I2C_SCL_WAIT_HIGH_PERIOD.get(high);
         self.clocks(s, count.max(1) as u64)
     }
@@ -219,7 +266,7 @@ impl I2c {
 
     fn wait(&mut self, s: &mut Sys, phase: Phase, time: Ps) {
         self.phase = phase;
-        s.after(Source::I2c, time);
+        s.after(self.deadline, time);
     }
 
     // Master
@@ -233,14 +280,20 @@ impl I2c {
 
     /// Executes the command at `self.at`.
     fn command(&mut self, s: &mut Sys, p: &mut Pins, from_idle: bool) {
-        if self.at >= COMMANDS {
+        if self.at >= self.commands {
             self.phase = Phase::Held;
             return;
         }
         let command = self.registers[I2C_COMD0_REG + 4 * self.at];
         // `i2c_ll_hw_cmd_t`: byte count in 7:0, check of the acknowledge in 8, level expected
         // there in 9, level to answer with in 10, operation in 13:11.
-        match command >> 11 & 7 {
+        let operation = command >> 11 & 7;
+        // The older make counts start, write, read, stop and end from 0.
+        let operation = match self.old {
+            true => [6, 1, 3, 2, 4, 5, 5, 5][operation as usize],
+            false => operation,
+        };
+        match operation {
             // With the bus at rest only the start condition itself is left to do.
             6 if from_idle => {
                 self.what = What::Start;
@@ -336,7 +389,7 @@ impl I2c {
     fn lose(&mut self, s: &mut Sys, p: &mut Pins) {
         self.raw |= LOST;
         self.phase = Phase::Idle;
-        s.cancel(Source::I2c);
+        s.cancel(self.deadline);
         self.release(s, p);
     }
 
@@ -388,10 +441,13 @@ impl I2c {
                 p.set(s, self.scl, true);
                 if p.input(self.scl) {
                     self.rose(s, p);
+                } else if self.old {
+                    let limit = self.clocks(s, self.registers[I2C_TO_REG] as u64);
+                    s.after(self.deadline, limit);
                 } else if self.registers.on(I2C_TO_REG, I2C_TIME_OUT_EN) {
                     // The limit is 2 to the power of the field, in clocks of the block.
                     let limit = self.clocks(s, 1 << (self.registers[I2C_TO_REG] & 0x1f).min(22));
-                    s.after(Source::I2c, limit);
+                    s.after(self.deadline, limit);
                 }
             }
             Phase::Rising => {
@@ -463,11 +519,11 @@ impl I2c {
                 self.target_fell(s, p);
             }
         } else if self.phase == Phase::Rising && now[0] {
-            s.cancel(Source::I2c);
+            s.cancel(self.deadline);
             self.rose(s, p);
         } else if self.phase == Phase::High && !now[0] {
             // Clock synchronisation: another master ended the high time first.
-            s.cancel(Source::I2c);
+            s.cancel(self.deadline);
             self.fell(s, p);
         }
         self.interrupt(s);
@@ -516,7 +572,7 @@ impl I2c {
                 }
                 self.target.sending = self.target.selected == Some(true) && !(was_sending && self.target.refused);
                 if self.target.sending {
-                    let stretch = self.registers.on(I2C_SCL_STRETCH_CONF_REG, I2C_SLAVE_SCL_STRETCH_EN);
+                    let stretch = !self.old && self.registers.on(I2C_SCL_STRETCH_CONF_REG, I2C_SLAVE_SCL_STRETCH_EN);
                     // Causes: 0 addressed for reading, 1 nothing to send.
                     match () {
                         () if stretch && !was_sending => self.stretch(s, p, 0),
@@ -603,13 +659,13 @@ impl I2c {
                 if I2C_FSM_RST.on(value) {
                     self.phase = Phase::Idle;
                     self.target = Target::default();
-                    s.cancel(Source::I2c);
+                    s.cancel(self.deadline);
                     self.release(s, p);
                 }
                 let idle = self.phase == Phase::Idle;
                 let may_start = idle || self.phase == Phase::Held;
                 if I2C_TRANS_START.on(value) && I2C_MS_MODE.on(value) && may_start {
-                    for index in 0..COMMANDS {
+                    for index in 0..self.commands {
                         self.registers[I2C_COMD0_REG + 4 * index] &= !I2C_COMMAND0_DONE.mask();
                     }
                     self.at = 0;
@@ -636,14 +692,14 @@ impl I2c {
                 }
             }
             I2C_INT_CLR_REG => self.raw &= !value,
-            I2C_SCL_STRETCH_CONF_REG => {
+            I2C_SCL_STRETCH_CONF_REG if !self.old => {
                 self.registers.store(offset, value);
                 if I2C_SLAVE_SCL_STRETCH_CLR.on(value) && self.target.stretching.take().is_some() {
                     self.send(s, p);
                     p.set(s, self.scl, true);
                 }
             }
-            I2C_SCL_SP_CONF_REG => {
+            I2C_SCL_SP_CONF_REG if !self.old => {
                 // The enable bit starts the pulses and clears itself.
                 self.registers.store(offset, value & !I2C_SCL_RST_SLV_EN.mask());
                 let pulses = I2C_SCL_RST_SLV_NUM.get(value);

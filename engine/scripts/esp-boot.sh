@@ -6,8 +6,8 @@ set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=${1:-/tmp/esp-boot}
 idf=${IDF_PATH:-/opt/esp/idf}
-for chip in c3 c6; do
-    target=esp32$chip
+for chip in c3 c6 s3 esp32; do
+    target=esp32${chip#esp32}
     mkdir -p "$work/$chip"
     # No paths of the build machine in the image.
     echo CONFIG_APP_REPRODUCIBLE_BUILD=y > "$work/$chip/defaults"

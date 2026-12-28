@@ -47,7 +47,7 @@ fn connect(chip: &mut Esp, pad: u32, out: u32, input: u32, open_drain: bool) {
     put(chip, GPIO + 0x154 + 4 * input, pad | 1 << 6);
 }
 
-fn driven_low(chip: &Esp, pad: u8) -> bool {
+fn driven_low(chip: &impl Chip, pad: u8) -> bool {
     chip.pad(pad).drive.is_some_and(|drive| drive.volts < 1.65)
 }
 
@@ -638,8 +638,7 @@ fn a_reset_releases_the_lines() {
 }
 
 /// `peripherals/i2c/i2c_simple`: reads WHO_AM_I of an MPU9250 and resets it.
-fn i2c_simple(model: Model, image: &str) {
-    let mut rig = Rig::new(model, image);
+fn i2c_simple<C: Chip>(mut rig: Rig<C>) {
     let mut device = Memory::new();
     device.registers[0x75] = 0x71;
     let (scl, sda) = (6, 7);
@@ -671,12 +670,17 @@ fn i2c_simple(model: Model, image: &str) {
 
 #[test]
 fn the_i2c_example_c3() {
-    i2c_simple(Model::C3, "i2c-c3.bin");
+    i2c_simple(Rig::new(Model::C3, "i2c-c3.bin"));
 }
 
 #[test]
 fn the_i2c_example_c6() {
-    i2c_simple(Model::C6, "i2c-c6.bin");
+    i2c_simple(Rig::new(Model::C6, "i2c-c6.bin"));
+}
+
+#[test]
+fn the_i2c_example_s3() {
+    i2c_simple(Rig::s3("i2c-s3.bin"));
 }
 
 // CAN
@@ -1180,9 +1184,7 @@ fn a_self_test_needs_no_acknowledge() {
 }
 
 /// `peripherals/twai/twai_self_test`: three rounds of a hundred frames to itself.
-#[test]
-fn the_twai_example_c3() {
-    let mut rig = Rig::new(Model::C3, "twai-c3.bin");
+fn twai_self_test<C: Chip>(mut rig: Rig<C>) {
     // The transceiver: what GPIO0 sends comes back on GPIO2.
     rig.chip.stop_on(1);
     let mut high = true;
@@ -1202,6 +1204,16 @@ fn the_twai_example_c3() {
     }
     assert_eq!(rig.text.matches("Msg received").count(), 300);
     rig.clean();
+}
+
+#[test]
+fn the_twai_example_c3() {
+    twai_self_test(Rig::new(Model::C3, "twai-c3.bin"));
+}
+
+#[test]
+fn the_twai_example_s3() {
+    twai_self_test(Rig::s3("twai-s3.bin"));
 }
 
 // Fast GPIO

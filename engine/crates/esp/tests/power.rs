@@ -49,10 +49,8 @@ fn deep_sleep_takes_microamps_c6() {
 }
 
 /// The program measures its own light sleep of two seconds.
-#[test]
-fn light_sleep_ends_by_timer() {
-    let mut rig = Rig::new(Model::C3, "lightsleep-c3.bin");
-    rig.chip.set_pad(0, 9, 3.3);
+fn light_sleep<C: Chip>(mut rig: Rig<C>, button: u8) {
+    rig.chip.set_pad(0, button, 3.3);
     rig.run(5 * SEC);
     let plain = rig.plain();
     let length = |line: &str| line.split("slept for ").nth(1)?.split(' ').next()?.parse::<u32>().ok();
@@ -67,12 +65,46 @@ fn light_sleep_ends_by_timer() {
     );
 }
 
-/// The supply sinks below the level that ESP-IDF sets, 2.51 V: first the interrupt, then, if the
+#[test]
+fn light_sleep_ends_by_timer() {
+    light_sleep(Rig::new(Model::C3, "lightsleep-c3.bin"), 9);
+}
+
+#[test]
+fn light_sleep_ends_by_timer_s3() {
+    light_sleep(Rig::s3("lightsleep-s3.bin"), 0);
+}
+
+/// The timer, then GPIO3 through EXT0, then GPIO4 through EXT1.
+#[test]
+fn deep_sleep_ends_by_timer_and_pins_s3() {
+    let mut rig = Rig::s3("deepsleep-s3.bin");
+    let start = rig.expect("Entering deep sleep", 2 * SEC);
+    rig.expect("Wake up from timer. Time spent in deep sleep:", 22 * SEC);
+    let slept = rig.now - start;
+    assert!((20 * SEC..20_500 * MS).contains(&slept), "slept {} ms", slept / MS);
+    assert!(rig.text.contains("rst:0x5 (DSLEEP)"), "{}", rig.text);
+    for (pad, wanted) in [(3, "Wake up from ext0"), (4, "Wake up from GPIO 4")] {
+        let seen = rig.text.len();
+        while !rig.text[seen..].contains("Entering deep sleep") {
+            rig.run_for(MS);
+        }
+        rig.run_for(100 * MS);
+        let seen = rig.text.len();
+        rig.chip.set_pad(rig.now, pad, 3.3);
+        rig.run_for(400 * MS);
+        rig.chip.set_pad(rig.now, pad, 0.0);
+        let text = &rig.text[seen..];
+        assert!(text.contains(wanted), "GPIO{pad}: {text}");
+    }
+}
+
+/// The supply sinks below the level that ESP-IDF sets, 2.51 V and 2.44 V on the S3: first the interrupt, then, if the
 /// supply stays low, the reset that the bootloader arms. The texts come from the program and the
 /// mask ROM.
-fn brownout(mut rig: Rig, software: &str, hardware: &str) {
+fn brownout<C: Chip>(mut rig: Rig<C>, [above, below]: [f64; 2], software: &str, hardware: &str) {
     rig.expect("Restarting in 10 seconds", SEC);
-    rig.chip.set_supply(rig.now, 0, 2.53);
+    rig.chip.set_supply(rig.now, 0, above);
     rig.run_for(20 * MS);
     assert_eq!(
         rig.text.matches("rst:").count(),
@@ -81,7 +113,7 @@ fn brownout(mut rig: Rig, software: &str, hardware: &str) {
     );
 
     let seen = rig.text.len();
-    rig.chip.set_supply(rig.now, 0, 2.48);
+    rig.chip.set_supply(rig.now, 0, below);
     rig.run_for(MS);
     rig.chip.set_supply(rig.now, 0, 3.3);
     rig.expect("Restarting in 9 seconds", 3 * SEC);
@@ -89,7 +121,7 @@ fn brownout(mut rig: Rig, software: &str, hardware: &str) {
     assert!(text.contains(software) && !text.contains(hardware), "{text}");
 
     let seen = rig.text.len();
-    rig.chip.set_supply(rig.now, 0, 2.48);
+    rig.chip.set_supply(rig.now, 0, below);
     rig.run_for(40 * MS);
     rig.chip.set_supply(rig.now, 0, 3.3);
     rig.run_for(400 * MS);
@@ -114,13 +146,34 @@ fn brownout(mut rig: Rig, software: &str, hardware: &str) {
 #[test]
 fn brownout_c3() {
     let rig = Rig::new(Model::C3, "hello-c3.bin");
-    brownout(rig, "rst:0x3 (RTC_SW_SYS_RST),boot:", "rst:0xf (BROWNOUT_RST),boot:");
+    brownout(
+        rig,
+        [2.53, 2.48],
+        "rst:0x3 (RTC_SW_SYS_RST),boot:",
+        "rst:0xf (BROWNOUT_RST),boot:",
+    );
+}
+
+#[test]
+fn brownout_s3() {
+    let rig = Rig::s3("hello-s3.bin");
+    brownout(
+        rig,
+        [2.46, 2.41],
+        "rst:0x3 (RTC_SW_SYS_RST),boot:",
+        "rst:0xf (BROWNOUT_RST),boot:",
+    );
 }
 
 #[test]
 fn brownout_c6() {
     let rig = Rig::new(Model::C6, "hello-c6.bin");
-    brownout(rig, "rst:0x3 (LP_SW_HPSYS),boot:", "rst:0xf (LP_BOD_SYS),boot:");
+    brownout(
+        rig,
+        [2.53, 2.48],
+        "rst:0x3 (LP_SW_HPSYS),boot:",
+        "rst:0xf (LP_BOD_SYS),boot:",
+    );
 }
 
 /// GPIO9 low while CHIP_EN rises: the ROM waits for a program instead of starting the one in flash.

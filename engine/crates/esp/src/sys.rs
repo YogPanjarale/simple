@@ -9,6 +9,9 @@ use std::collections::HashSet;
 pub enum Model {
     C3,
     C6,
+    S3,
+    /// The first ESP32, with two Xtensa cores.
+    Esp32,
 }
 
 /// Things that happen by themselves at a time known in advance.
@@ -22,22 +25,27 @@ macro_rules! sources {
 }
 sources! {
     SysTimer0 SysTimer1 SysTimer2
-    Tg0T0 Tg1T0
+    Tg0T0 Tg0T1 Tg1T0 Tg1T1
+    Tg0Lact Tg1Lact
     Tg0Wdt Tg1Wdt
     RtcWdt RtcTimer
-    Uart0Tx Uart1Tx
-    Uart0Rx Uart1Rx
-    Uart0Tout Uart1Tout
-    I2c
+    Uart0Tx Uart1Tx Uart2Tx
+    Uart0Rx Uart1Rx Uart2Rx
+    Uart0Tout Uart1Tout Uart2Tout
+    I2c0 I2c1
+    // The first ESP32: a source per RMT channel, and the touch sensor
+    Rmt0 Rmt1 Rmt2 Rmt3 Rmt4 Rmt5 Rmt6 Rmt7
+    Touch
     Twai0 Twai1
     UsbTx UsbRx UsbSof
     Ledc
-    Rmt0Tx Rmt1Tx
-    Rmt0Rx Rmt1Rx
+    Rmt0Tx Rmt1Tx Rmt2Tx Rmt3Tx
+    Rmt0Rx Rmt1Rx Rmt2Rx Rmt3Rx
     Adc
-    Dma0 Dma1 Dma2
-    Spi2
+    Dma0 Dma1 Dma2 Dma3 Dma4
+    Spi2 Spi3
     Sha Aes Rsa
+    Radio
     Brownout
     Wake
 }
@@ -65,6 +73,7 @@ pub struct Hz {
     /// Timer group counters and their watchdogs.
     pub timer: [u64; 2],
     pub wdt: [u64; 2],
+    /// The C6 divides the clocks of the serial ports in PCR, the others in the block itself.
     pub uart: [u64; 2],
     /// The C6 divides the I2C clock in PCR; 0 on the C3, whose block does it itself.
     pub i2c: u64,
@@ -121,12 +130,17 @@ pub struct Sys {
     pub stopped: Option<u8>,
     pub hz: Hz,
     pub reset: Option<Reset>,
+    /// Reset of the second processor alone, with its reason.
+    pub reset_second: Option<u8>,
     /// Frequency of the 32 kHz crystal, 0 without one.
     pub xtal32k: u64,
     pub events: Vec<Stamped>,
     pub findings: Vec<Finding>,
     noted: HashSet<(&'static str, u32)>,
 }
+
+/// The blocks of the first ESP32 are of an older make and hardly ever ask for this.
+const NOT_ALIKE: &str = "the first ESP32 has neither";
 
 impl Sys {
     pub fn new(model: Model) -> Sys {
@@ -135,6 +149,8 @@ impl Sys {
             table: match model {
                 Model::C3 => Table::c3(),
                 Model::C6 => Table::c6(),
+                Model::S3 => Table::s3(),
+                Model::Esp32 => Table::esp32(),
             },
             now: 0,
             pc: 0,
@@ -166,6 +182,7 @@ impl Sys {
                 cali: [136_000, 17_500_000 / 256, 0, 0],
             },
             reset: None,
+            reset_second: None,
             xtal32k: 0,
             events: Vec::new(),
             findings: Vec::new(),
@@ -177,11 +194,35 @@ impl Sys {
         self.model == Model::C6
     }
 
-    /// What each of the chips calls something.
+    pub fn s3(&self) -> bool {
+        self.model == Model::S3
+    }
+
+    /// What the C3 and the C6 call something, for blocks where the S3 is like the C3.
     pub fn of<T>(&self, c3: T, c6: T) -> T {
+        match self.model {
+            Model::C3 | Model::S3 => c3,
+            Model::C6 => c6,
+            Model::Esp32 => unreachable!("{NOT_ALIKE}"),
+        }
+    }
+
+    /// The same where each of the three has its own.
+    pub fn each<T>(&self, c3: T, c6: T, s3: T) -> T {
         match self.model {
             Model::C3 => c3,
             Model::C6 => c6,
+            Model::S3 => s3,
+            Model::Esp32 => unreachable!("{NOT_ALIKE}"),
+        }
+    }
+
+    /// The same for a place where the C6 is out of the question.
+    pub fn of_s3<T>(&self, c3: T, s3: T) -> T {
+        if self.s3() {
+            s3
+        } else {
+            c3
         }
     }
 
@@ -257,7 +298,11 @@ impl Sys {
 
     /// The program is in the mask ROM.
     fn in_rom(&self) -> bool {
-        (0x4000_0000..crate::soc::ROM_END).contains(&self.pc)
+        let end = match self.model {
+            Model::Esp32 => crate::esp32::ROM_END,
+            _ => crate::soc::ROM_END,
+        };
+        (0x4000_0000..end).contains(&self.pc)
     }
 
     /// A write to a peripheral that cannot take it.
@@ -268,7 +313,13 @@ impl Sys {
             return;
         }
         // The headers name each block once, for the first timer group or UART.
-        let first = address - if address >> 12 == 0x60010 { 0x1_0000 } else { 0x1000 };
+        let first = address
+            - match address >> 12 {
+                0x60010 | 0x3ff50 => 0x1_0000,
+                0x3ff67 => 0x1_4000,
+                0x3ff6e => 0x2_e000,
+                _ => 0x1000,
+            };
         let table = self.table;
         self.find(Severity::Warning, "clock-gated-write", address & !0xfff, || {
             let name = table.name(address).or_else(|| table.name(first)).unwrap_or("a register");

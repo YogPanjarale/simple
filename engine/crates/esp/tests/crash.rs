@@ -3,7 +3,7 @@
 mod common;
 
 use common::code::{addi, lw, RAM};
-use common::{chip, fixture, Listener};
+use common::{chip, fixture, Listener, Rig};
 use esp::{Esp, Model, Parts};
 use silicon::chip::{Chip, Finding};
 use silicon::elf;
@@ -102,4 +102,43 @@ fn a_program_without_a_panic_handler_has_its_callers_in_the_exception() {
         message,
         "load access fault at inner+0x4, address 0x0000000c; called from outer+0xa"
     );
+}
+
+/// The two cores of the S3. The registers at the first crash are as ESP-IDF prints them. The stack
+/// of the third runs over the heap below it: what breaks first is a lock of the C library, and
+/// FreeRTOS notices.
+#[test]
+fn crashes_name_the_line_and_the_callers_s3() {
+    let mut rig = Rig::s3("panic-s3.bin");
+    rig.chip.set_symbols(&elf::elf(&fixture("panic-s3.elf")).unwrap());
+    rig.expect("survived", 5 * SEC);
+    let crashes: Vec<&str> = rig
+        .findings
+        .iter()
+        .filter(|finding| finding.code == "crash")
+        .map(|finding| finding.message.as_str())
+        .collect();
+    assert_eq!(crashes.len(), 3, "{crashes:#?}");
+    for wanted in [
+        "0x0000000c, in read_sensor+0x3 (",
+        "main.c:13); called from app_main+0x",
+    ] {
+        assert!(crashes[0].contains(wanted), "{}", crashes[0]);
+    }
+    assert!(
+        crashes[1].contains("(abort), in app_main") && crashes[1].contains("main.c:42"),
+        "{}",
+        crashes[1]
+    );
+    assert!(crashes[2].contains("(abort), in xQueueSemaphoreTake"), "{}", crashes[2]);
+    for wanted in [
+        "(LoadProhibited)",
+        "EXCCAUSE: 0x0000001c",
+        "EXCVADDR: 0x0000000c",
+        "round 1, reset reason 4",
+        "round 2, reset reason 4",
+        "round 3, reset reason 4",
+    ] {
+        assert!(rig.text.contains(wanted), "{wanted}\n{}", rig.text);
+    }
 }

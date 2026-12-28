@@ -73,6 +73,7 @@ impl Bench {
                 0x600b_0800,
                 0x4081_0000,
             ],
+            Model::S3 | Model::Esp32 => unreachable!("this bench is for the RISC-V chips"),
         };
         let [dma, spi, aes, sha, rsa, hmac, efuse, ram] = blocks;
         let mut bench = Bench {
@@ -91,6 +92,7 @@ impl Bench {
         let (group, low_power) = match model {
             Model::C3 => (0x6001_f000, [0x6000_80a8, 0x6000_8090]),
             Model::C6 => (0x6000_8000, [0x600b_1c18, 0x600b_1c00]),
+            Model::S3 | Model::Esp32 => unreachable!("this bench is for the RISC-V chips"),
         };
         for [key, settings] in [[group + 0x64, group + 0x48], low_power] {
             bench.put(key, 0x50d8_3aa1);
@@ -110,6 +112,7 @@ impl Bench {
                 }
                 bench.put(0x6009_60c4, 1 << 22);
             }
+            Model::S3 | Model::Esp32 => unreachable!("this bench is for the RISC-V chips"),
         }
         bench
     }

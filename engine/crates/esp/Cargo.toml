@@ -6,4 +6,5 @@ description = "Espressif's ESP32 family"
 
 [dependencies]
 riscv = { path = "../riscv" }
+xtensa = { path = "../xtensa" }
 silicon = { path = "../silicon" }

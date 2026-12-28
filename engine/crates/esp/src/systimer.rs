@@ -37,9 +37,10 @@ pub struct SysTimer {
 
 impl SysTimer {
     pub fn new(s: &Sys) -> Self {
-        let first = s.of(
+        let first = s.each(
             c3::ETS_SYSTIMER_TARGET0_INTR_SOURCE,
             c6::ETS_SYSTIMER_TARGET0_INTR_SOURCE,
+            s3::ETS_SYSTIMER_TARGET0_INTR_SOURCE,
         );
         let irq = [first, first + 1, first + 2];
         let mut t = SysTimer {

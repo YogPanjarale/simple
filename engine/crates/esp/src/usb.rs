@@ -31,7 +31,11 @@ pub struct Usb {
 
 impl Usb {
     pub fn new(s: &Sys) -> Usb {
-        let irq = s.of(c3::ETS_USB_SERIAL_JTAG_INTR_SOURCE, c6::ETS_USB_SERIAL_JTAG_INTR_SOURCE);
+        let irq = s.each(
+            c3::ETS_USB_SERIAL_JTAG_INTR_SOURCE,
+            c6::ETS_USB_SERIAL_JTAG_INTR_SOURCE,
+            s3::ETS_USB_SERIAL_JTAG_INTR_SOURCE,
+        );
         Usb {
             r: Regs::new(s.table, "USB_SERIAL_JTAG", 0x100),
             irq,

@@ -129,7 +129,11 @@ pub struct Sha {
 impl Sha {
     pub fn new(s: &Sys) -> Sha {
         Sha {
-            irq: s.of(c3::ETS_SHA_INTR_SOURCE, c6::ETS_SHA_INTR_SOURCE),
+            irq: s.each(
+                c3::ETS_SHA_INTR_SOURCE,
+                c6::ETS_SHA_INTR_SOURCE,
+                s3::ETS_SHA_INTR_SOURCE,
+            ),
             mode: 0,
             blocks: 0,
             h: [0; 8],

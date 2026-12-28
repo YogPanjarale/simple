@@ -271,3 +271,43 @@ SW1 PTS645: 1=BUTTON 2=GND";
     assert_eq!(heard(2), expected, "ESP32-C3 UART echo");
     no_errors(&session);
 }
+
+#[test]
+fn every_esp32_says_hello_on_its_serial_wire() {
+    // Name, program, serial pin, boot pin.
+    for (chip, program, tx, boot) in [
+        ("ESP32-WROOM-32", "esp32", 1, 0),
+        ("ESP32-S3", "s3", 43, 0),
+        ("ESP32-C3", "c3", 21, 9),
+        ("ESP32-C6", "c6", 16, 9),
+    ] {
+        let design = format!(
+            "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+             U1 {chip}: 3V3=3V3 GND=GND EN=EN GPIO{tx}=TX GPIO{boot}=BOOT\n\
+             U2 script: VDD=3V3 GND=GND IO1=TX\n\
+             R1 10k: 3V3 EN\n\
+             R2 10k: 3V3 BOOT"
+        );
+        let mut side = Sidecar::default();
+        let script = "uarton 1 115200\nin 1\nwait 2s".to_string();
+        side.parts
+            .insert("U2".into(), BTreeMap::from([("script".into(), script)]));
+        let mut session = configured(&design, &side);
+        let path = format!("{}/../esp/fixtures/hello-{program}.bin", env!("CARGO_MANIFEST_DIR"));
+        let image = elf::raw(&std::fs::read(path).unwrap(), 0);
+        session.board.load("U1", &image).unwrap();
+        session.run(1.0).unwrap();
+        let heard: Vec<u8> = session
+            .board
+            .console
+            .iter()
+            .filter(|line| line.part == "U2")
+            .filter_map(|line| line.text.strip_prefix("rx1 ["))
+            .flat_map(|line| line.trim_end_matches("]\n").split_whitespace())
+            .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+            .collect();
+        let heard = String::from_utf8_lossy(&heard);
+        assert!(heard.contains("Hello world!"), "{chip} says {heard:?}");
+        no_errors(&session);
+    }
+}

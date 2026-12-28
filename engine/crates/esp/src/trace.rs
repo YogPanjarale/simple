@@ -5,13 +5,15 @@
 use crate::soc::ROM_END;
 use crate::{Esp, RESET_VECTOR};
 use silicon::chip::Severity;
+use silicon::elf::Image;
+use std::ops::Range;
 
 /// Frames followed at most, and callers named in a report.
 const FRAMES: usize = 24;
 const NAMED: usize = 8;
 
 /// The functions inside `abort` and `assert`, which are of no interest in a report.
-const PLUMBING: [&str; 6] = [
+pub(crate) const PLUMBING: [&str; 6] = [
     "panic_abort",
     "esp_system_abort",
     "abort",
@@ -19,6 +21,32 @@ const PLUMBING: [&str; 6] = [
     "_esp_error_check_failed",
     "task_wdt_timeout_abort",
 ];
+
+/// The functions of a mask ROM from a list with an address and a name on each line.
+pub(crate) fn rom_symbols(list: &'static str) -> Vec<(u32, &'static str)> {
+    let symbol = |line: &'static str| {
+        let (address, name) = line.split_once(' ')?;
+        Some((u32::from_str_radix(address, 16).ok()?, name))
+    };
+    list.lines().filter_map(symbol).collect()
+}
+
+/// An address with its function and line, if the program came with symbols.
+pub(crate) fn place(address: u32, rom: Range<u32>, rom_symbols: &[(u32, &'static str)], image: &Image) -> String {
+    if rom.contains(&address) {
+        let after = rom_symbols.partition_point(|symbol| symbol.0 <= address);
+        let name = after.checked_sub(1).map_or("start", |index| rom_symbols[index].1);
+        return format!("{address:#010x} {name} (ROM)");
+    }
+    let mut place = match image.lookup(address) {
+        Some((name, offset)) => format!("{name}+{offset:#x}"),
+        None => format!("{address:#010x}"),
+    };
+    if let Some(line) = image.line(address) {
+        place += &format!(" ({}:{})", line.file, line.line);
+    }
+    place
+}
 
 fn bit(value: u32, from: u32, to: u32) -> i32 {
     ((value >> from & 1) << to) as i32

@@ -1,4 +1,4 @@
-//! SPI2, the general SPI controller, as master and as slave. A master puts every clock edge on
+//! SPI2 (and SPI3 of the S3), the general SPI controller, as master and as slave. A master puts every clock edge on
 //! its signals at its time and samples its input there: command, address, dummy and data phases
 //! on one, two or four lines, from the 64-byte buffer or by DMA. A slave follows the edges of the
 //! pads it is given.
@@ -17,9 +17,15 @@ const TX_EMPTY: u32 = SPI_DMA_OUTFIFO_EMPTY_ERR_INT_RAW.mask();
 const RX_FULL: u32 = SPI_DMA_INFIFO_FULL_ERR_INT_RAW.mask();
 const INTERRUPTS: u32 = 0x1f_ffff;
 
-// Signals of the GPIO matrix. Only the chip selects after the first differ between the chips.
-/// The data lines in the order of their weight: D, Q, WP and HD. They have the same numbers as
-/// inputs and as outputs.
+/// Signals of the GPIO matrix, with the same numbers as inputs and as outputs.
+struct Signals {
+    clock: u8,
+    /// The data lines in the order of their weight: D, Q, WP and HD.
+    lines: [u8; 4],
+    selects: &'static [u8],
+}
+
+// Only the chip selects after the first differ between the C3 and the C6.
 const LINES: [u8; 4] = [
     c3::FSPID_OUT_IDX,
     c3::FSPIQ_OUT_IDX,
@@ -28,21 +34,55 @@ const LINES: [u8; 4] = [
 ];
 const D: usize = 0;
 const Q: usize = 1;
-const SELECTS_C3: [u8; 6] = [
-    c3::FSPICS0_OUT_IDX,
-    c3::FSPICS1_OUT_IDX,
-    c3::FSPICS2_OUT_IDX,
-    c3::FSPICS3_OUT_IDX,
-    c3::FSPICS4_OUT_IDX,
-    c3::FSPICS5_OUT_IDX,
-];
-const SELECTS_C6: [u8; 6] = [
-    c6::FSPICS0_OUT_IDX,
-    c6::FSPICS1_OUT_IDX,
-    c6::FSPICS2_OUT_IDX,
-    c6::FSPICS3_OUT_IDX,
-    c6::FSPICS4_OUT_IDX,
-    c6::FSPICS5_OUT_IDX,
+const C3: Signals = Signals {
+    clock: c3::FSPICLK_OUT_IDX,
+    lines: LINES,
+    selects: &[
+        c3::FSPICS0_OUT_IDX,
+        c3::FSPICS1_OUT_IDX,
+        c3::FSPICS2_OUT_IDX,
+        c3::FSPICS3_OUT_IDX,
+        c3::FSPICS4_OUT_IDX,
+        c3::FSPICS5_OUT_IDX,
+    ],
+};
+const C6: Signals = Signals {
+    clock: c6::FSPICLK_OUT_IDX,
+    lines: LINES,
+    selects: &[
+        c6::FSPICS0_OUT_IDX,
+        c6::FSPICS1_OUT_IDX,
+        c6::FSPICS2_OUT_IDX,
+        c6::FSPICS3_OUT_IDX,
+        c6::FSPICS4_OUT_IDX,
+        c6::FSPICS5_OUT_IDX,
+    ],
+};
+/// SPI2 and SPI3 of the S3. FSPICS0 to 5 follow each other, SPI3_HD and SPI3_WP are 69 and 70
+/// (`soc/gpio_sig_map.h`).
+const S3: [Signals; 2] = [
+    Signals {
+        clock: s3::FSPICLK_OUT_IDX,
+        lines: [
+            s3::FSPID_OUT_IDX,
+            s3::FSPIQ_OUT_IDX,
+            s3::FSPIWP_OUT_IDX,
+            s3::FSPIHD_OUT_IDX,
+        ],
+        selects: &[
+            s3::FSPICS0_OUT_IDX,
+            s3::FSPICS0_OUT_IDX + 1,
+            s3::FSPICS0_OUT_IDX + 2,
+            s3::FSPICS0_OUT_IDX + 3,
+            s3::FSPICS0_OUT_IDX + 4,
+            s3::FSPICS0_OUT_IDX + 5,
+        ],
+    },
+    Signals {
+        clock: s3::SPI3_CLK_OUT_IDX,
+        lines: [s3::SPI3_D_OUT_IDX, s3::SPI3_Q_IN_IDX, 70, 69],
+        selects: &[s3::SPI3_CS0_OUT_IDX, s3::SPI3_CS1_OUT_IDX, s3::SPI3_CS2_OUT_IDX],
+    },
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -102,10 +142,14 @@ struct Slave {
 }
 
 pub struct Spi {
+    /// 0 for SPI2, 1 for SPI3.
+    n: usize,
+    source: Source,
+    peripheral: Peripheral,
+    signals: &'static Signals,
     r: Regs,
     irq: u8,
     raw: u32,
-    selects: [u8; 6],
     /// Order of the bits when sending and when receiving.
     order: [Field; 2],
     phase: Phase,
@@ -117,15 +161,24 @@ pub struct Spi {
 }
 
 impl Spi {
-    pub fn new(s: &Sys) -> Spi {
+    pub fn new(s: &Sys, n: usize) -> Spi {
+        let (source, peripheral) = [(Source::Spi2, Peripheral::Spi2), (Source::Spi3, Peripheral::Spi3)][n];
         Spi {
+            n,
+            source,
+            peripheral,
+            signals: s.each(&C3, &C6, &S3[n]),
             r: Regs::new(s.table, "SPI2", 0x100),
-            irq: s.of(c3::ETS_SPI2_INTR_SOURCE, c6::ETS_GSPI2_INTR_SOURCE),
+            irq: s.each(
+                c3::ETS_SPI2_INTR_SOURCE,
+                c6::ETS_GSPI2_INTR_SOURCE,
+                [s3::ETS_SPI2_INTR_SOURCE, s3::ETS_SPI3_INTR_SOURCE][n],
+            ),
             raw: 0,
-            selects: s.of(SELECTS_C3, SELECTS_C6),
-            order: s.of(
+            order: s.each(
                 [c3::SPI_WR_BIT_ORDER, c3::SPI_RD_BIT_ORDER],
                 [c6::SPI_WR_BIT_ORDER, c6::SPI_RD_BIT_ORDER],
+                [s3::SPI_WR_BIT_ORDER, s3::SPI_RD_BIT_ORDER],
             ),
             phase: Phase::Idle,
             position: 0,
@@ -136,8 +189,8 @@ impl Spi {
     }
 
     pub fn reset(&mut self, s: &mut Sys, pins: &mut Pins) {
-        *self = Spi::new(s);
-        s.cancel(Source::Spi2);
+        *self = Spi::new(s, self.n);
+        s.cancel(self.source);
         self.irq(s);
         self.rest(s, pins);
     }
@@ -170,9 +223,10 @@ impl Spi {
     /// The source clock, and the cycles of it in one period of the SPI clock.
     fn rate(&self, s: &Sys) -> (u64, u64) {
         let hz = match s.model {
-            Model::C3 if self.on(SPI_CLK_GATE_REG, SPI_MST_CLK_SEL) => 80_000_000,
-            Model::C3 => s.hz.xtal,
+            Model::C3 | Model::S3 if self.on(SPI_CLK_GATE_REG, SPI_MST_CLK_SEL) => 80_000_000,
+            Model::C3 | Model::S3 => s.hz.xtal,
             Model::C6 => s.hz.spi,
+            Model::Esp32 => unreachable!("it has a block of another make"),
         };
         let value = self.r[SPI_CLOCK_REG];
         let divisor = match SPI_CLK_EQU_SYSCLK.on(value) {
@@ -187,14 +241,17 @@ impl Spi {
     /// Clock, chip selects and the direction of the data lines between two words.
     fn rest(&self, s: &mut Sys, pins: &mut Pins) {
         let (slave, misc) = (self.is_slave(), self.r[SPI_MISC_REG]);
-        pins.release(s, c3::FSPICLK_OUT_IDX, slave);
-        self.selects.iter().for_each(|select| pins.release(s, *select, slave));
+        pins.release(s, self.signals.clock, slave);
+        self.signals
+            .selects
+            .iter()
+            .for_each(|select| pins.release(s, *select, slave));
         if slave {
             return self.drive(s, pins, if self.answers() { 1 << Q } else { 0 });
         }
-        pins.set(s, c3::FSPICLK_OUT_IDX, SPI_CK_IDLE_EDGE.on(misc));
+        pins.set(s, self.signals.clock, SPI_CK_IDLE_EDGE.on(misc));
         let busy = self.phase != Phase::Idle || SPI_CS_KEEP_ACTIVE.on(misc);
-        for (index, select) in self.selects.iter().enumerate() {
+        for (index, select) in self.signals.selects.iter().enumerate() {
             let active = busy && misc >> index & 1 == 0;
             let active_high = SPI_MASTER_CS_POL.get(misc) >> index & 1 != 0;
             pins.set(s, *select, active == active_high);
@@ -204,7 +261,7 @@ impl Spi {
 
     /// Turns the output stages of the data lines on or off.
     fn drive(&self, s: &mut Sys, pins: &mut Pins, lines: u32) {
-        for (index, line) in LINES.iter().enumerate() {
+        for (index, line) in self.signals.lines.iter().enumerate() {
             pins.release(s, *line, lines >> index & 1 == 0);
         }
     }
@@ -230,7 +287,7 @@ impl Spi {
     fn put_clock(&self, s: &mut Sys, pins: &mut Pins, away: bool) {
         let misc = self.r[SPI_MISC_REG];
         if !SPI_CK_DIS.on(misc) {
-            pins.set(s, c3::FSPICLK_OUT_IDX, SPI_CK_IDLE_EDGE.on(misc) != away);
+            pins.set(s, self.signals.clock, SPI_CK_IDLE_EDGE.on(misc) != away);
         }
     }
 
@@ -266,7 +323,7 @@ impl Spi {
     }
 
     fn arm(&self, s: &mut Sys) {
-        s.at(Source::Spi2, self.clock.time(self.clock.step));
+        s.at(self.source, self.clock.time(self.clock.step));
     }
 
     /// Bits and lines of a phase; no bits when it is switched off.
@@ -385,7 +442,7 @@ impl Spi {
     fn put_bits(&self, s: &mut Sys, pins: &mut Pins) {
         let Some(word) = &self.word else { return };
         let (shift, _) = Self::window(word, self.lsb_first(false));
-        for (index, line) in LINES.iter().enumerate() {
+        for (index, line) in self.signals.lines.iter().enumerate() {
             let high = match index as u32 >= word.lanes {
                 true if index == Q => continue,
                 true => self.on(SPI_CTRL_REG, [SPI_WP_POL, SPI_HOLD_POL][index - 2]),
@@ -401,7 +458,7 @@ impl Spi {
         let first = if word.lanes == 1 && !shared { Q } else { D };
         let (shift, count) = Self::window(word, lsb_first);
         for index in 0..count {
-            let high = pins.input(LINES[first + index as usize]);
+            let high = pins.input(self.signals.lines[first + index as usize]);
             word.received |= (high as u32) << (shift + index);
         }
         word.done += count;
@@ -450,7 +507,7 @@ impl Spi {
     fn fetch(&mut self, s: &mut Sys, dma: &mut Gdma, mem: &mut Mem, offset: u32, to: &mut [u8]) -> bool {
         if self.on(SPI_DMA_CONF_REG, SPI_DMA_TX_ENA) {
             let mut bytes = Vec::with_capacity(to.len());
-            let count = dma.take(s, mem, Peripheral::Spi2, to.len(), &mut bytes);
+            let count = dma.take(s, mem, self.peripheral, to.len(), &mut bytes);
             to[..count].copy_from_slice(&bytes);
             return count == to.len();
         }
@@ -468,7 +525,7 @@ impl Spi {
     /// Puts received data where they belong.
     fn keep(&mut self, s: &mut Sys, dma: &mut Gdma, mem: &mut Mem, offset: u32, bytes: &[u8], end: bool) {
         if self.on(SPI_DMA_CONF_REG, SPI_DMA_RX_ENA) {
-            if dma.give(s, mem, Peripheral::Spi2, bytes, end) < bytes.len() {
+            if dma.give(s, mem, self.peripheral, bytes, end) < bytes.len() {
                 self.raw |= RX_FULL;
                 self.irq(s);
                 s.find(Severity::Warning, "spi-dma-overrun", 0, || {
@@ -508,16 +565,16 @@ impl Spi {
         if !self.is_slave() {
             return;
         }
-        if pins.in_pad(c3::FSPICS0_IN_IDX) == Ok(pad) {
-            let selected = pins.input(c3::FSPICS0_IN_IDX) == self.on(SPI_MISC_REG, SPI_SLAVE_CS_POL);
+        if pins.in_pad(self.signals.selects[0]) == Ok(pad) {
+            let selected = pins.input(self.signals.selects[0]) == self.on(SPI_MISC_REG, SPI_SLAVE_CS_POL);
             if selected && !self.slave.selected {
                 self.select(s, pins, dma, mem);
             } else if !selected && self.slave.selected {
                 self.deselect(s, pins, dma, mem);
             }
         }
-        if self.slave.selected && pins.in_pad(c3::FSPICLK_IN_IDX) == Ok(pad) {
-            let high = pins.input(c3::FSPICLK_IN_IDX);
+        if self.slave.selected && pins.in_pad(self.signals.clock) == Ok(pad) {
+            let high = pins.input(self.signals.clock);
             if high != self.on(SPI_USER_REG, SPI_RSCK_I_EDGE) {
                 self.slave_samples(s, pins, dma, mem);
             }
@@ -556,7 +613,7 @@ impl Spi {
             self.slave.sending = byte[0];
         }
         let shift = if self.lsb_first(false) { bit } else { 7 - bit };
-        pins.set(s, LINES[Q], self.slave.sending >> shift & 1 != 0);
+        pins.set(s, self.signals.lines[Q], self.slave.sending >> shift & 1 != 0);
         self.slave.sent += 1;
     }
 
@@ -567,7 +624,7 @@ impl Spi {
         }
         let bit = self.slave.received % 8;
         let shift = if self.lsb_first(true) { bit } else { 7 - bit };
-        self.slave.receiving |= (pins.input(LINES[D]) as u8) << shift;
+        self.slave.receiving |= (pins.input(self.signals.lines[D]) as u8) << shift;
         self.slave.received += 1;
         if bit == 7 {
             self.slave_keeps(s, dma, mem);

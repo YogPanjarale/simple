@@ -1,10 +1,13 @@
 #!/bin/bash
 # Builds the programs in crates/esp/fixtures from unmodified examples of ESP-IDF 5.2.3, and the
 # adjacent panic, spi and coremark; the last needs EEMBC's sources in the folder COREMARK.
-# Needs ESP-IDF in IDF_PATH, and idf.py and esptool in PATH. usage: esp-fixtures.sh c3|c6 [name...]
+# Needs ESP-IDF in IDF_PATH, and idf.py and esptool in PATH. usage: esp-fixtures.sh c3|c6|s3|esp32 [name...]
 set -e
 here=$(cd "$(dirname "$0")/../crates/esp/fixtures" && pwd)
 chip=$1; shift
+objcopy=riscv32-esp-elf-objcopy
+[ $chip != s3 ] || objcopy=xtensa-esp32s3-elf-objcopy
+target=esp32${chip#esp32}
 work=${ESP_WORK:-/tmp/esp-fixtures}
 
 # name | project | settings on top of its defaults
@@ -18,6 +21,7 @@ twai|peripherals/twai/twai_self_test|
 ledc|peripherals/ledc/ledc_basic|
 fade|peripherals/ledc/ledc_fade|
 rmt|peripherals/rmt/led_strip|
+ir|peripherals/rmt/ir_nec_transceiver|
 adc|peripherals/adc/oneshot_read|
 adcdma|peripherals/adc/continuous_read|
 nvs|storage/nvs_rw_value|
@@ -28,6 +32,8 @@ wdt|system/task_watchdog|
 panic|@panic|
 spi|@spi|
 coremark|@coremark|CONFIG_COMPILER_OPTIMIZATION_PERF=y CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192 CONFIG_ESP_TASK_WDT_EN=n
+station|wifi/getting_started/station|CONFIG_COMPILER_OPTIMIZATION_SIZE=y CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y CONFIG_LWIP_IPV6=n CONFIG_ESP_WIFI_ENABLE_WPA3_SAE=n CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n CONFIG_ESP_WIFI_SSID="workshop" CONFIG_ESP_WIFI_PASSWORD="blackout"
+http|protocols/http_request|CONFIG_COMPILER_OPTIMIZATION_SIZE=y CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y CONFIG_LWIP_IPV6=n CONFIG_ESP_WIFI_ENABLE_WPA3_SAE=n CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n CONFIG_EXAMPLE_CONNECT_ETHERNET=n CONFIG_EXAMPLE_WIFI_SSID="workshop" CONFIG_EXAMPLE_WIFI_PASSWORD="blackout" CONFIG_EXAMPLE_CONNECT_IPV6=n
 '
 echo "$list" | while IFS='|' read -r name project set; do
     [ -z "$name" ] && continue
@@ -36,25 +42,35 @@ echo "$list" | while IFS='|' read -r name project set; do
         @*) dir=$here/${project#@} ;;
         *) dir=$IDF_PATH/examples/$project ;;
     esac
+    # The example gets its Wi-Fi connection from a component next to the examples.
+    extra=
+    [ $name != http ] || extra=$IDF_PATH/examples/common_components/protocol_examples_common
     build=$work/$name-$chip
     mkdir -p "$build"
     rm -f "$build/sdkconfig"
     {
-        for file in "$dir/sdkconfig.defaults" "$dir/sdkconfig.defaults.esp32$chip"; do
+        for file in "$dir/sdkconfig.defaults" "$dir/sdkconfig.defaults.$target"; do
             [ ! -f "$file" ] || cat "$file"
         done
         # No paths of the build machine in the image.
         printf '%s\n' $set CONFIG_APP_REPRODUCIBLE_BUILD=y
     } > "$build/defaults"
-    idf.py -C "$dir" -B "$build" -DIDF_TARGET=esp32$chip -DSDKCONFIG="$build/sdkconfig" \
-        -DSDKCONFIG_DEFAULTS="$build/defaults" build > "$build/build.log" 2>&1 < /dev/null
+    idf.py -C "$dir" -B "$build" -DIDF_TARGET=$target -DSDKCONFIG="$build/sdkconfig" \
+        -DSDKCONFIG_DEFAULTS="$build/defaults" ${extra:+-DEXTRA_COMPONENT_DIRS="$extra"} build > "$build/build.log" 2>&1 < /dev/null
     if [ $name = panic ]; then
         # The debug data names the compiler's headers by their full path: blank out the home
         # directory, with the same length.
-        riscv32-esp-elf-objcopy --remove-section=.debug_frame "$build/panic.elf" "$here/panic-$chip.elf"
+        $objcopy --remove-section=.debug_frame "$build/panic.elf" "$here/panic-$chip.elf"
         python -c 'import sys; p, h = sys.argv[1], sys.argv[2].encode(); d = open(p, "rb").read(); open(p, "wb").write(d.replace(h + b"/", b"/" + b"_" * (len(h) - 1) + b"/"))' "$here/panic-$chip.elf" "$HOME"
         continue
     fi
-    (cd "$build" && python -m esptool --chip esp32$chip merge_bin -o merged.bin @flash_args > /dev/null)
+    case $name in
+        # Function names only; the code is in the image.
+        station | http)
+            $objcopy --strip-debug "$build"/*.elf "$build/names"
+            $objcopy --only-keep-debug "$build/names" "$here/$name-$chip.elf"
+            chmod 644 "$here/$name-$chip.elf" ;;
+    esac
+    (cd "$build" && python -m esptool --chip $target merge_bin -o merged.bin @flash_args > /dev/null)
     cp "$build/merged.bin" "$here/$name-$chip.bin"
 done

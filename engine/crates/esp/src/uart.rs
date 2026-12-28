@@ -1,4 +1,4 @@
-//! The two UARTs. Frames leave bit by bit on their signals, and arriving ones are sampled at this
+//! The UARTs: two, or three on the S3 and the ESP32. Frames leave bit by bit on their signals, and arriving ones are sampled at this
 //! receiver's own rate: a wrong baud rate gives the same errors as on a real wire.
 
 use crate::pins::Pins;
@@ -91,6 +91,27 @@ struct Signals {
     rts: u8,
 }
 
+/// The S3 has other numbers than the C3 and the C6.
+const SIGNALS_S3: [Signals; 3] = [
+    Signals {
+        tx: s3::U0TXD_OUT_IDX,
+        rx: s3::U0RXD_IN_IDX,
+        cts: s3::U0CTS_IN_IDX,
+        rts: s3::U0RTS_OUT_IDX,
+    },
+    Signals {
+        tx: s3::U1TXD_OUT_IDX,
+        rx: s3::U1RXD_IN_IDX,
+        cts: s3::U1CTS_IN_IDX,
+        rts: s3::U1RTS_OUT_IDX,
+    },
+    Signals {
+        tx: s3::U2TXD_OUT_IDX,
+        rx: s3::U2RXD_IN_IDX,
+        cts: s3::U2CTS_IN_IDX,
+        rts: s3::U2RTS_OUT_IDX,
+    },
+];
 const SIGNALS: [Signals; 2] = [
     Signals {
         tx: U0TXD_OUT_IDX,
@@ -103,6 +124,27 @@ const SIGNALS: [Signals; 2] = [
         rx: U1RXD_IN_IDX,
         cts: U1CTS_IN_IDX,
         rts: U1RTS_OUT_IDX,
+    },
+];
+
+const SIGNALS_ESP32: [Signals; 3] = [
+    Signals {
+        tx: esp32::U0TXD_OUT_IDX,
+        rx: esp32::U0RXD_IN_IDX,
+        cts: esp32::U0CTS_IN_IDX,
+        rts: esp32::U0RTS_OUT_IDX,
+    },
+    Signals {
+        tx: esp32::U1TXD_OUT_IDX,
+        rx: esp32::U1RXD_IN_IDX,
+        cts: esp32::U1CTS_IN_IDX,
+        rts: esp32::U1RTS_OUT_IDX,
+    },
+    Signals {
+        tx: esp32::U2TXD_OUT_IDX,
+        rx: esp32::U2RXD_IN_IDX,
+        cts: esp32::U2CTS_IN_IDX,
+        rts: esp32::U2RTS_OUT_IDX,
     },
 ];
 
@@ -137,19 +179,37 @@ pub struct Uart {
     repeated: u32,
     /// Rising edges of the receive line since a light sleep began.
     edges_asleep: Option<u32>,
+    /// ESP32: place of the first received byte in the memory of the FIFO.
+    head: u32,
 }
 
 impl Uart {
     pub fn new(s: &Sys, n: usize) -> Uart {
-        let irq = match s.model {
-            Model::C3 => [c3::ETS_UART0_INTR_SOURCE, c3::ETS_UART1_INTR_SOURCE],
-            Model::C6 => [c6::ETS_UART0_INTR_SOURCE, c6::ETS_UART1_INTR_SOURCE],
+        let (irq, signals) = match s.model {
+            Model::C3 => ([c3::ETS_UART0_INTR_SOURCE, c3::ETS_UART1_INTR_SOURCE][n], SIGNALS[n]),
+            Model::C6 => ([c6::ETS_UART0_INTR_SOURCE, c6::ETS_UART1_INTR_SOURCE][n], SIGNALS[n]),
+            Model::S3 => {
+                let sources = [
+                    s3::ETS_UART0_INTR_SOURCE,
+                    s3::ETS_UART1_INTR_SOURCE,
+                    s3::ETS_UART2_INTR_SOURCE,
+                ];
+                (sources[n], SIGNALS_S3[n])
+            }
+            Model::Esp32 => {
+                let sources = [
+                    esp32::ETS_UART0_INTR_SOURCE,
+                    esp32::ETS_UART1_INTR_SOURCE,
+                    esp32::ETS_UART2_INTR_SOURCE,
+                ];
+                (sources[n], SIGNALS_ESP32[n])
+            }
         };
         let mut uart = Uart {
             n,
             r: Regs::new(s.table, "UART", 0x100),
-            irq: irq[n],
-            signals: SIGNALS[n],
+            irq,
+            signals,
             raw: TX_EMPTY,
             tx: VecDeque::new(),
             rx: VecDeque::new(),
@@ -162,6 +222,7 @@ impl Uart {
             pulses: Pulses::default(),
             repeated: 0,
             edges_asleep: None,
+            head: 0,
         };
         uart.configure(s);
         uart
@@ -180,6 +241,27 @@ impl Uart {
         let r = &self.r;
         let some = |on: bool, value: u32| on.then_some(value);
         self.config = match s.model {
+            Model::Esp32 => {
+                let (c0, c1) = (r[esp32::UART_CONF0_REG], r[esp32::UART_CONF1_REG]);
+                Config {
+                    parity: esp32::UART_PARITY_EN.on(c0).then(|| esp32::UART_PARITY.on(c0)),
+                    bits: 5 + esp32::UART_BIT_NUM.get(c0),
+                    stop: [2, 2, 3, 4][esp32::UART_STOP_BIT_NUM.get(c0) as usize],
+                    breaks: esp32::UART_TXD_BRK.on(c0),
+                    break_bits: esp32::UART_TX_BRK_NUM.get(r[esp32::UART_IDLE_CONF_REG]),
+                    loopback: esp32::UART_LOOPBACK.on(c0),
+                    full: esp32::UART_RXFIFO_FULL_THRHD.get(c1),
+                    empty: esp32::UART_TXFIFO_EMPTY_THRHD.get(c1),
+                    // In units of eight bits.
+                    timeout: some(esp32::UART_RX_TOUT_EN.on(c1), 8 * esp32::UART_RX_TOUT_THRHD.get(c1)),
+                    tx_inverted: esp32::UART_TXD_INV.on(c0),
+                    rx_inverted: esp32::UART_RXD_INV.on(c0),
+                    tx_flow: esp32::UART_TX_FLOW_EN.on(c0),
+                    rx_flow: some(esp32::UART_RX_FLOW_EN.on(c1), esp32::UART_RX_FLOW_THRHD.get(c1)),
+                    rts: esp32::UART_SW_RTS.on(c0),
+                    rts_inverted: esp32::UART_RTS_INV.on(c0),
+                }
+            }
             Model::C6 => {
                 let (c0, c1) = (r[c6::UART_CONF0_SYNC_REG], r[UART_CONF1_REG]);
                 let (timeout, flow) = (r[c6::UART_TOUT_CONF_SYNC_REG], r[c6::UART_HWFC_CONF_SYNC_REG]);
@@ -201,8 +283,27 @@ impl Uart {
                     rts_inverted: c6::UART_RTS_INV.on(c1),
                 }
             }
-            Model::C3 => {
+            Model::C3 | Model::S3 => {
                 let (c0, c1, memory) = (r[c3::UART_CONF0_REG], r[UART_CONF1_REG], r[UART_MEM_CONF_REG]);
+                // The S3 has these fields elsewhere.
+                let [full, empty, timeout_on, timeout, flow_on, flow] = s.of_s3(
+                    [
+                        c3::UART_RXFIFO_FULL_THRHD,
+                        c3::UART_TXFIFO_EMPTY_THRHD,
+                        c3::UART_RX_TOUT_EN,
+                        c3::UART_RX_TOUT_THRHD,
+                        c3::UART_RX_FLOW_EN,
+                        c3::UART_RX_FLOW_THRHD,
+                    ],
+                    [
+                        s3::UART_RXFIFO_FULL_THRHD,
+                        s3::UART_TXFIFO_EMPTY_THRHD,
+                        s3::UART_RX_TOUT_EN,
+                        s3::UART_RX_TOUT_THRHD,
+                        s3::UART_RX_FLOW_EN,
+                        s3::UART_RX_FLOW_THRHD,
+                    ],
+                );
                 Config {
                     parity: c3::UART_PARITY_EN.on(c0).then(|| c3::UART_PARITY.on(c0)),
                     bits: 5 + c3::UART_BIT_NUM.get(c0),
@@ -210,26 +311,36 @@ impl Uart {
                     breaks: c3::UART_TXD_BRK.on(c0),
                     break_bits: UART_TX_BRK_NUM.get(r[c3::UART_TXBRK_CONF_REG]),
                     loopback: c3::UART_LOOPBACK.on(c0),
-                    full: c3::UART_RXFIFO_FULL_THRHD.get(c1),
-                    empty: c3::UART_TXFIFO_EMPTY_THRHD.get(c1),
-                    timeout: some(c3::UART_RX_TOUT_EN.on(c1), c3::UART_RX_TOUT_THRHD.get(memory)),
+                    full: full.get(c1),
+                    empty: empty.get(c1),
+                    timeout: some(timeout_on.on(c1), timeout.get(memory)),
                     tx_inverted: c3::UART_TXD_INV.on(c0),
                     rx_inverted: c3::UART_RXD_INV.on(c0),
                     tx_flow: c3::UART_TX_FLOW_EN.on(c0),
-                    rx_flow: some(c3::UART_RX_FLOW_EN.on(c1), c3::UART_RX_FLOW_THRHD.get(memory)),
+                    rx_flow: some(flow_on.on(c1), flow.get(memory)),
                     rts: c3::UART_SW_RTS.on(c0),
                     rts_inverted: c3::UART_RTS_INV.on(c0),
                 }
             }
         };
         let divider = r[c3::UART_CLKDIV_REG];
-        let divider = c3::UART_CLKDIV.get(divider) as u64 * 16 + c3::UART_CLKDIV_FRAG.get(divider) as u64;
+        let whole = match s.model {
+            // ESP32 reference manual, UART_CLKDIV_REG.
+            Model::Esp32 => Field(0, 20),
+            _ => c3::UART_CLKDIV,
+        };
+        let divider = whole.get(divider) as u64 * 16 + c3::UART_CLKDIV_FRAG.get(divider) as u64;
         self.bit = (divider.max(16) as u128 * SEC as u128 / (16 * self.clock(s).max(1)) as u128) as Ps;
     }
 
     fn clock(&self, s: &Sys) -> u64 {
         if s.c6() {
             return s.hz.uart[self.n];
+        }
+        if s.model == Model::Esp32 {
+            let always_on = esp32::UART_TICK_REF_ALWAYS_ON.on(self.r[esp32::UART_CONF0_REG]);
+            // REF_TICK is 1 MHz whatever the CPU does.
+            return if always_on { s.hz.apb } else { 1_000_000 };
         }
         let config = self.r[c3::UART_CLK_CONF_REG];
         let source = match c3::UART_SCLK_SEL.get(config) {
@@ -389,17 +500,22 @@ impl Uart {
         }
     }
 
-    fn detector(s: &Sys) -> &'static Detector {
-        s.of(&DETECTOR_C3, &DETECTOR_C6)
+    /// That of the ESP32 is not modelled.
+    fn detector(s: &Sys) -> Option<&'static Detector> {
+        match s.model {
+            Model::C3 | Model::S3 => Some(&DETECTOR_C3),
+            Model::C6 => Some(&DETECTOR_C6),
+            Model::Esp32 => None,
+        }
     }
 
     /// Keeps the shortest of the times between two edges, in clocks less one: that is how the mask
     /// ROM takes them (`uart_baudrate_detect`).
     fn measure(&mut self, s: &Sys, high: bool) {
-        let registers = Uart::detector(s);
-        if !registers.enable.on(self.r[c3::UART_CONF0_REG]) {
+        let conf0 = self.r[c3::UART_CONF0_REG];
+        let Some(registers) = Uart::detector(s).filter(|registers| registers.enable.on(conf0)) else {
             return;
-        }
+        };
         let level_ended = if high { registers.low } else { registers.high };
         let period = if high { registers.rising } else { registers.falling };
         let seen = [
@@ -417,8 +533,7 @@ impl Uart {
         self.r[registers.edges] = self.pulses.edges;
     }
 
-    fn restart_detector(&mut self, s: &Sys) {
-        let registers = Uart::detector(s);
+    fn restart_detector(&mut self, registers: &Detector) {
         self.pulses = Pulses::default();
         self.r[registers.edges] = 0;
         for shortest in [registers.low, registers.high, registers.rising, registers.falling] {
@@ -472,7 +587,10 @@ impl Uart {
         } else {
             self.raw |= RX_OVERFLOW;
         }
-        let command = self.r[c3::UART_AT_CMD_CHAR_REG];
+        let command = match s.model {
+            Model::Esp32 => self.r[esp32::UART_AT_CMD_CHAR_REG],
+            _ => self.r[c3::UART_AT_CMD_CHAR_REG],
+        };
         if data as u32 == c3::UART_AT_CMD_CHAR.get(command) {
             self.repeated += 1;
             if self.repeated == c3::UART_CHAR_NUM.get(command) {
@@ -523,9 +641,10 @@ impl Uart {
     }
 
     pub fn read(&mut self, s: &mut Sys, p: &mut Pins, offset: u32) -> u32 {
-        let (c6, busy) = (s.c6(), self.sending.is_some());
+        let (c3, c6, busy) = (s.model == Model::C3, s.c6(), self.sending.is_some());
         match offset {
             UART_FIFO_REG => {
+                self.head = (self.head + !self.rx.is_empty() as u32) % DEPTH as u32;
                 let byte = self.rx.pop_front().unwrap_or(0);
                 if self.rx.is_empty() {
                     s.cancel(Source::Uart0Tout.plus(self.n));
@@ -539,19 +658,26 @@ impl Uart {
             UART_STATUS_REG => {
                 let (rx, cts) = (p.input(self.signals.rx) as u32, p.input(self.signals.cts) as u32);
                 let level = self.line ^ self.config.tx_inverted;
+                // The ESP32 shows the state of its transmitter in 27:24, others elsewhere.
+                let state = (s.model == Model::Esp32 && busy) as u32;
                 self.rx.len() as u32
                     | cts << 14
                     | rx << 15
                     | (self.tx.len() as u32) << 16
+                    | state << 24
                     | 3 << 29
                     | (level as u32) << 31
             }
             c6::UART_AFIFO_STATUS_REG if c6 => 0b1010,
             c6::UART_REG_UPDATE_REG if c6 => 0,
-            c3::UART_ID_REG if !c6 => self.r[offset] & !(1 << 31),
+            c3::UART_ID_REG if c3 => self.r[offset] & !(1 << 31),
             // Read and write pointers, only compared with each other.
-            c3::UART_MEM_RX_STATUS_REG if !c6 => (self.rx.len() as u32 & 0x3ff) << 11,
-            _ if offset == s.of(c3::UART_FSM_STATUS_REG, c6::UART_FSM_STATUS_REG) => (busy as u32) << 4,
+            c3::UART_MEM_RX_STATUS_REG if c3 => (self.rx.len() as u32 & 0x3ff) << 11,
+            esp32::UART_MEM_RX_STATUS_REG if s.model == Model::Esp32 => {
+                self.head << 2 | ((self.head + self.rx.len() as u32) % DEPTH as u32) << 13
+            }
+            c3::UART_FSM_STATUS_REG if c3 => (busy as u32) << 4,
+            c6::UART_FSM_STATUS_REG if c6 => (busy as u32) << 4,
             _ if offset < self.r.bytes() => self.r[offset],
             _ => 0,
         }
@@ -573,15 +699,21 @@ impl Uart {
             _ if offset < self.r.bytes() => {
                 let old = self.r.store(offset, value);
                 if offset == c3::UART_CONF0_REG {
-                    let enable = Uart::detector(s).enable;
-                    if enable.on(value) && !enable.on(old) {
-                        self.restart_detector(s);
+                    let started = |detector: &&Detector| detector.enable.on(value) && !detector.enable.on(old);
+                    if let Some(detector) = Uart::detector(s).filter(started) {
+                        self.restart_detector(detector);
                     }
-                    if s.of(c3::UART_TXFIFO_RST, c6::UART_TXFIFO_RST).on(value) {
+                    let (tx_reset, rx_reset) = match s.model {
+                        Model::C3 | Model::S3 => (c3::UART_TXFIFO_RST, c3::UART_RXFIFO_RST),
+                        Model::C6 => (c6::UART_TXFIFO_RST, c6::UART_RXFIFO_RST),
+                        Model::Esp32 => (esp32::UART_TXFIFO_RST, esp32::UART_RXFIFO_RST),
+                    };
+                    if tx_reset.on(value) {
                         self.tx.clear();
                     }
-                    if s.of(c3::UART_RXFIFO_RST, c6::UART_RXFIFO_RST).on(value) {
+                    if rx_reset.on(value) {
                         self.rx.clear();
+                        self.head = 0;
                         s.cancel(Source::Uart0Tout.plus(self.n));
                     }
                 }
