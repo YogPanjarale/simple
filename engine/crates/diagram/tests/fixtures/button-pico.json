@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "pico", "type": "wokwi-pi-pico", "attrs": {} },
+    { "id": "button", "type": "wokwi-pushbutton", "attrs": { "color": "green" } }
+  ],
+  "connections": [
+    [ "pico:GP15", "button:1.l", "green", [] ],
+    [ "button:2.l", "pico:GND.8", "black", [] ]
+  ]
+}

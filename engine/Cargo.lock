@@ -38,6 +38,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagram"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "esp"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp", "type": "board-esp32-devkit-c-v4", "attrs": {} },
+    { "id": "led", "type": "wokwi-led", "attrs": { "color": "red" } },
+    { "id": "res", "type": "wokwi-resistor", "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:2", "res:1", "green", [] ],
+    [ "res:2", "led:A", "green", [] ],
+    [ "led:C", "esp:GND.1", "black", [] ]
+  ]
+}
