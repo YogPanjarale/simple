@@ -235,6 +235,7 @@ pub struct I2cAddress {
 pub struct Context<'a> {
     pub t: Ps,
     pub volts: &'a [f64],
+    pub amps: &'a [f64],
     pub actions: &'a mut Vec<Action>,
 }
 
@@ -260,6 +261,10 @@ impl Context<'_> {
 
     pub fn volts(&self, node: NodeId) -> f64 {
         self.volts[node]
+    }
+
+    pub fn amps(&self, element: ElId) -> f64 {
+        self.amps[element]
     }
 
     pub fn level(&self, node: NodeId) -> bool {

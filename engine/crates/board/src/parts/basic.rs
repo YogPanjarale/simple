@@ -72,14 +72,29 @@ pub(super) fn make(spec: &Spec, part: &Part) -> Option<Result<Box<dyn Device>, S
                 })
                 .or_else(|| with_unit(&part.value, 'V'));
             match volts {
-                Some(volts) if volts.is_finite() => boxed(Source {
-                    kind: spec.kind.clone(),
-                    volts,
-                    ohms: spec.num("r", if spec.kind == "battery" { 0.15 } else { 1e-3 }),
-                    on: spec.text("plugged", "1") != "0",
-                    source: 0,
-                    series: 0,
-                }),
+                Some(volts) if volts.is_finite() => {
+                    let cell = match (spec.kind.as_str(), spec.opt("mah")) {
+                        ("battery", Some(mah)) if mah.is_finite() && mah > 0.0 => {
+                            let soc = spec.num("soc", 0.8);
+                            Some(Cell {
+                                mah,
+                                soc: if soc > 1.5 { soc / 100.0 } else { soc },
+                                at: 0,
+                            })
+                        }
+                        ("battery", Some(_)) => return bad("the capacity"),
+                        _ => None,
+                    };
+                    boxed(Source {
+                        kind: spec.kind.clone(),
+                        volts,
+                        ohms: spec.num("r", spec.num("esr", if spec.kind == "battery" { 0.15 } else { 1e-3 })),
+                        on: spec.text("plugged", "1") != "0",
+                        source: 0,
+                        series: 0,
+                        cell,
+                    })
+                }
                 _ => bad("the voltage"),
             }
         }
@@ -486,6 +501,32 @@ impl Device for Contact {
     }
 }
 
+/// Open-circuit voltage of an NMC/graphite cell in 5% charge steps.
+/// Chen et al.'s LG M50 measurements, parameter set `Chen2020`; the final
+/// point is the 4.2 V charge voltage used by that reference model.
+const CELL_OCV: [f64; 21] = [
+    2.5, 3.107, 3.292, 3.431, 3.484, 3.526, 3.578, 3.626, 3.664, 3.702, 3.746, 3.793, 3.835, 3.882, 3.941, 3.987,
+    4.034, 4.076, 4.095, 4.114, 4.2,
+];
+
+fn cell_ocv(soc: f64) -> f64 {
+    if soc >= 1.0 {
+        return 4.2 + (soc - 1.0) * 8.0;
+    }
+    if soc <= 0.0 {
+        return (2.5 + soc * 60.0).max(0.0);
+    }
+    let position = soc * 20.0;
+    let index = (position as usize).min(19);
+    CELL_OCV[index] + (CELL_OCV[index + 1] - CELL_OCV[index]) * (position - index as f64)
+}
+
+struct Cell {
+    mah: f64,
+    soc: f64,
+    at: Ps,
+}
+
 struct Source {
     kind: String,
     volts: f64,
@@ -493,6 +534,7 @@ struct Source {
     on: bool,
     source: ElId,
     series: ElId,
+    cell: Option<Cell>,
 }
 
 impl Source {
@@ -505,6 +547,10 @@ impl Device for Source {
     fn build(&mut self, build: &mut Build) {
         let (plus, minus) = (build.pin("+|1"), build.pin("-|2"));
         let internal = build.fresh();
+        if let Some(cell) = &self.cell {
+            self.volts = cell_ocv(cell.soc);
+            build.timer(0, 10 * MS);
+        }
         self.source = build.add(ElementDef::Voltage {
             plus: internal,
             minus,
@@ -517,6 +563,18 @@ impl Device for Source {
         });
     }
 
+    fn timer(&mut self, context: &mut Context, _id: u32) {
+        let Some(cell) = &mut self.cell else {
+            return;
+        };
+        let elapsed = (context.t - cell.at) as f64 * 1e-12;
+        cell.at = context.t;
+        cell.soc -= context.amps(self.series) * elapsed / (cell.mah * 3.6);
+        self.volts = cell_ocv(cell.soc);
+        context.voltage(self.source, self.volts);
+        context.timer(0, 10 * MS);
+    }
+
     fn command(&mut self, context: &mut Context, name: &str, value: &Value) -> Result<(), String> {
         match name {
             "plug" | "unplug" | "on" | "off" => {
@@ -527,17 +585,29 @@ impl Device for Source {
                 self.volts = value.as_f64().ok_or("volts needs a number")?;
                 context.voltage(self.source, self.volts);
             }
-            _ => return Err(format!("understands plug, unplug and volts, not {name:?}")),
+            "soc" => {
+                let cell = self.cell.as_mut().ok_or("soc needs a battery with a capacity")?;
+                let soc = value.as_f64().ok_or("soc needs a number")?;
+                cell.soc = if soc > 1.5 { soc / 100.0 } else { soc };
+                self.volts = cell_ocv(cell.soc);
+                context.voltage(self.source, self.volts);
+            }
+            _ => return Err(format!("understands plug, unplug, soc and volts, not {name:?}")),
         }
         Ok(())
     }
 
     fn state(&self, seen: &Seen) -> Value {
-        json!({
+        let mut state = json!({
             "kind": self.kind,
             "volts": self.volts,
             "on": self.on,
             "amps": seen.amps(self.series),
-        })
+        });
+        if let Some(cell) = &self.cell {
+            state["soc"] = json!(cell.soc);
+            state["mah"] = json!(cell.soc * cell.mah);
+        }
+        state
     }
 }
