@@ -25,12 +25,14 @@ mod ssi;
 mod system;
 mod timer;
 mod uart;
+mod usb;
+mod usb_host;
 mod watchdog;
 
-use arm::{Config, Cpu};
+use arm::{number, Config, Cpu};
 
 use pins::GPIOS;
-use registers::{id, psm, resets, vreg_and_chip_reset, watchdog as dog};
+use registers::{id, psm, resets, syscfg, vreg_and_chip_reset, watchdog as dog};
 use silicon::chip::{Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{Processor, Stop};
 use silicon::elf::Image;
@@ -146,6 +148,20 @@ impl Rp2040 {
         self.soc.load(0, address, size).ok().map(|(value, _)| value)
     }
 
+    /// What the program has sent over its USB serial port since the last call. A computer is
+    /// always on the cable; it enumerates the chip and opens the port.
+    pub fn usb_serial_read(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.soc.usb.received)
+    }
+
+    /// Sends text to the program over its USB serial port, as a terminal would.
+    pub fn usb_serial_write(&mut self, t: Ps, data: &[u8]) {
+        if self.powered {
+            self.meet(t);
+            self.soc.usb_type(data);
+        }
+    }
+
     fn start_core(&mut self, core: usize) {
         self.cores[core].skip_to(self.soc.now);
         self.soc.forget_lines(core);
@@ -220,6 +236,13 @@ impl Rp2040 {
                 self.step(core);
             }
         }
+        // After a reset, a switched off processor or a write of the enable registers.
+        self.soc.gate_clocks(self.deep_sleep());
+    }
+
+    fn deep_sleep(&self) -> bool {
+        let deep = |core: usize| self.off[core] || self.waiting[core] && self.cores[core].sleeps_deeply();
+        deep(0) && deep(1)
     }
 
     fn step(&mut self, core: usize) {
@@ -227,6 +250,12 @@ impl Rp2040 {
         let before = self.cores[core].cycles;
         let findings = self.soc.findings.len();
         let pc = self.cores[core].pc;
+        // The interrupts of SYSCFG.PROCx_NMI_MASK reach the NMI as long as they are high, so it
+        // comes again when its handler returns.
+        let mask = self.soc.value(id::SYSCFG, syscfg::PROC0_NMI_MASK + 4 * core as u32);
+        if self.soc.lines[core] & mask != 0 && self.cores[core].ipsr != number::NMI {
+            self.cores[core].pend(number::NMI);
+        }
         self.soc.silent = pc < ROM_SIZE;
         let port = &mut Port {
             soc: &mut self.soc,
@@ -235,10 +264,13 @@ impl Rp2040 {
         let stop = self.cores[core].step(port);
         self.soc.silent = false;
         self.busy += self.cores[core].cycles - before;
-        for finding in &mut self.soc.findings[findings..] {
+        for finding in self.soc.findings.iter_mut().skip(findings) {
             finding.pc = Some(pc);
         }
-        self.waiting[core] = stop == Stop::Waiting;
+        let waits = stop == Stop::Waiting;
+        if waits != std::mem::replace(&mut self.waiting[core], waits) {
+            self.soc.gate_clocks(self.deep_sleep());
+        }
         let cpu = &self.cores[core];
         self.soc.attention |= cpu.event_sent || cpu.reset_requested;
         let halt = match stop {
@@ -274,7 +306,7 @@ impl Rp2040 {
     ) {
         let findings = self.soc.findings.len();
         self.soc.note(severity, code, pc, || message(core));
-        for finding in &mut self.soc.findings[findings..] {
+        for finding in self.soc.findings.iter_mut().skip(findings) {
             finding.pc = Some(pc);
         }
     }
@@ -464,6 +496,7 @@ impl Chip for Rp2040 {
 
     fn stop_on(&mut self, pins: u128) -> bool {
         self.soc.pins.stop_on = pins as u64;
+        self.soc.clock_outputs_due();
         true
     }
 
@@ -509,6 +542,8 @@ impl Chip for Rp2040 {
     fn current(&mut self, index: u8) -> f64 {
         const RESTING: f64 = 0.18e-3;
         const BUS_PER_HZ: f64 = 35e-12;
+        // With the clocks that SLEEP_EN leaves out stopped.
+        const SLEEPING_BUS_PER_HZ: f64 = 9e-12;
         const CORE_PER_CYCLE: f64 = 45e-12;
         if index != 1 || !self.powered {
             return 0.0;
@@ -521,7 +556,12 @@ impl Chip for Rp2040 {
         } else {
             0.0
         };
-        RESTING + BUS_PER_HZ * self.soc.cycles.hz() as f64 + cores
+        let bus = if self.soc.deep_sleep {
+            SLEEPING_BUS_PER_HZ
+        } else {
+            BUS_PER_HZ
+        };
+        RESTING + bus * self.soc.cycles.hz() as f64 + cores
     }
 
     fn power(&mut self, t: Ps, on: bool) {
@@ -583,6 +623,6 @@ impl Chip for Rp2040 {
     }
 
     fn drain_findings(&mut self) -> Vec<Finding> {
-        std::mem::take(&mut self.soc.findings)
+        self.soc.take_findings()
     }
 }

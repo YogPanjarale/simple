@@ -1,6 +1,6 @@
 //! Resets, the power-on sequence, and what the chip says about itself.
 
-use crate::registers::{busctrl, id, psm, resets, sysinfo, tbman, vreg_and_chip_reset, BLOCKS};
+use crate::registers::{busctrl, clocks, id, psm, resets, sysinfo, tbman, vreg_and_chip_reset, BLOCKS};
 use crate::soc::Soc;
 
 const ALL_BLOCKS: u32 = 0x01FF_FFFF;
@@ -53,6 +53,21 @@ impl Soc {
         self.attention = true;
     }
 
+    /// Stops the timer and the PWM when their clocks are off: WAKE_EN says which run, and
+    /// SLEEP_EN while both processors are in deep sleep. The other blocks go on.
+    pub fn gate_clocks(&mut self, deep_sleep: bool) {
+        self.deep_sleep = deep_sleep;
+        let (first, second) = match deep_sleep {
+            true => (clocks::SLEEP_EN0, clocks::SLEEP_EN1),
+            false => (clocks::WAKE_EN0, clocks::WAKE_EN1),
+        };
+        // Bit 17 of the first register is clk_sys_pwm, bit 5 of the second clk_sys_timer.
+        let pwm = self.value(id::CLOCKS, first) >> 17 & 1 == 0;
+        let timer = self.value(id::CLOCKS, second) >> 5 & 1 == 0;
+        self.gate_pwm(pwm);
+        self.gate_timer(timer);
+    }
+
     /// Puts the registers of blocks, by their RESETS bits, back to where they start.
     pub fn reset_blocks(&mut self, bits: u32) {
         for (index, block) in BLOCKS.iter().enumerate() {
@@ -70,6 +85,7 @@ impl Soc {
                 id::DMA => self.reset_dma(),
                 id::ADC => self.reset_adc(),
                 id::RTC => self.reset_rtc(),
+                id::USB => self.reset_usb(),
                 id::UART0 | id::UART1 => self.reset_uart(index - id::UART0),
                 id::SPI0 | id::SPI1 => self.reset_spi(index - id::SPI0),
                 id::I2C0 | id::I2C1 => self.reset_i2c(index - id::I2C0),
@@ -110,5 +126,43 @@ impl Soc {
         if on(stage::SIO) {
             self.reset_sio();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registers::watchdog;
+
+    #[test]
+    fn a_block_without_its_clock_stands_still() {
+        let mut soc = Soc::new(&[], Some(12_000_000), 0);
+        soc.set_value(id::RESETS, resets::RESET, 0);
+        let write = |soc: &mut Soc, block: usize, offset, value| {
+            soc.store(0, BLOCKS[block].base + offset, 4, value).unwrap();
+        };
+        // A tick for each cycle of clk_ref, and slice 0 counting
+        write(&mut soc, id::WATCHDOG, watchdog::TICK, 1 << 9 | 1);
+        write(&mut soc, id::PWM, 0, 1);
+        // TIMERAWL and the counter of slice 0
+        let moves = |soc: &mut Soc| {
+            [(id::TIMER, 0x28), (id::PWM, 8)].map(|(block, offset)| {
+                let read = |soc: &mut Soc| soc.load(0, BLOCKS[block].base + offset, 4).unwrap().0;
+                let before = read(soc);
+                soc.now += 1000;
+                read(soc) != before
+            })
+        };
+        assert_eq!(moves(&mut soc), [true, true]);
+        // Bit 5 of the second registers is the timer, bit 17 of the first ones the PWM.
+        write(&mut soc, id::CLOCKS, clocks::WAKE_EN1, !(1 << 5));
+        soc.gate_clocks(false);
+        assert_eq!(moves(&mut soc), [false, true]);
+        write(&mut soc, id::CLOCKS, clocks::SLEEP_EN0, !(1 << 17));
+        soc.gate_clocks(true);
+        assert_eq!(moves(&mut soc), [true, false]);
+        write(&mut soc, id::CLOCKS, clocks::WAKE_EN1, !0);
+        soc.gate_clocks(false);
+        assert_eq!(moves(&mut soc), [true, true]);
     }
 }

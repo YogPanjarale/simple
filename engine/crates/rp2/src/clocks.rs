@@ -15,6 +15,20 @@ const BAD_WRITE: u32 = 1 << 24;
 /// The datasheet gives no lock time; the SDK only waits for the lock. An assumption.
 const LOCK_TIME: Ps = 40 * US;
 
+// The registers of the four clock outputs.
+const OUTPUT_CTRL: [u32; 4] = [
+    clocks::CLK_GPOUT0_CTRL,
+    clocks::CLK_GPOUT1_CTRL,
+    clocks::CLK_GPOUT2_CTRL,
+    clocks::CLK_GPOUT3_CTRL,
+];
+const OUTPUT_DIV: [u32; 4] = [
+    clocks::CLK_GPOUT0_DIV,
+    clocks::CLK_GPOUT1_DIV,
+    clocks::CLK_GPOUT2_DIV,
+    clocks::CLK_GPOUT3_DIV,
+];
+
 /// Frequencies in hertz, 0 for a clock that stands still.
 pub struct Clocks {
     /// The crystal on XIN and XOUT.
@@ -47,6 +61,8 @@ pub struct Clocks {
     pub usb: u64,
     pub adc: u64,
     pub rtc: u64,
+    /// The four clock outputs, and since when each has had its frequency.
+    outputs: [(u64, Ps); 4],
 }
 
 impl Clocks {
@@ -74,6 +90,7 @@ impl Clocks {
             usb: 0,
             adc: 0,
             rtc: 0,
+            outputs: [(0, 0); 4],
         }
     }
 
@@ -144,7 +161,10 @@ impl Soc {
 
     /// The auxiliary input that a generator's CTRL selects.
     fn auxiliary(&self, control_register: u32) -> u64 {
-        let select = self.value(id::CLOCKS, control_register) >> 5 & 7;
+        // The clock outputs have more inputs and so one more bit to choose.
+        let output = OUTPUT_CTRL.contains(&control_register);
+        let mask = if output { 15 } else { 7 };
+        let select = self.value(id::CLOCKS, control_register) >> 5 & mask;
         let [sys, usb] = self.clocks.pll;
         let (ring, crystal) = (self.ring_hz(), self.clocks.crystal_hz());
         // The two inputs from pads stand still: no clock from outside is simulated.
@@ -152,6 +172,19 @@ impl Soc {
             clocks::CLK_REF_CTRL => &[usb],
             clocks::CLK_SYS_CTRL => &[sys, usb, ring, crystal],
             clocks::CLK_PERI_CTRL => &[self.cycles.hz(), sys, usb, ring, crystal],
+            _ if output => &[
+                sys,
+                0,
+                0,
+                usb,
+                ring,
+                crystal,
+                self.cycles.hz(),
+                self.clocks.usb,
+                self.clocks.adc,
+                self.clocks.rtc,
+                self.clocks.reference,
+            ],
             _ => &[usb, sys, ring, crystal],
         };
         inputs.get(select as usize).copied().unwrap_or(0)
@@ -162,6 +195,7 @@ impl Soc {
         let divider = self.value(id::CLOCKS, divider_register) as u64;
         let whole = match divider_register {
             clocks::CLK_SYS_DIV | clocks::CLK_RTC_DIV => 1 << 24,
+            _ if OUTPUT_DIV.contains(&divider_register) => 1 << 24,
             _ => 4,
         };
         // A whole part of 0 means the largest one plus one.
@@ -230,6 +264,13 @@ impl Soc {
             self.rtc_clock_changed();
         }
         self.settle_tick();
+        for output in 0..4 {
+            let hz = self.generated(OUTPUT_CTRL[output], Some(OUTPUT_DIV[output]));
+            if hz != self.clocks.outputs[output].0 {
+                self.clocks.outputs[output] = (hz, now);
+            }
+        }
+        self.clock_outputs_due();
 
         let c = &self.clocks;
         let resus = self.value(id::CLOCKS, clocks::CLK_SYS_RESUS_CTRL);
@@ -240,6 +281,11 @@ impl Soc {
         let waits = [c.crystal_ready, c.lock[0], c.lock[1], c.resus_at];
         let next = waits.into_iter().filter(|&at| at != 0).min().unwrap_or(NEVER);
         self.arm(Source::Clocks, next);
+    }
+
+    /// Frequency of a clock output and the time its first period began.
+    pub fn clock_output(&self, output: usize) -> (u64, Ps) {
+        self.clocks.outputs[output]
     }
 
     fn settle_pll(&mut self, pll: usize, now: Ps) {
@@ -339,6 +385,8 @@ impl Soc {
             }
             clocks::INTE | clocks::INTF => self.clock_interrupt(),
             clocks::FC0_SRC => self.measure(value),
+            // Which clocks run decides what counts while the processors sleep.
+            clocks::WAKE_EN0 | clocks::WAKE_EN1 | clocks::SLEEP_EN0 | clocks::SLEEP_EN1 => self.attention = true,
             _ => {}
         }
         self.settle_clocks();

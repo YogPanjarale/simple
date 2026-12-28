@@ -260,6 +260,11 @@ impl Cpu {
         }
     }
 
+    /// SCR.SLEEPDEEP: the sleep that WFI and WFE ask for is the deep one.
+    pub fn sleeps_deeply(&self) -> bool {
+        self.system.sleeps_deeply()
+    }
+
     fn privileged(&self) -> bool {
         self.ipsr != 0 || self.control & 1 == 0
     }
