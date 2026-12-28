@@ -1,0 +1,13 @@
+[package]
+name = "debug"
+version = "0.1.0"
+edition = "2021"
+description = "Connects GDB to a simulated chip"
+
+[[bin]]
+name = "gdb-server"
+path = "src/main.rs"
+
+[dependencies]
+rp2 = { path = "../rp2" }
+silicon = { path = "../silicon" }

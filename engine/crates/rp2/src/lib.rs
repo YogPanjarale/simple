@@ -6,6 +6,7 @@
 mod block;
 mod clocks;
 mod counter;
+mod debug;
 mod dma;
 mod flash;
 mod interpolator;
@@ -24,7 +25,7 @@ use arm::{Config, Cpu};
 
 use pins::GPIOS;
 use registers::{id, psm, resets, vreg_and_chip_reset, watchdog as dog};
-use silicon::chip::{Chip, Finding, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER, SEC};
@@ -77,6 +78,10 @@ pub struct Rp2040 {
     /// Cycles the cores worked since the current was last asked for, and when that was.
     busy: u64,
     asked: Ps,
+    debugged: bool,
+    /// The core that a debugger lets do one instruction.
+    single: Option<usize>,
+    halted: Option<RunStop>,
 }
 
 impl Rp2040 {
@@ -117,6 +122,9 @@ impl Rp2040 {
             image: Image::default(),
             busy: 0,
             asked: 0,
+            debugged: false,
+            single: None,
+            halted: None,
         };
         chip.start_cores();
         Ok(chip)
@@ -213,13 +221,13 @@ impl Rp2040 {
         let before = self.cores[core].cycles;
         let findings = self.soc.findings.len();
         let pc = self.cores[core].pc;
-        self.soc.in_rom = pc < ROM_SIZE;
+        self.soc.silent = pc < ROM_SIZE;
         let port = &mut Port {
             soc: &mut self.soc,
             core,
         };
         let stop = self.cores[core].step(port);
-        self.soc.in_rom = false;
+        self.soc.silent = false;
         self.busy += self.cores[core].cycles - before;
         for finding in &mut self.soc.findings[findings..] {
             finding.pc = Some(pc);
@@ -227,6 +235,16 @@ impl Rp2040 {
         self.waiting[core] = stop == Stop::Waiting;
         let cpu = &self.cores[core];
         self.soc.attention |= cpu.event_sent || cpu.reset_requested;
+        let halt = match stop {
+            Stop::Breakpoint { .. } => Some(Halt::Breakpoint),
+            Stop::Fault { .. } => Some(Halt::Fault),
+            _ => None,
+        };
+        if let Some(by) = halt.filter(|_| self.debugged) {
+            let core = core as u8;
+            self.halted = Some(RunStop::Halted { core, by });
+            self.soc.attention = true;
+        }
         match stop {
             Stop::Fault { pc, value, bus, .. } => self.report_fault(core, pc, value, bus.is_some()),
             Stop::Lockup { pc } if !self.locked[core] => {
@@ -316,6 +334,9 @@ impl Rp2040 {
     /// the order in which it happens, and every run is the same.
     fn advance(&mut self, until: Ps) -> RunStop {
         loop {
+            if let Some(halted) = self.halted.take() {
+                return halted;
+            }
             if self.soc.attention {
                 self.attend();
             }
@@ -348,6 +369,11 @@ impl Rp2040 {
                 return RunStop::Until;
             }
             let core = (fronts[1] < fronts[0]) as usize;
+            if self.single == Some(core) {
+                self.step(core);
+                let by = Halt::Breakpoint;
+                return self.halted.take().unwrap_or(RunStop::Halted { core: core as u8, by });
+            }
             // Of two cores in the same cycle core 0 goes first.
             let other = fronts[1 - core].saturating_add(1 - core as u64);
             let limit = end.min(next).min(other);
@@ -408,7 +434,7 @@ impl Chip for Rp2040 {
         }
         let stop = self.advance(until);
         self.time = match stop {
-            RunStop::Pad(_) => self.soc.time().max(self.time),
+            RunStop::Pad(_) | RunStop::Halted { .. } => self.soc.time().max(self.time),
             _ => until,
         };
         Run { at: self.time, stop }

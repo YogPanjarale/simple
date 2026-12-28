@@ -883,12 +883,12 @@ fn a_debugger_reads_changes_and_stops() {
     assert!(m0(&[]).0.register(64).is_none());
 
     cpu.set_pc(START);
-    cpu.stop_at(Some(START + 2));
+    cpu.stop_at(&[START + 200, START + 2]);
     for r0 in 1..4 {
         assert_eq!(cpu.run(&mut memory, 1000), Stop::Breakpoint { pc: START + 2 });
         assert_eq!((cpu.pc(), cpu.register(0)), (START + 2, Some(r0)));
     }
-    cpu.stop_at(None);
+    cpu.stop_at(&[]);
     assert_eq!(cpu.run(&mut memory, 1000), Stop::Ran);
 }
 

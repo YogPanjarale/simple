@@ -111,7 +111,7 @@ pub struct Soc {
     /// Reset of the stages in PSM.WDSEL, by the watchdog.
     pub bitten: bool,
     /// The boot ROM is at work: what it does is nobody's mistake.
-    pub in_rom: bool,
+    pub silent: bool,
     pub events: Vec<Stamped>,
     pub findings: Vec<Finding>,
     noted: HashSet<(&'static str, u32)>,
@@ -165,7 +165,7 @@ impl Soc {
             seen: [None; 2],
             attention: true,
             bitten: false,
-            in_rom: false,
+            silent: false,
             events: Vec::new(),
             findings: Vec::new(),
             noted: HashSet::new(),
@@ -262,7 +262,7 @@ impl Soc {
 
     /// Reports something once for each `key`.
     pub fn note(&mut self, severity: Severity, code: &'static str, key: u32, message: impl FnOnce() -> String) {
-        if !self.in_rom && self.noted.insert((code, key)) {
+        if !self.silent && self.noted.insert((code, key)) {
             self.findings.push(Finding::new(self.time(), severity, code, message()));
         }
     }

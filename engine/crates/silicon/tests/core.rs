@@ -59,7 +59,7 @@ impl Processor for TinyProcessor {
         self.pc = address;
     }
 
-    fn stop_at(&mut self, _address: Option<u32>) {}
+    fn stop_at(&mut self, _addresses: &[u32]) {}
 }
 
 #[test]

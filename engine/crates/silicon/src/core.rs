@@ -88,6 +88,7 @@ pub trait Processor {
     /// The address of the next instruction.
     fn pc(&self) -> u32;
     fn set_pc(&mut self, address: u32);
-    /// Stops once each time before the instruction at this address; the program is not changed.
-    fn stop_at(&mut self, address: Option<u32>);
+    /// Stops once each time before an instruction at one of these addresses; the program is not
+    /// changed.
+    fn stop_at(&mut self, addresses: &[u32]);
 }

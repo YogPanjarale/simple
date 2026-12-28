@@ -799,14 +799,14 @@ fn a_debugger_reads_changes_and_stops() {
     assert_eq!(cpu.register(0), Some(0));
 
     let stop = Stop::Breakpoint { pc: CODE + 4 };
-    cpu.stop_at(Some(CODE + 4));
+    cpu.stop_at(&[CODE + 200, CODE + 4]);
     for cycles in [1, 4, 7] {
         assert_eq!(cpu.run(&mut ram, 100), stop);
         assert_eq!((cpu.pc(), cpu.cycles()), (CODE + 4, cycles));
     }
     cpu.set_pc(CODE + 4);
     assert_eq!(cpu.step(&mut ram), stop);
-    cpu.stop_at(None);
+    cpu.stop_at(&[]);
     assert_eq!(cpu.run(&mut ram, 100), Stop::Ran);
 }
 
