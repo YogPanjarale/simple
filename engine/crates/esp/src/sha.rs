@@ -1,10 +1,12 @@
-//! The SHA engine: SHA-1, SHA-224 and SHA-256 over blocks that software puts into its registers.
+//! The SHA engine: SHA-1, SHA-224 and SHA-256 over blocks that software puts into its registers or
+//! that DMA fetches.
 //! The manuals give no cycle count; the speed meets the limits in ESP-IDF's
 //! `idf_performance_target.h`.
 
+use crate::gdma::{Gdma, Peripheral};
 use crate::regs::*;
 use crate::sys::{periods, Source, Sys};
-use silicon::chip::Severity;
+use silicon::mem::Mem;
 use silicon::time::Ps;
 
 const K256: [u32; 64] = [
@@ -119,6 +121,9 @@ pub struct Sha {
     ena: bool,
     raw: bool,
     busy: Ps,
+    /// Blocks still to come by DMA, and what is there of the next one.
+    wanted: u32,
+    arrived: Vec<u8>,
 }
 
 impl Sha {
@@ -132,6 +137,8 @@ impl Sha {
             ena: false,
             raw: false,
             busy: 0,
+            wanted: 0,
+            arrived: Vec::new(),
         }
     }
     pub fn reset(&mut self, s: &mut Sys) {
@@ -155,6 +162,23 @@ impl Sha {
         }
     }
 
+    /// Takes what the DMA list offers.
+    pub fn feed(&mut self, s: &mut Sys, mem: &mut Mem, dma: &mut Gdma) {
+        while self.wanted > 0 {
+            let missing = 64 - self.arrived.len();
+            if dma.take(s, mem, Peripheral::Sha, missing, &mut self.arrived) < missing {
+                return;
+            }
+            let block = std::mem::take(&mut self.arrived);
+            self.block(&block);
+            self.wanted -= 1;
+            self.busy = self.busy.max(s.now) + periods(SHA_CLOCKS, s.hz.crypto);
+            if self.wanted == 0 {
+                s.at(Source::Sha, self.busy);
+            }
+        }
+    }
+
     pub fn fire(&mut self, s: &mut Sys) {
         self.raw = true;
         s.set_irq(self.irq, self.ena);
@@ -163,7 +187,7 @@ impl Sha {
     pub fn read(&self, s: &Sys, off: u32) -> u32 {
         match off {
             SHA_MODE_REG => self.mode,
-            SHA_BUSY_REG => (s.now < self.busy) as u32,
+            SHA_BUSY_REG => (self.wanted > 0 || s.now < self.busy) as u32,
             0x0c => self.blocks,
             SHA_IRQ_ENA_REG => self.ena as u32,
             0x40..=0x5c => self.h[(off as usize - 0x40) / 4].swap_bytes(),
@@ -172,7 +196,7 @@ impl Sha {
         }
     }
 
-    pub fn write(&mut self, s: &mut Sys, off: u32, v: u32) {
+    pub fn write(&mut self, s: &mut Sys, mem: &mut Mem, dma: &mut Gdma, off: u32, v: u32) {
         match off {
             SHA_MODE_REG => self.mode = v & 7,
             0x0c => self.blocks = v & 0x3f,
@@ -184,9 +208,14 @@ impl Sha {
                 self.block(&b);
                 self.busy = s.now + periods(SHA_CLOCKS, s.hz.crypto);
             }
-            SHA_DMA_START_REG | SHA_DMA_CONTINUE_REG => s.find(Severity::Note, "unmodelled-mode", off, || {
-                "the SHA engine does not fetch its data by DMA here".into()
-            }),
+            SHA_DMA_START_REG | SHA_DMA_CONTINUE_REG => {
+                if off == SHA_DMA_START_REG {
+                    self.start();
+                }
+                self.wanted = self.blocks;
+                self.arrived.clear();
+                self.feed(s, mem, dma);
+            }
             SHA_CLEAR_IRQ_REG => {
                 self.raw = false;
                 s.set_irq(self.irq, false);

@@ -28,8 +28,16 @@ sources! {
     Uart0Tx Uart1Tx
     Uart0Rx Uart1Rx
     Uart0Tout Uart1Tout
+    I2c
+    Twai0 Twai1
     UsbTx UsbRx UsbSof
-    Sha
+    Ledc
+    Rmt0Tx Rmt1Tx
+    Rmt0Rx Rmt1Rx
+    Adc
+    Dma0 Dma1 Dma2
+    Spi2
+    Sha Aes Rsa
     Brownout
     Wake
 }
@@ -58,6 +66,17 @@ pub struct Hz {
     pub timer: [u64; 2],
     pub wdt: [u64; 2],
     pub uart: [u64; 2],
+    /// The C6 divides the I2C clock in PCR; 0 on the C3, whose block does it itself.
+    pub i2c: u64,
+    /// Clock of TWAI; 0: the APB clock.
+    pub twai: u64,
+    /// Function clocks that the C6 selects and divides in PCR. On the C3 the blocks do that
+    /// themselves.
+    pub ledc: u64,
+    pub rmt: u64,
+    pub adc: u64,
+    /// SPI2 of the C6. The C3 chooses in the block itself.
+    pub spi: u64,
     /// Clocks the calibration counter can measure. 0: not running.
     pub cali: [u64; 4],
 }
@@ -138,6 +157,12 @@ impl Sys {
                 timer: [40_000_000; 2],
                 wdt: [40_000_000; 2],
                 uart: [40_000_000; 2],
+                i2c: 0,
+                twai: 0,
+                ledc: 0,
+                rmt: 0,
+                adc: 0,
+                spi: 40_000_000,
                 cali: [136_000, 17_500_000 / 256, 0, 0],
             },
             reset: None,

@@ -17,6 +17,11 @@ pub struct Csrs {
     /// The performance counter: running since this cycle, or stopped at a value.
     running: Option<u64>,
     count: u32,
+    /// The fast GPIO lines: what the program drives, and whether that changed since the pads
+    /// were last told; what the input signals show.
+    pub fast_out: u8,
+    pub fast_written: bool,
+    pub fast_in: u8,
 }
 
 impl Csrs {
@@ -26,6 +31,9 @@ impl Csrs {
             stored: HashMap::new(),
             running: None,
             count: 0,
+            fast_out: 0,
+            fast_written: false,
+            fast_in: 0,
         }
     }
 
@@ -55,6 +63,10 @@ impl ChipCsrs for Csrs {
             MVENDORID => Some(0x612),
             MARCHID => Some(0x8000_0000 | if self.model == Model::C6 { 2 } else { 1 }),
             MIMPID => Some(1),
+            // `cpu_gpio_in` and `cpu_gpio_out` of the dedicated GPIO; 0x803, the output
+            // enable, only stores: the pads are switched on through the matrix.
+            0x804 => Some(self.fast_in as u32),
+            0x805 => Some(self.fast_out as u32),
             0x7e2 | 0x802 => Some(
                 self.running
                     .map_or(self.count, |start| cycles.wrapping_sub(start) as u32),
@@ -66,6 +78,8 @@ impl ChipCsrs for Csrs {
 
     fn write(&mut self, number: u16, value: u32, cycles: u64) -> bool {
         match number {
+            0x804 => {}
+            0x805 => (self.fast_out, self.fast_written) = (value as u8, true),
             0x7e1 | 0x801 if value & 1 != 0 => {
                 self.running.get_or_insert(cycles.wrapping_sub(self.count as u64));
             }

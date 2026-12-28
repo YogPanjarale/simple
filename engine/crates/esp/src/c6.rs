@@ -2,6 +2,7 @@
 //! low-power domain with its counter, watchdog and brownout detector.
 
 use crate::c3::Effect;
+use crate::hmac::Hmac;
 use crate::low::{Bod, BodCfg, Domain, Rwdt, SlowTimer, WdtCfg};
 use crate::misc::Analog;
 use crate::reg::Regs;
@@ -450,7 +451,16 @@ impl Domain for C6 {
             first(PCR_TIMERGROUP0_WDT_CLK_CONF_REG),
             first(PCR_TIMERGROUP1_WDT_CLK_CONF_REG),
         ];
+        h.spi = first(PCR_SPI2_CLKM_CONF_REG);
         h.uart = [PCR_UART0_SCLK_CONF_REG, PCR_UART1_SCLK_CONF_REG].map(|r| div(r, last(r)));
+        // The I2C divider has the same layout, with the crystal or the fast RC clock as source.
+        let i2c = PCR_I2C_SCLK_CONF_REG;
+        h.i2c = div(i2c, if p[i2c] >> 20 & 1 != 0 { fast } else { xtal });
+        // Only the crystal is what ESP-IDF selects for TWAI.
+        h.twai = xtal;
+        h.rmt = div(PCR_RMT_SCLK_CONF_REG, last(PCR_RMT_SCLK_CONF_REG));
+        h.adc = div(PCR_SARADC_CLKM_CONF_REG, first(PCR_SARADC_CLKM_CONF_REG));
+        h.ledc = last(PCR_LEDC_SCLK_CONF_REG);
         let ext = if PMU_LP_SLEEP_XPD_XTAL32K.on(self.pmu[PMU_HP_SLEEP_LP_CK_POWER_REG]) {
             s.xtal32k
         } else {
@@ -560,12 +570,24 @@ impl Soc {
             0x60001 => self.uart[1].read(s, &mut self.pins, off),
             0x60002 if off < 0x400 => self.mspi.read(s, 0, off),
             0x60003 if off < 0x400 => self.mspi.read(s, 1, off),
+            0x60006 if off < 0x100 => self.rmt.read(off),
+            0x60006 if (0x400..0x700).contains(&off) => self.rmt.ram_read(off - 0x400),
+            0x60007 if off < 0x200 => self.ledc.read(s, off),
             0x60008 => self.timg[0].read(s, off),
             0x60009 => self.timg[1].read(s, off),
+            0x60004 if off < 0x200 => self.i2c.read(s, off),
             0x6000a => self.systimer.read(s, off),
+            0x6000b if off < 0x100 => self.twai[0].read(s, off),
+            0x6000d if off < 0x100 => self.twai[1].read(s, off),
+            0x6000e if off < 0x400 => self.adc.read(&self.analog, off),
             0x6000f if off < 0x100 => self.usb.read(s, off),
             0x60010 => self.intc.read(s, off),
+            0x60080 if off < 0x400 => self.dma.read(off),
+            0x60081 if off < 0x100 => self.spi.read(off),
+            0x60088 => self.aes.read(s, off),
             0x60089 => self.sha.read(s, off),
+            0x6008a => self.rsa.read(s, off),
+            0x6008d => self.hmac.read(off),
             0x60090 => self.pins.read_mux(off),
             0x60091 if off < 0x800 => self.pins.read(off),
             0x60096 => c.pcr[off],
@@ -615,14 +637,26 @@ impl Soc {
             0x60001 => self.uart[1].write(s, &mut self.pins, off, v),
             0x60002 if off < 0x400 => self.mspi.write(s, &mut self.mem, &mut self.flash, 0, off, v),
             0x60003 if off < 0x400 => self.mspi.write(s, &mut self.mem, &mut self.flash, 1, off, v),
+            0x60006 if off < 0x100 => self.rmt.write(s, &mut self.pins, off, v),
+            0x60006 if (0x400..0x700).contains(&off) => self.rmt.ram_write(off - 0x400, v),
+            0x60007 if off < 0x200 => self.ledc.write(s, &mut self.pins, off, v),
             0x60008 => self.timg[0].write(s, off, v),
             0x60009 => self.timg[1].write(s, off, v),
+            0x60004 if off < 0x200 => self.i2c.write(s, &mut self.pins, off, v),
             0x6000a => self.systimer.write(s, off, v),
+            0x6000b if off < 0x100 => self.twai[0].write(s, &mut self.pins, off, v),
+            0x6000d if off < 0x100 => self.twai[1].write(s, &mut self.pins, off, v),
+            0x6000e if off < 0x400 => self.adc.write(s, off, v),
             0x6000f if off < 0x100 => {
                 self.write_usb(off, v);
             }
             0x60010 => self.intc.write(s, off, v),
-            0x60089 => self.sha.write(s, off, v),
+            0x60080 if off < 0x400 => self.write_dma(off, v),
+            0x60081 if off < 0x100 => self.spi.write(s, &mut self.pins, off, v),
+            0x60088 => self.aes.write(s, &mut self.mem, &mut self.dma, off, v),
+            0x60089 => self.sha.write(s, &mut self.mem, &mut self.dma, off, v),
+            0x6008a => self.rsa.write(s, off, v),
+            0x6008d => self.hmac.write(&self.efuse, off, v),
             0x60090 => {
                 self.pins.write_mux(s, off, v);
                 self.gpio_irq();
@@ -687,7 +721,18 @@ impl Soc {
             PCR_TIMERGROUP0_CONF_REG => self.timg[0].reset(s, false),
             PCR_TIMERGROUP1_CONF_REG => self.timg[1].reset(s, false),
             PCR_SYSTIMER_CONF_REG => self.systimer.reset(s),
+            PCR_GDMA_CONF_REG => self.dma.reset(s),
+            PCR_SPI2_CONF_REG => self.spi.reset(s, &mut self.pins),
+            PCR_AES_CONF_REG => self.aes.reset(s),
             PCR_SHA_CONF_REG => self.sha.reset(s),
+            PCR_I2C_CONF_REG => self.i2c.reset(s, &mut self.pins),
+            PCR_TWAI0_CONF_REG => self.twai[0].reset(s, &mut self.pins),
+            PCR_TWAI1_CONF_REG => self.twai[1].reset(s, &mut self.pins),
+            PCR_RMT_CONF_REG => self.rmt.reset(s, &mut self.pins),
+            PCR_LEDC_CONF_REG => self.ledc.reset(s, &mut self.pins),
+            PCR_SARADC_CONF_REG => self.adc.reset(s),
+            PCR_RSA_CONF_REG => self.rsa.reset(s),
+            PCR_HMAC_CONF_REG => self.hmac = Hmac::default(),
             _ => {}
         }
     }

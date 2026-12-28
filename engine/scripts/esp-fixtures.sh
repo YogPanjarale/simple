@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the programs in crates/esp/fixtures from unmodified examples of ESP-IDF 5.2.3, and the
-# adjacent panic and coremark; the latter needs EEMBC's sources in the folder COREMARK.
+# adjacent panic, spi and coremark; the last needs EEMBC's sources in the folder COREMARK.
 # Needs ESP-IDF in IDF_PATH, and idf.py and esptool in PATH. usage: esp-fixtures.sh c3|c6 [name...]
 set -e
 here=$(cd "$(dirname "$0")/../crates/esp/fixtures" && pwd)
@@ -13,12 +13,20 @@ hello|get-started/hello_world|
 gpio|peripherals/gpio/generic_gpio|
 uart|peripherals/uart/uart_echo|CONFIG_EXAMPLE_UART_PORT_NUM=1 CONFIG_EXAMPLE_UART_RXD=5 CONFIG_EXAMPLE_UART_TXD=4
 gptimer|peripherals/timer_group/gptimer|
+i2c|peripherals/i2c/i2c_simple|CONFIG_I2C_MASTER_SCL=6 CONFIG_I2C_MASTER_SDA=7
+twai|peripherals/twai/twai_self_test|
+ledc|peripherals/ledc/ledc_basic|
+fade|peripherals/ledc/ledc_fade|
+rmt|peripherals/rmt/led_strip|
+adc|peripherals/adc/oneshot_read|
+adcdma|peripherals/adc/continuous_read|
 nvs|storage/nvs_rw_value|
 stats|system/freertos/real_time_stats|
 deepsleep|system/deep_sleep|
 lightsleep|system/light_sleep|
 wdt|system/task_watchdog|
 panic|@panic|
+spi|@spi|
 coremark|@coremark|CONFIG_COMPILER_OPTIMIZATION_PERF=y CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192 CONFIG_ESP_TASK_WDT_EN=n
 '
 echo "$list" | while IFS='|' read -r name project set; do

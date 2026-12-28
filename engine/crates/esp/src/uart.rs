@@ -135,6 +135,8 @@ pub struct Uart {
     pulses: Pulses,
     /// Equal characters in a row, for the AT command interrupt.
     repeated: u32,
+    /// Rising edges of the receive line since a light sleep began.
+    edges_asleep: Option<u32>,
 }
 
 impl Uart {
@@ -159,6 +161,7 @@ impl Uart {
             bit: 0,
             pulses: Pulses::default(),
             repeated: 0,
+            edges_asleep: None,
         };
         uart.configure(s);
         uart
@@ -248,8 +251,21 @@ impl Uart {
 
     /// Light sleep stops the clock: a character that is arriving is lost.
     pub fn fall_asleep(&mut self, s: &mut Sys) {
+        self.edges_asleep = Some(0);
         self.receiving = None;
         s.cancel(Source::Uart0Rx.plus(self.n));
+    }
+
+    /// Whether enough rising edges have come in to end a light sleep: the threshold and three
+    /// more (ESP32-C3 reference manual, "UART wake-up"; `uart_ll_set_wakeup_thrd` takes the same
+    /// three off). The C6 has other ways to wake too, which are not modelled.
+    pub fn wakes(&self) -> bool {
+        let threshold = self.r[UART_SLEEP_CONF_REG] & 0x3ff;
+        self.edges_asleep.is_some_and(|edges| edges >= threshold + 3)
+    }
+
+    pub fn wake_up(&mut self) {
+        self.edges_asleep = None;
     }
 
     // Sending
@@ -411,6 +427,11 @@ impl Uart {
     }
 
     pub fn rx_changed(&mut self, s: &mut Sys, p: &Pins) {
+        if let Some(edges) = self.edges_asleep {
+            // Without a clock the receiver only counts.
+            self.edges_asleep = Some(edges + self.rx_level(p) as u32);
+            return;
+        }
         self.measure(s, self.rx_level(p));
         if !self.config.loopback && !self.rx_level(p) {
             self.listen(s);

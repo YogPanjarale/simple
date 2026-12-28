@@ -1,0 +1,661 @@
+//! The I2C controller, the same on the C3 and the C6 except for the clock divider, which the C6
+//! keeps in PCR. A list of commands drives the bus as master; as target it answers to its address.
+//! Both sides work on the two lines bit by bit: a device that holds SCL low stretches the clock,
+//! and a second master wins the bus where it pulls a released SDA low.
+//!
+//! Not modelled: the input filter, 10-bit target addresses, the low-power I2C of the C6.
+
+use crate::pins::Pins;
+use crate::reg::{Field, Regs};
+use crate::regs::*;
+use crate::sys::{periods, Source, Sys};
+use silicon::chip::Severity;
+use silicon::time::Ps;
+use std::collections::VecDeque;
+
+const DEPTH: usize = 32;
+/// Entries of the command list.
+const COMMANDS: u32 = 8;
+
+// Interrupt bits
+const RX_WATERMARK: u32 = I2C_RXFIFO_WM_INT_RAW.mask();
+const TX_WATERMARK: u32 = I2C_TXFIFO_WM_INT_RAW.mask();
+const RX_OVERFLOW: u32 = I2C_RXFIFO_OVF_INT_RAW.mask();
+const END: u32 = I2C_END_DETECT_INT_RAW.mask();
+const BYTE: u32 = I2C_BYTE_TRANS_DONE_INT_RAW.mask();
+const LOST: u32 = I2C_ARBITRATION_LOST_INT_RAW.mask();
+const DONE: u32 = I2C_TRANS_COMPLETE_INT_RAW.mask();
+const TIMEOUT: u32 = I2C_TIME_OUT_INT_RAW.mask();
+const STARTED: u32 = I2C_TRANS_START_INT_RAW.mask();
+const NACK: u32 = I2C_NACK_INT_RAW.mask();
+const TX_OVERFLOW: u32 = I2C_TXFIFO_OVF_INT_RAW.mask();
+const RX_UNDERFLOW: u32 = I2C_RXFIFO_UDF_INT_RAW.mask();
+const DETECTED_START: u32 = I2C_DET_START_INT_RAW.mask();
+const STRETCHED: u32 = I2C_SLAVE_STRETCH_INT_RAW.mask();
+
+/// What the master puts on the bus, one clock pulse at a time.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum What {
+    Start,
+    /// A byte and the number of the pulse; the ninth is the acknowledge.
+    Write(u8, u32),
+    Read(u8, u32),
+    /// Forced by a missing acknowledge if true, else a command.
+    Stop(bool),
+    /// Pulses that free a target that holds SDA.
+    Recover(u32),
+}
+
+/// Where the master is within a pulse. The deadline ends the phase.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Phase {
+    Idle,
+    /// Between two command lists, SCL held low.
+    Held,
+    /// A WRITE command found the FIFO empty, SCL held low.
+    Starved,
+    /// SCL has just fallen; SDA keeps its level for the hold time.
+    Fallen,
+    Low,
+    /// SCL is released and not yet high: somebody stretches the clock.
+    Rising,
+    High,
+    StartSetup,
+    StartHold,
+    StopSetup,
+    StopHold,
+}
+
+/// The target side: what has gone by since the last start condition.
+#[derive(Clone, Copy, Default)]
+struct Target {
+    /// Between start and stop.
+    listening: bool,
+    /// Rising edges of the byte under way.
+    pulses: u32,
+    shift: u8,
+    /// The byte under way is the address.
+    first: bool,
+    /// Addressed, and whether the master reads.
+    selected: Option<bool>,
+    /// The byte under way is sent by us.
+    sending: bool,
+    /// The master did not acknowledge the last byte.
+    refused: bool,
+    /// We hold SCL low until the program lets go.
+    stretching: Option<u32>,
+}
+
+pub struct I2c {
+    registers: Regs,
+    source: u8,
+    scl: u8,
+    sda: u8,
+    raw: u32,
+    tx: VecDeque<u8>,
+    rx: VecDeque<u8>,
+    phase: Phase,
+    what: What,
+    /// Command being executed and bytes left in it.
+    at: u32,
+    left: u32,
+    last_ack: bool,
+    /// Levels of SCL and SDA when last looked at.
+    lines: [bool; 2],
+    /// A start was seen on the lines and no stop yet.
+    busy: bool,
+    target: Target,
+}
+
+impl I2c {
+    pub fn new(s: &Sys) -> I2c {
+        // The matrix numbers a signal the same way in both directions.
+        let (source, scl, sda) = s.of(
+            (
+                c3::ETS_I2C_EXT0_INTR_SOURCE,
+                c3::I2CEXT0_SCL_OUT_IDX,
+                c3::I2CEXT0_SDA_OUT_IDX,
+            ),
+            (
+                c6::ETS_I2C_EXT0_INTR_SOURCE,
+                c6::I2CEXT0_SCL_OUT_IDX,
+                c6::I2CEXT0_SDA_OUT_IDX,
+            ),
+        );
+        I2c {
+            registers: Regs::new(s.table, "I2C_EXT", 0x200),
+            source,
+            scl,
+            sda,
+            raw: 0,
+            tx: VecDeque::new(),
+            rx: VecDeque::new(),
+            phase: Phase::Idle,
+            what: What::Start,
+            at: 0,
+            left: 0,
+            last_ack: false,
+            lines: [true; 2],
+            busy: false,
+            target: Target::default(),
+        }
+    }
+
+    pub fn reset(&mut self, s: &mut Sys, p: &mut Pins) {
+        *self = I2c::new(s);
+        s.cancel(Source::I2c);
+        s.set_irq(self.source, false);
+        self.release(s, p);
+    }
+
+    /// The signals whose changes this block has to see.
+    pub fn inputs(&self) -> [u8; 2] {
+        [self.scl, self.sda]
+    }
+
+    /// Both lines released.
+    fn release(&self, s: &mut Sys, p: &mut Pins) {
+        p.set(s, self.scl, true);
+        p.set(s, self.sda, true);
+    }
+
+    fn raw(&self) -> u32 {
+        let fifo = self.registers[I2C_FIFO_CONF_REG];
+        let mut raw = self.raw;
+        if self.tx.len() < I2C_TXFIFO_WM_THRHD.get(fifo) as usize {
+            raw |= TX_WATERMARK;
+        }
+        if self.rx.len() > I2C_RXFIFO_WM_THRHD.get(fifo) as usize {
+            raw |= RX_WATERMARK;
+        }
+        raw
+    }
+
+    fn interrupt(&self, s: &mut Sys) {
+        s.set_irq(self.source, self.raw() & self.registers[I2C_INT_ENA_REG] != 0);
+    }
+
+    // Timing
+
+    fn clocks(&self, s: &Sys, count: u64) -> Ps {
+        if s.hz.i2c != 0 {
+            return periods(count, s.hz.i2c);
+        }
+        let config = self.registers[I2C_CLK_CONF_REG];
+        let source = if I2C_SCLK_SEL.on(config) {
+            s.hz.rc_fast
+        } else {
+            s.hz.xtal
+        };
+        let whole = I2C_SCLK_DIV_NUM.get(config) as u64 + 1;
+        let (a, b) = (I2C_SCLK_DIV_A.get(config) as u64, I2C_SCLK_DIV_B.get(config) as u64);
+        // Fractional divider: whole + a / b.
+        match b {
+            0 => periods(count * whole, source),
+            _ => periods(count * (whole * b + a), source * b),
+        }
+    }
+
+    /// Clocks of a time register, which counts one less than it lasts.
+    fn time(&self, s: &Sys, register: u32, field: Field) -> Ps {
+        self.clocks(s, field.get(self.registers[register]) as u64 + 1)
+    }
+
+    fn low(&self, s: &Sys) -> Ps {
+        self.time(s, I2C_SCL_LOW_PERIOD_REG, I2C_SCL_LOW_PERIOD)
+    }
+
+    fn high(&self, s: &Sys) -> Ps {
+        let high = self.registers[I2C_SCL_HIGH_PERIOD_REG];
+        let count = I2C_SCL_HIGH_PERIOD.get(high) + I2C_SCL_WAIT_HIGH_PERIOD.get(high);
+        self.clocks(s, count.max(1) as u64)
+    }
+
+    /// SDA changes this long after SCL fell, and well before it rises.
+    fn hold(&self, s: &Sys) -> Ps {
+        let hold = self.clocks(s, I2C_SDA_HOLD_TIME.get(self.registers[I2C_SDA_HOLD_REG]) as u64);
+        hold.min(self.low(s) / 2)
+    }
+
+    fn wait(&mut self, s: &mut Sys, phase: Phase, time: Ps) {
+        self.phase = phase;
+        s.after(Source::I2c, time);
+    }
+
+    // Master
+
+    /// Starts the next clock pulse. SCL is low.
+    fn pulse(&mut self, s: &mut Sys, what: What) {
+        self.what = what;
+        let hold = self.hold(s);
+        self.wait(s, Phase::Fallen, hold);
+    }
+
+    /// Executes the command at `self.at`.
+    fn command(&mut self, s: &mut Sys, p: &mut Pins, from_idle: bool) {
+        if self.at >= COMMANDS {
+            self.phase = Phase::Held;
+            return;
+        }
+        let command = self.registers[I2C_COMD0_REG + 4 * self.at];
+        // `i2c_ll_hw_cmd_t`: byte count in 7:0, check of the acknowledge in 8, level expected
+        // there in 9, level to answer with in 10, operation in 13:11.
+        match command >> 11 & 7 {
+            // With the bus at rest only the start condition itself is left to do.
+            6 if from_idle => {
+                self.what = What::Start;
+                let setup = self.time(s, I2C_SCL_RSTART_SETUP_REG, I2C_SCL_RSTART_SETUP_TIME);
+                self.wait(s, Phase::StartSetup, setup);
+            }
+            6 => self.pulse(s, What::Start),
+            1 => {
+                self.left = command & 0xff;
+                self.write_byte(s, p);
+            }
+            3 => {
+                self.left = command & 0xff;
+                if self.left == 0 {
+                    self.finish(s, p);
+                } else {
+                    self.pulse(s, What::Read(0, 0));
+                }
+            }
+            2 => self.pulse(s, What::Stop(false)),
+            4 => {
+                self.mark_done();
+                self.raw |= END;
+                self.phase = Phase::Held;
+            }
+            _ => self.finish(s, p),
+        }
+    }
+
+    fn mark_done(&mut self) {
+        self.registers[I2C_COMD0_REG + 4 * self.at] |= I2C_COMMAND0_DONE.mask();
+    }
+
+    fn finish(&mut self, s: &mut Sys, p: &mut Pins) {
+        self.mark_done();
+        self.at += 1;
+        self.command(s, p, false);
+    }
+
+    fn write_byte(&mut self, s: &mut Sys, p: &mut Pins) {
+        if self.left == 0 {
+            return self.finish(s, p);
+        }
+        let Some(byte) = self.tx.pop_front() else {
+            self.phase = Phase::Starved;
+            return;
+        };
+        let reversed = self.registers.on(I2C_CTR_REG, I2C_TX_LSB_FIRST);
+        let byte = if reversed { byte.reverse_bits() } else { byte };
+        self.pulse(s, What::Write(byte, 0));
+    }
+
+    /// The level the master gives SDA during the pulse.
+    fn wanted(&self) -> bool {
+        match self.what {
+            What::Write(byte, bit) if bit < 8 => byte >> (7 - bit) & 1 != 0,
+            What::Read(_, 8) => {
+                // A full FIFO answers differently.
+                if self.rx.len() >= DEPTH && self.left > 1 {
+                    self.registers.on(I2C_CTR_REG, I2C_RX_FULL_ACK_LEVEL)
+                } else {
+                    self.registers[I2C_COMD0_REG + 4 * self.at] >> 10 & 1 != 0
+                }
+            }
+            What::Stop(_) => false,
+            _ => true,
+        }
+    }
+
+    /// SCL has become high: the data is valid now.
+    fn rose(&mut self, s: &mut Sys, p: &mut Pins) {
+        let sda = p.input(self.sda);
+        match self.what {
+            What::Start => {
+                let setup = self.time(s, I2C_SCL_RSTART_SETUP_REG, I2C_SCL_RSTART_SETUP_TIME);
+                return self.wait(s, Phase::StartSetup, setup);
+            }
+            What::Stop(_) => {
+                let setup = self.time(s, I2C_SCL_STOP_SETUP_REG, I2C_SCL_STOP_SETUP_TIME);
+                return self.wait(s, Phase::StopSetup, setup);
+            }
+            // Another master pulls down what we release: it has the bus.
+            What::Write(_, bit) if bit < 8 && self.wanted() && !sda => return self.lose(s, p),
+            What::Read(_, 8) if self.wanted() && !sda => return self.lose(s, p),
+            What::Write(_, 8) => self.last_ack = !sda,
+            What::Read(byte, bit) if bit < 8 => self.what = What::Read(byte << 1 | sda as u8, bit),
+            _ => {}
+        }
+        let high = self.high(s);
+        self.wait(s, Phase::High, high);
+    }
+
+    fn lose(&mut self, s: &mut Sys, p: &mut Pins) {
+        self.raw |= LOST;
+        self.phase = Phase::Idle;
+        s.cancel(Source::I2c);
+        self.release(s, p);
+    }
+
+    /// The high time of a data pulse is over.
+    fn fell(&mut self, s: &mut Sys, p: &mut Pins) {
+        p.set(s, self.scl, false);
+        match self.what {
+            What::Write(byte, bit) if bit < 8 => self.pulse(s, What::Write(byte, bit + 1)),
+            What::Write(..) => {
+                self.raw |= BYTE;
+                let command = self.registers[I2C_COMD0_REG + 4 * self.at];
+                if command >> 8 & 1 != 0 && self.last_ack == (command >> 9 & 1 != 0) {
+                    self.raw |= NACK;
+                    return self.pulse(s, What::Stop(true));
+                }
+                self.left -= 1;
+                self.write_byte(s, p);
+            }
+            What::Read(byte, bit) if bit < 7 => self.pulse(s, What::Read(byte, bit + 1)),
+            What::Read(byte, 7) => {
+                let reversed = self.registers.on(I2C_CTR_REG, I2C_RX_LSB_FIRST);
+                self.receive(if reversed { byte.reverse_bits() } else { byte });
+                self.raw |= BYTE;
+                self.pulse(s, What::Read(byte, 8));
+            }
+            What::Read(..) => {
+                self.left -= 1;
+                if self.left > 0 {
+                    self.pulse(s, What::Read(0, 0));
+                } else {
+                    self.finish(s, p);
+                }
+            }
+            What::Recover(left) if left > 1 => self.pulse(s, What::Recover(left - 1)),
+            What::Recover(_) => self.pulse(s, What::Stop(true)),
+            What::Start | What::Stop(_) => unreachable!("these end with their own phases"),
+        }
+    }
+
+    pub fn fire(&mut self, s: &mut Sys, p: &mut Pins) {
+        match self.phase {
+            Phase::Fallen => {
+                p.set(s, self.sda, self.wanted());
+                let rest = self.low(s) - self.hold(s);
+                self.wait(s, Phase::Low, rest);
+            }
+            Phase::Low => {
+                self.phase = Phase::Rising;
+                p.set(s, self.scl, true);
+                if p.input(self.scl) {
+                    self.rose(s, p);
+                } else if self.registers.on(I2C_TO_REG, I2C_TIME_OUT_EN) {
+                    // The limit is 2 to the power of the field, in clocks of the block.
+                    let limit = self.clocks(s, 1 << (self.registers[I2C_TO_REG] & 0x1f).min(22));
+                    s.after(Source::I2c, limit);
+                }
+            }
+            Phase::Rising => {
+                self.raw |= TIMEOUT;
+                self.phase = Phase::Idle;
+                self.release(s, p);
+            }
+            Phase::High => self.fell(s, p),
+            Phase::StartSetup => {
+                if !(p.input(self.scl) && p.input(self.sda)) {
+                    self.lose(s, p);
+                } else {
+                    p.set(s, self.sda, false);
+                    let hold = self.time(s, I2C_SCL_START_HOLD_REG, I2C_SCL_START_HOLD_TIME);
+                    self.wait(s, Phase::StartHold, hold);
+                }
+            }
+            Phase::StartHold => {
+                p.set(s, self.scl, false);
+                self.raw |= STARTED;
+                self.finish(s, p);
+            }
+            Phase::StopSetup => {
+                p.set(s, self.sda, true);
+                let hold = self.time(s, I2C_SCL_STOP_HOLD_REG, I2C_SCL_STOP_HOLD_TIME);
+                self.wait(s, Phase::StopHold, hold);
+            }
+            Phase::StopHold => {
+                if !p.input(self.sda) {
+                    self.lose(s, p);
+                } else {
+                    if self.what == What::Stop(false) {
+                        self.mark_done();
+                        self.raw |= DONE;
+                    }
+                    self.phase = Phase::Idle;
+                }
+            }
+            Phase::Idle | Phase::Held | Phase::Starved => {}
+        }
+        self.interrupt(s);
+    }
+
+    /// One of the two lines changed.
+    pub fn changed(&mut self, s: &mut Sys, p: &mut Pins) {
+        let now = [p.input(self.scl), p.input(self.sda)];
+        let [scl, sda] = std::mem::replace(&mut self.lines, now);
+        let start = scl && now[0] && sda && !now[1];
+        let stop = scl && now[0] && !sda && now[1];
+        self.busy = (self.busy || start) && !stop;
+        if !self.registers.on(I2C_CTR_REG, I2C_MS_MODE) {
+            if start {
+                self.raw |= DETECTED_START;
+                self.target = Target {
+                    listening: true,
+                    first: true,
+                    ..Target::default()
+                };
+                p.set(s, self.sda, true);
+            } else if stop {
+                if self.target.selected.is_some() {
+                    self.raw |= DONE;
+                }
+                self.target = Target::default();
+                p.set(s, self.sda, true);
+            } else if !scl && now[0] {
+                self.target_rose(now[1]);
+            } else if scl && !now[0] {
+                self.target_fell(s, p);
+            }
+        } else if self.phase == Phase::Rising && now[0] {
+            s.cancel(Source::I2c);
+            self.rose(s, p);
+        } else if self.phase == Phase::High && !now[0] {
+            // Clock synchronisation: another master ended the high time first.
+            s.cancel(Source::I2c);
+            self.fell(s, p);
+        }
+        self.interrupt(s);
+    }
+
+    fn receive(&mut self, byte: u8) {
+        if self.rx.len() < DEPTH {
+            self.rx.push_back(byte);
+        } else {
+            self.raw |= RX_OVERFLOW;
+        }
+    }
+
+    // Target
+
+    fn target_rose(&mut self, sda: bool) {
+        let target = &mut self.target;
+        if !target.listening {
+            return;
+        }
+        if target.pulses < 8 {
+            if !target.sending {
+                target.shift = target.shift << 1 | sda as u8;
+            }
+        } else if target.sending {
+            target.refused = sda;
+        }
+        target.pulses += 1;
+    }
+
+    fn target_fell(&mut self, s: &mut Sys, p: &mut Pins) {
+        if !self.target.listening {
+            return;
+        }
+        match self.target.pulses {
+            8 => {
+                let acknowledge = !self.target.sending && self.target_byte(s);
+                p.set(s, self.sda, !acknowledge);
+            }
+            9 => {
+                p.set(s, self.sda, true);
+                self.target.pulses = 0;
+                let was_sending = self.target.sending;
+                if was_sending {
+                    self.raw |= BYTE;
+                }
+                self.target.sending = self.target.selected == Some(true) && !(was_sending && self.target.refused);
+                if self.target.sending {
+                    let stretch = self.registers.on(I2C_SCL_STRETCH_CONF_REG, I2C_SLAVE_SCL_STRETCH_EN);
+                    // Causes: 0 addressed for reading, 1 nothing to send.
+                    match () {
+                        () if stretch && !was_sending => self.stretch(s, p, 0),
+                        () if stretch && self.tx.is_empty() => self.stretch(s, p, 1),
+                        () => self.send(s, p),
+                    }
+                }
+            }
+            pulses if self.target.sending => p.set(s, self.sda, self.target.shift >> (7 - pulses) & 1 != 0),
+            _ => {}
+        }
+    }
+
+    /// A whole byte has arrived: says whether to acknowledge it.
+    fn target_byte(&mut self, s: &mut Sys) -> bool {
+        let byte = self.target.shift;
+        if std::mem::take(&mut self.target.first) {
+            let address = self.registers[I2C_SLAVE_ADDR_REG];
+            if I2C_ADDR_10BIT_EN.on(address) {
+                s.find(Severity::Error, "unsupported-mode", I2C_SLAVE_ADDR_REG, || {
+                    "I2C target with a 10-bit address is not modelled: it never answers".into()
+                });
+            } else if (byte >> 1) as u32 == I2C_SLAVE_ADDR.get(address) & 0x7f {
+                self.target.selected = Some(byte & 1 != 0);
+                return true;
+            }
+        } else if self.target.selected == Some(false) {
+            let room = self.rx.len() < DEPTH;
+            self.receive(byte);
+            self.raw |= BYTE;
+            return room;
+        }
+        false
+    }
+
+    /// Takes the next byte to send and puts its first bit on SDA.
+    fn send(&mut self, s: &mut Sys, p: &mut Pins) {
+        self.target.shift = self.tx.pop_front().unwrap_or_else(|| {
+            self.raw |= STRETCHED;
+            0xff
+        });
+        p.set(s, self.sda, self.target.shift >> 7 != 0);
+    }
+
+    fn stretch(&mut self, s: &mut Sys, p: &mut Pins, cause: u32) {
+        self.target.stretching = Some(cause);
+        self.raw |= STRETCHED;
+        p.set(s, self.scl, false);
+    }
+
+    // Registers
+
+    pub fn read(&mut self, s: &mut Sys, offset: u32) -> u32 {
+        match offset {
+            I2C_SR_REG => {
+                let selected = self.target.selected;
+                let busy = self.busy || !matches!(self.phase, Phase::Idle) || selected.is_some();
+                I2C_RESP_REC.put(!self.last_ack as u32)
+                    | I2C_BUS_BUSY.put(busy as u32)
+                    | I2C_SLAVE_ADDRESSED.put(selected.is_some() as u32)
+                    | I2C_SLAVE_RW.put((selected == Some(true)) as u32)
+                    | I2C_RXFIFO_CNT.put(self.rx.len() as u32)
+                    | I2C_TXFIFO_CNT.put(self.tx.len() as u32)
+                    | I2C_STRETCH_CAUSE.put(self.target.stretching.unwrap_or(0))
+            }
+            I2C_DATA_REG => {
+                let byte = self.rx.pop_front();
+                if byte.is_none() {
+                    self.raw |= RX_UNDERFLOW;
+                }
+                self.interrupt(s);
+                byte.unwrap_or(0) as u32
+            }
+            I2C_INT_RAW_REG => self.raw(),
+            I2C_INT_STATUS_REG => self.raw() & self.registers[I2C_INT_ENA_REG],
+            _ => self.registers[offset & 0x1fc],
+        }
+    }
+
+    pub fn write(&mut self, s: &mut Sys, p: &mut Pins, offset: u32, value: u32) {
+        match offset {
+            I2C_CTR_REG => {
+                self.registers.store(offset, value);
+                if I2C_FSM_RST.on(value) {
+                    self.phase = Phase::Idle;
+                    self.target = Target::default();
+                    s.cancel(Source::I2c);
+                    self.release(s, p);
+                }
+                let idle = self.phase == Phase::Idle;
+                let may_start = idle || self.phase == Phase::Held;
+                if I2C_TRANS_START.on(value) && I2C_MS_MODE.on(value) && may_start {
+                    for index in 0..COMMANDS {
+                        self.registers[I2C_COMD0_REG + 4 * index] &= !I2C_COMMAND0_DONE.mask();
+                    }
+                    self.at = 0;
+                    self.command(s, p, idle);
+                }
+            }
+            I2C_DATA_REG => {
+                if self.tx.len() < DEPTH {
+                    self.tx.push_back(value as u8);
+                } else {
+                    self.raw |= TX_OVERFLOW;
+                }
+                if self.phase == Phase::Starved {
+                    self.write_byte(s, p);
+                }
+            }
+            I2C_FIFO_CONF_REG => {
+                self.registers.store(offset, value);
+                if I2C_TX_FIFO_RST.on(value) {
+                    self.tx.clear();
+                }
+                if I2C_RX_FIFO_RST.on(value) {
+                    self.rx.clear();
+                }
+            }
+            I2C_INT_CLR_REG => self.raw &= !value,
+            I2C_SCL_STRETCH_CONF_REG => {
+                self.registers.store(offset, value);
+                if I2C_SLAVE_SCL_STRETCH_CLR.on(value) && self.target.stretching.take().is_some() {
+                    self.send(s, p);
+                    p.set(s, self.scl, true);
+                }
+            }
+            I2C_SCL_SP_CONF_REG => {
+                // The enable bit starts the pulses and clears itself.
+                self.registers.store(offset, value & !I2C_SCL_RST_SLV_EN.mask());
+                let pulses = I2C_SCL_RST_SLV_NUM.get(value);
+                if I2C_SCL_RST_SLV_EN.on(value) && pulses > 0 && self.phase == Phase::Idle {
+                    p.set(s, self.scl, false);
+                    self.pulse(s, What::Recover(pulses));
+                }
+            }
+            _ => {
+                self.registers.store(offset & 0x1fc, value);
+            }
+        }
+        self.interrupt(s);
+    }
+}

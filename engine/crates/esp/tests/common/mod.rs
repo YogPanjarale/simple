@@ -1,6 +1,7 @@
 //! A bare chip with a terminal on its console pin.
 #![allow(dead_code)]
 
+pub mod bench;
 pub mod code;
 
 use esp::{Esp, Model, Parts};
@@ -109,20 +110,29 @@ impl Rig {
     pub fn run_with(&mut self, until: Ps, mut board: impl FnMut(&mut Esp, &Stamped)) {
         while self.now < until {
             self.now = self.chip.run((self.now + MS).min(until)).at.max(self.now);
-            for event in self.chip.drain_events() {
-                board(&mut self.chip, &event);
-                self.console.hear(&event);
-                let Event::Pad { pin, .. } = event.event;
-                if pin != self.console.pin {
-                    self.events.push(event);
-                }
-            }
-            self.console.until(self.now);
-            let mut bytes = std::mem::take(&mut self.console.bytes);
-            self.text += &String::from_utf8_lossy(&bytes);
-            self.heard.append(&mut bytes);
-            self.findings.extend(self.chip.drain_findings());
+            self.collect_with(&mut board);
         }
+    }
+
+    /// Takes in what the chip has done, for tests that run it themselves.
+    pub fn collect(&mut self) {
+        self.collect_with(&mut |_, _| {});
+    }
+
+    fn collect_with(&mut self, board: &mut impl FnMut(&mut Esp, &Stamped)) {
+        for event in self.chip.drain_events() {
+            board(&mut self.chip, &event);
+            self.console.hear(&event);
+            let Event::Pad { pin, .. } = event.event;
+            if pin != self.console.pin {
+                self.events.push(event);
+            }
+        }
+        self.console.until(self.now);
+        let mut bytes = std::mem::take(&mut self.console.bytes);
+        self.text += &String::from_utf8_lossy(&bytes);
+        self.heard.append(&mut bytes);
+        self.findings.extend(self.chip.drain_findings());
     }
 
     pub fn run(&mut self, until: Ps) {
