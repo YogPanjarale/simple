@@ -1,0 +1,224 @@
+//! In-memory project input and JSON output for one simulated board.
+
+use crate::board::{Board, Registry, Sidecar, Status};
+use crate::design::Design;
+use serde_json::{Map, Value, json};
+use silicon::time::Ps;
+use std::collections::BTreeMap;
+
+pub type Files<'a> = &'a [(String, Vec<u8>)];
+
+pub struct Session {
+    pub board: Board,
+    console_at: usize,
+    finding_at: usize,
+}
+
+pub fn text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        value => value.to_string(),
+    }
+}
+
+fn utf8(file: &(String, Vec<u8>)) -> Result<&str, String> {
+    std::str::from_utf8(&file.1).map_err(|_| format!("{} is not text", file.0))
+}
+
+impl Sidecar {
+    pub fn parse(value: &Value) -> Result<Self, String> {
+        let mut side = Sidecar {
+            rules: value["rules"].as_str().unwrap_or("").into(),
+            ..Sidecar::default()
+        };
+        for (id, part) in value["parts"].as_object().into_iter().flatten() {
+            let mut settings = BTreeMap::new();
+            match part {
+                Value::String(kind) => {
+                    settings.insert("kind".into(), kind.clone());
+                }
+                Value::Object(entries) => {
+                    for (key, value) in entries {
+                        if key == "pins" {
+                            let pins = value.as_object().ok_or("project file: pins must be a table")?;
+                            for (number, name) in pins {
+                                settings.insert(format!("pins.{number}"), text(name));
+                            }
+                        } else {
+                            settings.insert(key.clone(), text(value));
+                        }
+                    }
+                }
+                _ => return Err(format!("project file: part {id} needs a kind or settings")),
+            }
+            side.parts.insert(id.clone(), settings);
+        }
+        for power in value["power"].as_array().into_iter().flatten() {
+            let net = power["net"].as_str().ok_or("project file: a supply needs a net")?;
+            let volts = power["volts"].as_f64().ok_or("project file: a supply needs volts")?;
+            let ohms = power["ohms"].as_f64().or_else(|| power["ohm"].as_f64()).unwrap_or(0.01);
+            let amps = power["amps"].as_f64().unwrap_or(0.0);
+            side.power.push((net.into(), volts, ohms, amps));
+        }
+        side.faults = value["faults"].as_array().cloned().unwrap_or_default();
+        Ok(side)
+    }
+}
+
+impl Session {
+    pub fn open(files: Files, registry: Registry) -> Result<Self, String> {
+        let mut project = None;
+        for file in files.iter().filter(|file| file.0.ends_with(".json")) {
+            let value: Value = serde_json::from_str(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?;
+            let looks = value.as_object().is_some_and(|entries| {
+                entries
+                    .keys()
+                    .any(|key| matches!(key.as_str(), "board" | "parts" | "power" | "rules"))
+            });
+            if looks {
+                if project.is_some() {
+                    return Err("more than one JSON file looks like the project settings".into());
+                }
+                project = Some((file.0.clone(), value));
+            }
+        }
+        let (project_name, configuration) = project.unzip();
+        let configuration = configuration.unwrap_or(Value::Null);
+        let wanted = configuration["board"].as_str().or(project_name.as_deref().map(|_| ""));
+        let board_file = files.iter().find(|file| {
+            (wanted.is_none_or(|name| name.is_empty() || file.0 == name || file.0.ends_with(&format!("/{name}"))))
+                && (file.0.ends_with(".kicad_pcb") || file.0.ends_with(".txt") || file.0.ends_with(".net"))
+        });
+        let design = match board_file {
+            Some(file) if file.0.ends_with(".kicad_pcb") => {
+                let board = copper::Board::read(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?;
+                Design::from_copper(&board)
+            }
+            Some(file) => Design::from_text(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?,
+            None => return Err("no board text or copper file".into()),
+        };
+        let side = Sidecar::parse(&configuration)?;
+        Session::new(design, &side, registry)
+    }
+
+    pub fn new(design: Design, side: &Sidecar, registry: Registry) -> Result<Self, String> {
+        Ok(Self {
+            board: Board::new(design, side, registry)?,
+            console_at: 0,
+            finding_at: 0,
+        })
+    }
+
+    pub fn run(&mut self, seconds: f64) -> Result<(), String> {
+        if !seconds.is_finite() || seconds < 0.0 {
+            return Err("run time must be a finite, non-negative number of seconds".into());
+        }
+        let until = self.board.t.saturating_add((seconds * 1e12) as Ps);
+        self.board.run(until)
+    }
+
+    pub fn command(&mut self, command: &Value) -> Result<Value, String> {
+        let action = command["do"].as_str().ok_or("a command needs \"do\"")?;
+        let part = command["part"].as_str().ok_or("a part command needs \"part\"")?;
+        let value = command
+            .get("value")
+            .or_else(|| command.get("text"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        self.board.command(part, action, value)?;
+        Ok(Value::Null)
+    }
+
+    fn shown_nets(&self) -> Vec<usize> {
+        (0..self.board.design.nodes.len())
+            .filter(|node| {
+                let net = &self.board.design.nodes[*node];
+                net.pins > 0 && !net.name.is_empty()
+            })
+            .collect()
+    }
+
+    pub fn describe(&self) -> Value {
+        let parts = self
+            .board
+            .design
+            .parts
+            .iter()
+            .zip(&self.board.placed)
+            .map(|(part, placed)| {
+                let (status, why) = match &placed.status {
+                    Status::Simulated => ("simulated", ""),
+                    Status::Chip => ("chip", ""),
+                    Status::Open => ("open", ""),
+                    Status::Dnp => ("dnp", ""),
+                    Status::Missing(why) => ("not simulated", why.as_str()),
+                };
+                let mut value = json!({
+                    "id": part.id,
+                    "value": part.value,
+                    "status": status,
+                    "footprint": part.footprint,
+                    "kind": placed.spec.as_ref().map(|spec| spec.kind.as_str()),
+                    "source": placed.spec.as_ref().map(|spec| spec.source.as_str()),
+                    "pins": part.pins.iter().map(|pin| {
+                        json!([pin.number, pin.function, self.board.net_name(pin.node)])
+                    }).collect::<Vec<_>>(),
+                });
+                if !why.is_empty() {
+                    value["why"] = json!(why);
+                }
+                value
+            })
+            .collect::<Vec<_>>();
+        json!({
+            "parts": parts,
+            "nets": self.shown_nets().into_iter().map(|node| self.board.design.nodes[node].name.clone()).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn states(&self) -> Value {
+        self.board.states()
+    }
+
+    pub fn snapshot(&mut self) -> Value {
+        let nets = self.shown_nets();
+        let volts = nets
+            .iter()
+            .map(|node| (self.board.volts(*node) * 1e4).round() / 1e4)
+            .collect::<Vec<_>>();
+        let mut by_name = Map::new();
+        for node in &nets {
+            by_name.insert(
+                self.board.design.nodes[*node].name.clone(),
+                json!(self.board.volts(*node)),
+            );
+        }
+        let console = self.board.console[self.console_at..]
+            .iter()
+            .map(|line| json!({"part": line.part, "t": line.t as f64 * 1e-12, "text": line.text}))
+            .collect::<Vec<_>>();
+        self.console_at = self.board.console.len();
+        let findings = self.board.findings[self.finding_at..]
+            .iter()
+            .map(|finding| {
+                json!({
+                    "t": finding.t as f64 * 1e-12,
+                    "severity": format!("{:?}", finding.severity).to_lowercase(),
+                    "code": finding.code,
+                    "message": finding.message,
+                })
+            })
+            .collect::<Vec<_>>();
+        self.finding_at = self.board.findings.len();
+        json!({
+            "t": self.board.t as f64 * 1e-12,
+            "nets": volts,
+            "volts": Value::Object(by_name),
+            "parts": self.states(),
+            "console": console,
+            "serial": console,
+            "findings": findings,
+            "notes": std::mem::take(&mut self.board.notes),
+        })
+    }
+}

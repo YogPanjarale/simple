@@ -1,0 +1,200 @@
+//! The contract between a part model and the board's circuit and event loop.
+
+use crate::design::{Design, NodeId, Part};
+use serde_json::Value;
+use silicon::time::Ps;
+use solver::{Bipolar, Diode, Mosfet};
+
+pub type ElId = usize;
+
+#[derive(Clone, Copy, Debug)]
+pub enum ElementDef {
+    Resistor {
+        a: NodeId,
+        b: NodeId,
+        ohms: f64,
+    },
+    Capacitor {
+        a: NodeId,
+        b: NodeId,
+        farads: f64,
+    },
+    Coil {
+        a: NodeId,
+        b: NodeId,
+        henries: f64,
+    },
+    Voltage {
+        plus: NodeId,
+        minus: NodeId,
+        volts: f64,
+    },
+    Current {
+        from: NodeId,
+        to: NodeId,
+        amps: f64,
+    },
+    Diode {
+        anode: NodeId,
+        cathode: NodeId,
+        model: Diode,
+    },
+    Bipolar {
+        collector: NodeId,
+        base: NodeId,
+        emitter: NodeId,
+        model: Bipolar,
+    },
+    Mosfet {
+        drain: NodeId,
+        gate: NodeId,
+        source: NodeId,
+        model: Mosfet,
+    },
+}
+
+impl ElementDef {
+    pub fn nodes(self) -> Vec<NodeId> {
+        match self {
+            Self::Resistor { a, b, .. }
+            | Self::Capacitor { a, b, .. }
+            | Self::Coil { a, b, .. }
+            | Self::Voltage { plus: a, minus: b, .. }
+            | Self::Current { from: a, to: b, .. }
+            | Self::Diode {
+                anode: a, cathode: b, ..
+            } => vec![a, b],
+            Self::Bipolar {
+                collector,
+                base,
+                emitter,
+                ..
+            } => vec![collector, base, emitter],
+            Self::Mosfet {
+                drain, gate, source, ..
+            } => vec![drain, gate, source],
+        }
+    }
+}
+
+pub struct Build<'a> {
+    pub design: &'a mut Design,
+    pub part: usize,
+    pub elements: &'a mut Vec<ElementDef>,
+    pub first_timer: Vec<(u32, Ps)>,
+    pub notes: Vec<String>,
+    pub ground: NodeId,
+}
+
+impl Build<'_> {
+    pub fn part(&self) -> &Part {
+        &self.design.parts[self.part]
+    }
+
+    pub fn pin(&mut self, names: &str) -> NodeId {
+        match self.try_pin(names) {
+            Some(node) => node,
+            None => {
+                self.notes.push(format!("has no pin named {names}"));
+                self.fresh()
+            }
+        }
+    }
+
+    pub fn try_pin(&mut self, names: &str) -> Option<NodeId> {
+        let hits = self.part().find(names);
+        hits.iter()
+            .map(|&index| self.part().pins[index].node)
+            .max_by_key(|&node| self.design.nodes[node].pins)
+    }
+
+    pub fn has(&self, names: &str) -> bool {
+        !self.part().find(names).is_empty()
+    }
+
+    pub fn fresh(&mut self) -> NodeId {
+        self.design.fresh_node()
+    }
+
+    pub fn add(&mut self, element: ElementDef) -> ElId {
+        self.elements.push(element);
+        self.elements.len() - 1
+    }
+
+    pub fn timer(&mut self, id: u32, at: Ps) {
+        self.first_timer.push((id, at));
+    }
+
+    pub fn param(&self, names: &[&str]) -> Option<f64> {
+        crate::parts::value(self.part().field(names)?).map(|value| value.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Action {
+    Resistance(ElId, f64),
+    Voltage(ElId, f64),
+    Current(ElId, f64),
+    Timer { id: u32, at: Ps },
+}
+
+pub struct Context<'a> {
+    pub t: Ps,
+    pub volts: &'a [f64],
+    pub actions: &'a mut Vec<Action>,
+}
+
+impl Context<'_> {
+    pub fn resistance(&mut self, element: ElId, ohms: f64) {
+        self.actions.push(Action::Resistance(element, ohms));
+    }
+
+    pub fn voltage(&mut self, element: ElId, volts: f64) {
+        self.actions.push(Action::Voltage(element, volts));
+    }
+
+    pub fn current(&mut self, element: ElId, amps: f64) {
+        self.actions.push(Action::Current(element, amps));
+    }
+
+    pub fn timer(&mut self, id: u32, delay: Ps) {
+        self.actions.push(Action::Timer {
+            id,
+            at: self.t.saturating_add(delay),
+        });
+    }
+
+    pub fn volts(&self, node: NodeId) -> f64 {
+        self.volts[node]
+    }
+}
+
+pub struct Seen<'a> {
+    pub amps: &'a [f64],
+    pub volts: &'a [f64],
+}
+
+impl Seen<'_> {
+    pub fn amps(&self, element: ElId) -> f64 {
+        self.amps[element]
+    }
+
+    pub fn volts(&self, node: NodeId) -> f64 {
+        self.volts[node]
+    }
+}
+
+#[allow(unused_variables)]
+pub trait Device: Send {
+    fn build(&mut self, build: &mut Build);
+    fn timer(&mut self, context: &mut Context, id: u32) {}
+    fn command(&mut self, context: &mut Context, name: &str, value: &Value) -> Result<(), String> {
+        Err(format!("does not understand {name:?}"))
+    }
+    fn state(&self, seen: &Seen) -> Value {
+        Value::Null
+    }
+    fn passive(&self) -> bool {
+        false
+    }
+}
