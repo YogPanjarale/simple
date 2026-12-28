@@ -8,6 +8,48 @@ use solver::{Bipolar, Diode, Mosfet};
 
 pub type ElId = usize;
 
+#[derive(Clone, Debug, Default)]
+pub struct Limit {
+    pub amps: f64,
+    pub volts: f64,
+    pub reverse: bool,
+    pub source: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ElementLimit {
+    pub element: ElId,
+    pub part: usize,
+    pub what: String,
+    pub limit: Limit,
+}
+
+#[derive(Clone, Debug)]
+pub struct SupplyLimit {
+    pub part: usize,
+    pub vdd: NodeId,
+    pub gnd: NodeId,
+    pub min: f64,
+    pub max: f64,
+    pub source: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Levels {
+    Supply(f64, f64),
+}
+
+#[derive(Clone, Debug)]
+pub struct LogicInput {
+    pub part: usize,
+    pub node: NodeId,
+    pub vdd: NodeId,
+    pub gnd: NodeId,
+    pub name: String,
+    pub levels: Levels,
+    pub source: String,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum ElementDef {
     Resistor {
@@ -82,6 +124,9 @@ pub struct Build<'a> {
     pub design: &'a mut Design,
     pub part: usize,
     pub elements: &'a mut Vec<ElementDef>,
+    pub limits: &'a mut Vec<ElementLimit>,
+    pub supplies: &'a mut Vec<SupplyLimit>,
+    pub logic: &'a mut Vec<LogicInput>,
     pub first_timer: Vec<(u32, Ps)>,
     pub notes: Vec<String>,
     pub inputs: Vec<NodeId>,
@@ -130,6 +175,38 @@ impl Build<'_> {
 
     pub fn timer(&mut self, id: u32, at: Ps) {
         self.first_timer.push((id, at));
+    }
+
+    pub fn limit(&mut self, element: ElId, what: &str, limit: Limit) {
+        self.limits.push(ElementLimit {
+            element,
+            part: self.part,
+            what: what.into(),
+            limit,
+        });
+    }
+
+    pub fn power(&mut self, vdd: NodeId, gnd: NodeId, min: f64, max: f64, source: String) {
+        self.supplies.push(SupplyLimit {
+            part: self.part,
+            vdd,
+            gnd,
+            min,
+            max,
+            source,
+        });
+    }
+
+    pub fn logic(&mut self, name: &str, node: NodeId, vdd: NodeId, gnd: NodeId, levels: Levels, source: String) {
+        self.logic.push(LogicInput {
+            part: self.part,
+            node,
+            vdd,
+            gnd,
+            name: name.into(),
+            levels,
+            source,
+        });
     }
 
     pub fn param(&self, names: &[&str]) -> Option<f64> {

@@ -3,7 +3,7 @@
 use super::{Spec, boxed};
 use crate::bus::{I2cEvent, I2cTarget, OpenDrain};
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElId, ElementDef, I2cAddress, Seen};
+use crate::device::{Build, Context, Device, ElId, ElementDef, I2cAddress, Levels, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps};
 
@@ -176,6 +176,17 @@ impl Device for Eeprom {
         let ground = build.pin("GND|VSS");
         let scl = build.pin("SCL|SCK");
         let sda = build.pin("SDA|SDI");
+        build.power(supply, ground, 1.8, 5.5, self.spec.source.clone());
+        for (name, node) in [("SCL", scl), ("SDA", sda)] {
+            build.logic(
+                name,
+                node,
+                supply,
+                ground,
+                Levels::Supply(0.3, 0.7),
+                self.spec.source.clone(),
+            );
+        }
         self.wp = build.try_pin("WP|WC");
         self.straps = [build.try_pin("A0|E0"), build.try_pin("A1|E1"), build.try_pin("A2|E2")];
         self.supply_current = build.add(ElementDef::Current {
