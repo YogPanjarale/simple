@@ -1,0 +1,8 @@
+[package]
+name = "xtensa"
+version = "0.1.0"
+edition = "2021"
+description = "Interpreter for the Xtensa LX6 and LX7 of the ESP32 and ESP32-S3"
+
+[dependencies]
+silicon = { path = "../silicon" }
