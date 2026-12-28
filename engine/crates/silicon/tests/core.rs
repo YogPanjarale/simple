@@ -1,7 +1,10 @@
 use silicon::core::{Bus, Processor, Stop};
 use silicon::mem::{BankKind, Fault, Mem};
 
+/// One register, and one instruction that does nothing.
+#[derive(Default)]
 struct TinyProcessor {
+    register: u32,
     pc: u32,
     cycles: u64,
 }
@@ -12,19 +15,51 @@ impl Processor for TinyProcessor {
     }
 
     fn step(&mut self, bus: &mut impl Bus) -> Stop {
-        let (op, wait) = match bus.fetch(self.pc) {
+        let pc = self.pc;
+        let (op, wait) = match bus.fetch(pc) {
             Ok(value) => value,
             Err(Fault::Retry) => return Stop::Waiting,
-            Err(fault) => return Stop::Fault(self.pc, fault),
+            Err(fault) => {
+                return Stop::Fault {
+                    pc,
+                    cause: 0,
+                    value: pc,
+                    bus: Some(fault),
+                }
+            }
         };
-        self.cycles += 1 + wait as u64;
-        if op == 1 {
-            self.pc += 2;
-            Stop::Ran
-        } else {
-            Stop::Breakpoint
+        if op != 1 {
+            return Stop::Breakpoint { pc };
         }
+        self.cycles += 1 + wait as u64;
+        self.pc += 2;
+        Stop::Ran
     }
+
+    fn skip_to(&mut self, cycle: u64) {
+        self.cycles = self.cycles.max(cycle);
+    }
+
+    fn register(&self, number: u8) -> Option<u32> {
+        (number == 0).then_some(self.register)
+    }
+
+    fn set_register(&mut self, number: u8, value: u32) -> bool {
+        if number == 0 {
+            self.register = value;
+        }
+        number == 0
+    }
+
+    fn pc(&self) -> u32 {
+        self.pc
+    }
+
+    fn set_pc(&mut self, address: u32) {
+        self.pc = address;
+    }
+
+    fn stop_at(&mut self, _address: Option<u32>) {}
 }
 
 #[test]
@@ -32,13 +67,18 @@ fn processor_runs_to_limit_and_reports_fault_causes() {
     let mut mem = Mem::new();
     mem.bank(BankKind::Ram, 0, 0x1000).unwrap();
     mem.poke(silicon::mem::BankId(0), 0, &[1, 0, 1, 0]).unwrap();
-    let mut processor = TinyProcessor { pc: 0, cycles: 0 };
-    processor.run(&mut mem, 2);
-    assert_eq!(processor.cycles, 2);
-    assert_eq!(processor.pc, 4);
-    assert_eq!(processor.run(&mut mem, 3), Stop::Breakpoint);
-    processor.pc = 0x1000;
-    assert_eq!(processor.run(&mut mem, 4), Stop::Fault(0x1000, Fault::Unmapped));
+    let mut processor = TinyProcessor::default();
+    assert_eq!(processor.run(&mut mem, 2), Stop::Ran);
+    assert_eq!((processor.pc, processor.cycles), (4, 2));
+    assert_eq!(processor.run(&mut mem, 3), Stop::Breakpoint { pc: 4 });
+    processor.set_pc(0x1000);
+    let fault = Stop::Fault {
+        pc: 0x1000,
+        cause: 0,
+        value: 0x1000,
+        bus: Some(Fault::Unmapped),
+    };
+    assert_eq!(processor.run(&mut mem, 4), fault);
 }
 
 struct RetryBus {
@@ -71,7 +111,7 @@ fn retry_stops_before_the_instruction_and_runs_it_later() {
     mem.bank(BankKind::Ram, 0, 0x1000).unwrap();
     mem.poke(silicon::mem::BankId(0), 0, &[1, 0, 1, 0]).unwrap();
     let mut bus = RetryBus { mem, retry: true };
-    let mut processor = TinyProcessor { pc: 0, cycles: 0 };
+    let mut processor = TinyProcessor::default();
     assert_eq!(processor.run(&mut bus, 2), Stop::Waiting);
     assert_eq!((processor.pc, processor.cycles), (0, 0));
     assert_eq!(processor.run(&mut bus, 2), Stop::Ran);

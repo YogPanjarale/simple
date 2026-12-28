@@ -1,3 +1,7 @@
 [workspace]
-members = ["crates/silicon"]
+members = ["crates/riscv", "crates/silicon"]
 resolver = "2"
+
+# Without it the processor tests take minutes.
+[profile.test]
+opt-level = 2
