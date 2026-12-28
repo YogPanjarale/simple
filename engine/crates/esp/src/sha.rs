@@ -1,0 +1,203 @@
+//! The SHA engine: SHA-1, SHA-224 and SHA-256 over blocks that software puts into its registers.
+//! The manuals give no cycle count; the speed meets the limits in ESP-IDF's
+//! `idf_performance_target.h`.
+
+use crate::regs::*;
+use crate::sys::{periods, Source, Sys};
+use silicon::chip::Severity;
+use silicon::time::Ps;
+
+const K256: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+    0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+    0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+    0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+    0xc67178f2,
+];
+pub const H1: [u32; 8] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0, 0, 0, 0];
+const H224: [u32; 8] = [
+    0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939, 0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4,
+];
+pub const H256: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+pub fn sha1_block(h: &mut [u32; 8], b: &[u8]) {
+    let mut w = [0u32; 80];
+    for i in 0..16 {
+        w[i] = u32::from_be_bytes(b[4 * i..4 * i + 4].try_into().unwrap());
+    }
+    for i in 16..80 {
+        w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+    }
+    let [mut a, mut bb, mut c, mut d, mut e, ..] = *h;
+    for (i, w) in w.iter().enumerate() {
+        let (f, k) = match i / 20 {
+            0 => (bb & c | !bb & d, 0x5a827999),
+            1 => (bb ^ c ^ d, 0x6ed9eba1),
+            2 => (bb & c | bb & d | c & d, 0x8f1bbcdc),
+            _ => (bb ^ c ^ d, 0xca62c1d6u32),
+        };
+        let t = a
+            .rotate_left(5)
+            .wrapping_add(f)
+            .wrapping_add(e)
+            .wrapping_add(k)
+            .wrapping_add(*w);
+        (e, d, c, bb, a) = (d, c, bb.rotate_left(30), a, t);
+    }
+    for (x, y) in h.iter_mut().zip([a, bb, c, d, e]) {
+        *x = x.wrapping_add(y);
+    }
+}
+
+pub fn sha256_block(h: &mut [u32; 8], b: &[u8]) {
+    let mut w = [0u32; 64];
+    for i in 0..16 {
+        w[i] = u32::from_be_bytes(b[4 * i..4 * i + 4].try_into().unwrap());
+    }
+    for i in 16..64 {
+        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ w[i - 15] >> 3;
+        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ w[i - 2] >> 10;
+        w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+    }
+    let mut v = *h;
+    for i in 0..64 {
+        let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+        let ch = v[4] & v[5] ^ !v[4] & v[6];
+        let t1 = v[7]
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(K256[i])
+            .wrapping_add(w[i]);
+        let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+        let t2 = s0.wrapping_add(v[0] & v[1] ^ v[0] & v[2] ^ v[1] & v[2]);
+        v = [
+            t1.wrapping_add(t2),
+            v[0],
+            v[1],
+            v[2],
+            v[3].wrapping_add(t1),
+            v[4],
+            v[5],
+            v[6],
+        ];
+    }
+    for (x, y) in h.iter_mut().zip(v) {
+        *x = x.wrapping_add(y);
+    }
+}
+
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    let mut h = H256;
+    let mut m = data.to_vec();
+    m.push(0x80);
+    while m.len() % 64 != 56 {
+        m.push(0);
+    }
+    m.extend((data.len() as u64 * 8).to_be_bytes());
+    m.chunks(64).for_each(|b| sha256_block(&mut h, b));
+    let mut out = [0; 32];
+    out.chunks_mut(4)
+        .zip(h)
+        .for_each(|(o, w)| o.copy_from_slice(&w.to_be_bytes()));
+    out
+}
+
+/// Bus clocks per 64-byte block, from the 90 MB/s limit.
+const SHA_CLOCKS: u64 = 56;
+
+pub struct Sha {
+    irq: u8,
+    mode: u32,
+    blocks: u32,
+    h: [u32; 8],
+    text: [u8; 64],
+    ena: bool,
+    raw: bool,
+    busy: Ps,
+}
+
+impl Sha {
+    pub fn new(s: &Sys) -> Sha {
+        Sha {
+            irq: s.of(c3::ETS_SHA_INTR_SOURCE, c6::ETS_SHA_INTR_SOURCE),
+            mode: 0,
+            blocks: 0,
+            h: [0; 8],
+            text: [0; 64],
+            ena: false,
+            raw: false,
+            busy: 0,
+        }
+    }
+    pub fn reset(&mut self, s: &mut Sys) {
+        *self = Sha::new(s);
+        s.cancel(Source::Sha);
+        s.set_irq(self.irq, false);
+    }
+
+    fn start(&mut self) {
+        self.h = match self.mode {
+            0 => H1,
+            1 => H224,
+            _ => H256,
+        };
+    }
+    fn block(&mut self, b: &[u8]) {
+        if self.mode == 0 {
+            sha1_block(&mut self.h, b)
+        } else {
+            sha256_block(&mut self.h, b)
+        }
+    }
+
+    pub fn fire(&mut self, s: &mut Sys) {
+        self.raw = true;
+        s.set_irq(self.irq, self.ena);
+    }
+
+    pub fn read(&self, s: &Sys, off: u32) -> u32 {
+        match off {
+            SHA_MODE_REG => self.mode,
+            SHA_BUSY_REG => (s.now < self.busy) as u32,
+            0x0c => self.blocks,
+            SHA_IRQ_ENA_REG => self.ena as u32,
+            0x40..=0x5c => self.h[(off as usize - 0x40) / 4].swap_bytes(),
+            0x80..=0xbc => u32::from_le_bytes(self.text[off as usize - 0x80..][..4].try_into().unwrap()),
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, s: &mut Sys, off: u32, v: u32) {
+        match off {
+            SHA_MODE_REG => self.mode = v & 7,
+            0x0c => self.blocks = v & 0x3f,
+            SHA_START_REG | SHA_CONTINUE_REG => {
+                if off == SHA_START_REG {
+                    self.start();
+                }
+                let b = self.text;
+                self.block(&b);
+                self.busy = s.now + periods(SHA_CLOCKS, s.hz.crypto);
+            }
+            SHA_DMA_START_REG | SHA_DMA_CONTINUE_REG => s.find(Severity::Note, "unmodelled-mode", off, || {
+                "the SHA engine does not fetch its data by DMA here".into()
+            }),
+            SHA_CLEAR_IRQ_REG => {
+                self.raw = false;
+                s.set_irq(self.irq, false);
+            }
+            SHA_IRQ_ENA_REG => {
+                self.ena = v & 1 != 0;
+                s.set_irq(self.irq, self.ena && self.raw);
+            }
+            0x40..=0x5c => self.h[(off as usize - 0x40) / 4] = v.swap_bytes(),
+            0x80..=0xbc => self.text[off as usize - 0x80..][..4].copy_from_slice(&v.to_le_bytes()),
+            _ => {}
+        }
+    }
+}

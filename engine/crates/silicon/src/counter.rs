@@ -1,4 +1,4 @@
-use silicon::time::{Clock, Ps, NEVER};
+use crate::time::{Clock, Ps, NEVER};
 
 /// Counts the edges of a clock whose frequency changes. Nothing is stepped: the count is
 /// computed when somebody looks.

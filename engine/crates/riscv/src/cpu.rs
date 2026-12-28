@@ -103,6 +103,9 @@ pub struct Cpu<C: ChipCsrs = NoChipCsrs> {
     pub minstret: u64,
     pub hart_id: u32,
     pub costs: Costs,
+    /// An interrupt that the controller of the chip does not let through yet. It ends wfi all the
+    /// same.
+    pub held_back: bool,
     pub chip: C,
     pub(crate) extensions: Extensions,
     pub(crate) mcycle_offset: u64,
@@ -135,6 +138,7 @@ impl<C: ChipCsrs> Cpu<C> {
             hart_id: 0,
             extensions,
             costs: Costs::default(),
+            held_back: false,
             chip,
             mcycle_offset: 0,
             waiting: false,
@@ -143,6 +147,11 @@ impl<C: ChipCsrs> Cpu<C> {
             // All zeros is the defined illegal instruction, so this entry is true.
             decoded: Box::new([Decoded { word: 0, instr: None }; DECODED]),
         }
+    }
+
+    /// Ends a wfi, as a reset does.
+    pub fn wake_up(&mut self) {
+        self.waiting = false;
     }
 
     fn pending(&self) -> u32 {
@@ -413,7 +422,7 @@ impl<C: ChipCsrs> Cpu<C> {
                 self.mstatus = MSTATUS_MPIE | enable;
                 next = self.mepc;
             }
-            Instr::Wfi => self.waiting = self.pending() == 0,
+            Instr::Wfi => self.waiting = self.pending() == 0 && !self.held_back,
 
             Instr::Push { count, frame } => {
                 let sp = self.get(SP);
@@ -499,9 +508,10 @@ impl<C: ChipCsrs> Processor for Cpu<C> {
                 let vector = if self.mtvec & 1 != 0 { 4 * line } else { 0 };
                 self.trap(1 << 31 | line, 0, vector);
             }
-        } else if self.waiting {
+        } else if self.waiting && !self.held_back {
             return Stop::Waiting;
         }
+        self.waiting = false;
 
         let pc = self.pc;
         if self.stop_at.contains(&pc) && !self.reported {

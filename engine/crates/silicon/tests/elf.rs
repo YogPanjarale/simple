@@ -229,6 +229,12 @@ fn reserved_addresses_inside_a_segment_are_not_loaded() {
     put32(&mut bytes, section + 8, 2);
     put32(&mut bytes, section + 12, 0x2000_0001);
     put32(&mut bytes, section + 20, 2);
+    let program = u32::from_le_bytes(bytes[28..32].try_into().unwrap()) as usize;
+    let data = u32::from_le_bytes(bytes[program + 4..program + 8].try_into().unwrap());
+    // Another segment of the file reserves the same addresses: this one keeps its bytes.
+    put32(&mut bytes, section + 16, data + 0x100);
+    assert_eq!(elf(&bytes).unwrap().segments.len(), 1);
+    put32(&mut bytes, section + 16, data + 1);
     let parts: Vec<_> = elf(&bytes)
         .unwrap()
         .segments

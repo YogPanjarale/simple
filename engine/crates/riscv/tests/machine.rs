@@ -299,6 +299,16 @@ fn wfi_waits_for_an_enabled_line() {
 }
 
 #[test]
+fn an_interrupt_held_back_by_the_chip_ends_wfi() {
+    let (mut cpu, mut ram) = machine(&[WFI, addi(1, 0, 1)]);
+    cpu.step(&mut ram);
+    assert_eq!(cpu.step(&mut ram), Stop::Waiting);
+    cpu.held_back = true;
+    steps(&mut cpu, &mut ram, 1);
+    assert_eq!((cpu.x[1], cpu.mcause), (1, 0));
+}
+
+#[test]
 fn csr_instructions_read_set_and_clear() {
     let (mut cpu, mut ram) = machine(&[
         csrrw(1, MSCRATCH, 5),
