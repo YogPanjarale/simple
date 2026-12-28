@@ -2,6 +2,8 @@
 open | s:Connector:* s:Connector_Generic:* f:Connector_* f:TerminalBlock* r:J r:P
 open | f:MountingHole* f:Fiducial* f:TestPoint* r:TP r:H r:FID
 mcu | script&!s:Connector* | chip=script
+mcu | Pico* RP2040* SC0914* | chip=pico | | | Raspberry Pi Pico datasheet
+mcu | ESP32-C3* ESP32C3* | chip=esp32c3 | | | ESP32-C3 datasheet
 ldo | AP2112K-3.3* AP2112-3.3* | v=3.3 drop=250m@600m i=600m iq=55u max=6.5 en=1.5 rout=20m | 1=VIN 2=GND 3=EN 4=NC 5=VOUT | AP2112 datasheet rev 2
 ldo | AMS1117-3.3* LM1117*3.3* LD1117*33* | v=3.3 drop=1.1@800m i=1 iq=5m max=15 rout=20m | 1=GND 2=VOUT 3=VIN | AMS1117 datasheet
 ldo | LM7805* L7805* UA7805* MC7805* | v=5 drop=2@1 i=1.5 iq=5m max=35 rout=17m | 1=VIN 2=GND 3=VOUT | L78 datasheet

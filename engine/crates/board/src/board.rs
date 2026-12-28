@@ -11,6 +11,12 @@ use silicon::time::{NEVER, Ps};
 use solver::{Circuit, Element, GROUND, Node, Wave};
 use std::collections::{BTreeMap, HashSet};
 
+/// How far a chip may run ahead of another one: it hears the other at most that much late.
+const QUANTUM: Ps = 250_000;
+
+/// Answers of parts to each other at one moment; more means that they chase each other for ever.
+const ROUNDS: usize = 10_000;
+
 pub type Registry<'a> = &'a dyn Fn(&str) -> Option<Box<dyn Chip>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +74,8 @@ struct ChipSupply {
 struct ChipSlot {
     part: usize,
     chip: Box<dyn Chip>,
+    time: Ps,
+    scripted: bool,
     pads: Vec<ChipPad>,
     supplies: Vec<ChipSupply>,
 }
@@ -95,6 +103,7 @@ pub struct Board {
     volts: Vec<f64>,
     amps: Vec<f64>,
     timers: BTreeMap<Ps, Vec<(usize, u32)>>,
+    chip_events: BTreeMap<Ps, Vec<(usize, Event)>>,
 }
 
 fn root(parents: &mut [usize], node: usize) -> usize {
@@ -257,7 +266,8 @@ impl Board {
                         .cloned()
                         .or_else(|| design.parts[part_index].field(&["Script"]).map(str::to_string))
                         .unwrap_or_default();
-                    let mut chip: Box<dyn Chip> = if name == "script" {
+                    let scripted = name == "script";
+                    let mut chip: Box<dyn Chip> = if scripted {
                         Box::new(Scripted::new(&script).map_err(|error| format!("{id}: {error}"))?)
                     } else {
                         match registry(&name) {
@@ -340,6 +350,8 @@ impl Board {
                     chips.push(ChipSlot {
                         part: part_index,
                         chip,
+                        time: 0,
+                        scripted,
                         pads,
                         supplies,
                     });
@@ -462,6 +474,7 @@ impl Board {
             node_at,
             element_at,
             timers: BTreeMap::new(),
+            chip_events: BTreeMap::new(),
         };
         for island in &mut board.islands {
             island.circuit.settle().map_err(|error| error.to_string())?;
@@ -473,6 +486,11 @@ impl Board {
             for (id, at) in timers {
                 board.timers.entry(at).or_default().push((device, id));
             }
+        }
+        for index in 0..board.chips.len() {
+            let run = board.chips[index].chip.run(0);
+            board.chips[index].time = run.at;
+            board.queue_chip_output(index);
         }
         board.run(0)?;
         Ok(board)
@@ -577,12 +595,14 @@ impl Board {
         let t = self.t;
         let mut changed = false;
         for slot in &mut self.chips {
+            let mut met = false;
             for pad in &mut slot.pads {
                 let volts = self.volts[pad.node];
                 if pad.last_volts != Some(volts) {
                     slot.chip.set_pad(t, pad.pin, volts);
                     pad.last_volts = Some(volts);
                     changed = true;
+                    met = true;
                 }
             }
             for supply in &mut slot.supplies {
@@ -591,7 +611,11 @@ impl Board {
                     slot.chip.set_supply(t, supply.index, volts);
                     supply.last_volts = Some(volts);
                     changed = true;
+                    met = true;
                 }
+            }
+            if met {
+                slot.time = slot.time.max(t);
             }
         }
         changed
@@ -637,7 +661,7 @@ impl Board {
         }
     }
 
-    fn take_chip_output(&mut self, index: usize) -> Vec<Action> {
+    fn queue_chip_output(&mut self, index: usize) {
         let slot = &mut self.chips[index];
         let part = slot.part;
         for finding in slot.chip.drain_findings() {
@@ -652,26 +676,38 @@ impl Board {
         }
         let mut events = slot.chip.drain_events();
         events.sort_by_key(|Stamped { t, .. }| *t);
+        for Stamped { t, event } in events {
+            self.chip_events.entry(t).or_default().push((index, event));
+        }
+    }
+
+    fn apply_chip_event(&mut self, index: usize, event: Event) {
+        let slot = &self.chips[index];
+        let Event::Pad {
+            pin,
+            pad: Pad { drive, pull },
+        } = event;
         let mut actions = Vec::new();
-        for Stamped { event, .. } in events {
-            match event {
-                Event::Pad {
-                    pin,
-                    pad: Pad { drive, pull },
-                } => {
-                    for pad in slot.pads.iter().filter(|pad| pad.pin == pin) {
-                        for (pair, source) in [(pad.drive, drive), (pad.pull, pull)] {
-                            actions.push(Action::Voltage(pair.0, source.map_or(0.0, |source| source.volts)));
-                            actions.push(Action::Resistance(
-                                pair.1,
-                                source.map_or(f64::INFINITY, |source| source.ohms),
-                            ));
-                        }
-                    }
-                }
+        for pad in slot.pads.iter().filter(|pad| pad.pin == pin) {
+            for (pair, source) in [(pad.drive, drive), (pad.pull, pull)] {
+                actions.push(Action::Voltage(pair.0, source.map_or(0.0, |source| source.volts)));
+                actions.push(Action::Resistance(
+                    pair.1,
+                    source.map_or(f64::INFINITY, |source| source.ohms),
+                ));
             }
         }
-        actions
+        self.apply_device_actions(usize::MAX, actions);
+    }
+
+    fn process_chip_events(&mut self) {
+        while self.chip_events.first_key_value().is_some_and(|(at, _)| *at <= self.t) {
+            let at = *self.chip_events.first_key_value().unwrap().0;
+            let due = self.chip_events.remove(&at).unwrap();
+            for (chip, event) in due {
+                self.apply_chip_event(chip, event);
+            }
+        }
     }
 
     fn process_timers(&mut self) -> Result<(), String> {
@@ -692,39 +728,104 @@ impl Board {
         Ok(())
     }
 
-    pub fn run(&mut self, until: Ps) -> Result<(), String> {
-        if until < self.t {
-            return Err(format!("time runs forward only: {until} is before {}", self.t));
-        }
-        loop {
-            let next_timer = self.timers.first_key_value().map(|(at, _)| *at).unwrap_or(NEVER);
-            let next_chip = self
-                .chips
-                .iter()
-                .map(|slot| slot.chip.wake())
-                .filter(|at| *at > self.t)
-                .min()
-                .unwrap_or(NEVER);
-            let next = until.min(next_timer).min(next_chip).max(self.t);
-            for island in &mut self.islands {
-                island.circuit.run_to(next).map_err(|error| error.to_string())?;
-            }
-            self.t = next;
-            self.refresh();
-            self.sync_inputs();
-            self.sync_device_inputs();
-
-            for index in 0..self.chips.len() {
-                self.chips[index].chip.run(self.t);
-                let actions = self.take_chip_output(index);
-                self.apply_device_actions(usize::MAX, actions);
-            }
+    fn settle(&mut self) -> Result<(), String> {
+        for _ in 0..ROUNDS {
+            self.process_chip_events();
             self.process_timers()?;
             self.update_loads();
             self.solve()?;
             let inputs_changed = self.sync_inputs();
             let devices_changed = self.sync_device_inputs();
-            if next == until && !inputs_changed && !devices_changed {
+            for index in 0..self.chips.len() {
+                let slot = &self.chips[index];
+                if (inputs_changed || slot.scripted) && slot.chip.wake() <= self.t {
+                    let run = self.chips[index].chip.run(self.t);
+                    self.chips[index].time = run.at;
+                    self.queue_chip_output(index);
+                }
+            }
+            for index in 0..self.chips.len() {
+                self.queue_chip_output(index);
+            }
+            let more = self.chip_events.first_key_value().is_some_and(|(at, _)| *at <= self.t)
+                || self.timers.first_key_value().is_some_and(|(at, _)| *at <= self.t);
+            if !inputs_changed && !devices_changed && !more {
+                return Ok(());
+            }
+        }
+        Err(format!(
+            "the circuit does not come to rest at {} s",
+            self.t as f64 * 1e-12
+        ))
+    }
+
+    pub fn run(&mut self, until: Ps) -> Result<(), String> {
+        if until < self.t {
+            return Err(format!("time runs forward only: {until} is before {}", self.t));
+        }
+        self.settle()?;
+        loop {
+            let next_timer = self.timers.first_key_value().map(|(at, _)| *at).unwrap_or(NEVER);
+            let next_output = self.chip_events.first_key_value().map(|(at, _)| *at).unwrap_or(NEVER);
+            let next_sample = self
+                .chips
+                .iter()
+                .filter(|slot| slot.scripted)
+                .map(|slot| slot.chip.wake())
+                .filter(|at| *at > self.t)
+                .min()
+                .unwrap_or(NEVER);
+            let mut next = until.min(next_timer).min(next_output).min(next_sample).max(self.t);
+            let behind = |board: &Board, next| {
+                board
+                    .chips
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, slot)| {
+                        slot.time < next && !(slot.scripted && slot.time + 1 == next && slot.chip.wake() == next)
+                    })
+                    .min_by_key(|(_, slot)| slot.time)
+                    .map(|(index, _)| index)
+            };
+            let mut candidate = behind(self, next);
+            if candidate.is_none() && next < until && next_output > next && next_timer > next && next_sample > next {
+                let reached = self.chips.iter().map(|slot| slot.time).max().unwrap_or(next);
+                next = next.max(reached).min(until);
+                candidate = behind(self, next);
+            }
+            if let Some(index) = candidate {
+                let slot = &self.chips[index];
+                let from = slot.time;
+                let mut target = if !slot.scripted && next_sample == next && next_output > next {
+                    until.min(next_output)
+                } else {
+                    next
+                };
+                // Nobody runs further ahead than this of a chip that may still speak to it.
+                for (other, slot) in self.chips.iter().enumerate() {
+                    if other != index {
+                        target = target.min(slot.chip.wake().max(slot.time).saturating_add(QUANTUM));
+                    }
+                }
+                target = target.max(from + 1);
+                if slot.scripted && slot.chip.wake() == target {
+                    target -= 1;
+                }
+                let run = self.chips[index].chip.run(target);
+                if run.at < from {
+                    return Err(format!("chip {index} moved backwards from {from} to {}", run.at));
+                }
+                self.chips[index].time = run.at;
+                self.queue_chip_output(index);
+                continue;
+            }
+            for island in &mut self.islands {
+                island.circuit.run_to(next).map_err(|error| error.to_string())?;
+            }
+            self.t = next;
+            self.refresh();
+            self.settle()?;
+            if self.t == until && self.chips.iter().all(|slot| slot.time >= until) {
                 return Ok(());
             }
         }

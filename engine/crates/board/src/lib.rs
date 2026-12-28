@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod bus;
+pub mod chips;
 pub mod design;
 pub mod device;
 pub mod fake;
