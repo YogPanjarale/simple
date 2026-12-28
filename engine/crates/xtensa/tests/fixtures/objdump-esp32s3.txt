@@ -1,0 +1,1850 @@
+20 0c517fd0 .byte 0xd0
+30 d23a0820 .byte 0x20
+40 892f9024 .byte 0x24
+21f0 6041f0 abs a4, a15
+9e20 60a180 abs a10, a8
+d8f0 600110 abs a0, a1
+7230 fa3f10 abs.s f3, f15
+b3b0 fa8d10 abs.s f8, f13
+11eb0 face10 abs.s f12, f14
+180 80da10 add a13, a10, a1
+9f0 803820 add a3, a8, a2
+af0 8009f0 add a0, a9, a15
+870 00e9ea add.n a14, a9, a14
+1e70 00da5a add.n a13, a10, a5
+2970 001cba add.n a1, a12, a11
+b0 0a5490 add.s f5, f4, f9
+430 0a18e0 add.s f1, f8, f14
+530 0a1cd0 add.s f1, f12, f13
+8b20 fa08e0 addexp.s f0, f8
+106b0 fa3ce0 addexp.s f3, f12
+1acb0 fa24e0 addexp.s f2, f4
+2a80 fabdf0 addexpm.s f11, f13
+7690 fabff0 addexpm.s f11, f15
+7ba0 fad5f0 addexpm.s f13, f5
+18270 57c022 addi a2, a0, 87
+58070 6cc812 addi a1, a8, 108
+5de70 2fcea2 addi a10, a14, 47
+3c70 00641b addi.n a6, a4, 1
+8670 00b22b addi.n a11, a2, 2
+8770 00f0cb addi.n a15, a0, 12
+7470 5adcf2 addmi a15, a12, 0x5a00
+20070 c8d9c2 addmi a12, a9, 0xffffc800
+41270 9cd2d2 addmi a13, a2, 0xffff9c00
+6f0 900390 addx2 a0, a3, a9
+15f0 9000e0 addx2 a0, a0, a14
+1a80 909450 addx2 a9, a4, a5
+5f0 a04c80 addx4 a4, a12, a8
+1bf0 a03190 addx4 a3, a1, a9
+1df0 a03650 addx4 a3, a6, a5
+13f0 b04d00 addx8 a4, a13, a0
+1420 b03590 addx8 a3, a5, a9
+2220 b089e0 addx8 a8, a9, a14
+c50 0099f0 all4 b15, b8:b9:b10:b11
+1150 009630 all4 b3, b4:b5:b6:b7
+1d10 0091e0 all4 b14, b0:b1:b2:b3
+250 00bf90 all8 b9, b8:b9:b10:b11:b12:b13:b14:b15
+1f50 00bb00 all8 b0, b8:b9:b10:b11:b12:b13:b14:b15
+2a50 00b400 all8 b0, b0:b1:b2:b3:b4:b5:b6:b7
+f0 103ec0 and a3, a14, a12
+2f0 104520 and a4, a5, a2
+4500 108820 and a8, a8, a2
+1290 020900 andb b0, b9, b0
+1480 02b810 andb b11, b8, b1
+4580 025340 andb b5, b3, b4
+1490 12ea10 andbc b14, b10, b1
+1d00 1254d0 andbc b5, b4, b13
+2a10 121a80 andbc b1, b10, b8
+850 008670 any4 b7, b4:b5:b6:b7
+b50 008570 any4 b7, b4:b5:b6:b7
+1c50 008060 any4 b6, b0:b1:b2:b3
+350 00a950 any8 b5, b8:b9:b10:b11:b12:b13:b14:b15
+1650 00a1b0 any8 b11, b0:b1:b2:b3:b4:b5:b6:b7
+1750 00a6b0 any8 b11, b0:b1:b2:b3:b4:b5:b6:b7
+5970 594f67 ball a15, a6, 0x59cd
+6270 1e4b97 ball a11, a9, 0x6292
+a070 814f57 ball a15, a5, 0x9ff5
+a370 d68d17 bany a13, a1, 0xa34a
+17c70 388e37 bany a14, a3, 0x17cac
+1a670 f08e57 bany a14, a5, 0x1a664
+4070 9257f7 bbc a7, a15, 0x4006
+5e70 bf58e7 bbc a8, a14, 0x5e33
+b570 135667 bbc a6, a6, 0xb587
+6670 447857 bbci a8, 21, 0x66b8
+14870 3a72c7 bbci a2, 28, 0x148ae
+1ad70 eb7737 bbci a7, 19, 0x1ad5f
+270 8fd547 bbs a5, a4, 0x203
+e370 3cda47 bbs a10, a4, 0xe3b0
+22570 23d017 bbs a0, a1, 0x22597
+370 98e277 bbsi a2, 7, 0x30c
+570 f5e837 bbsi a8, 3, 0x569
+d70 08f227 bbsi a2, 18, 0xd7c
+ba70 3018d7 beq a8, a13, 0xbaa4
+d770 9d17d7 beq a7, a13, 0xd711
+16870 4a1937 beq a9, a3, 0x168be
+460 90f826 beqi a8, 0x100, 0x3f4
+ce0 322e26 beqi a14, 2, 0xd16
+2260 fa1426 beqi a4, 1, 0x225e
+d60 9db916 beqz a9, 0x73f
+16e0 84e916 beqz a9, 0xf32
+18e0 1b1816 beqz a8, 0x1a95
+1c70 00a68c beqz.n a6, 0x1c7e
+2270 00589c beqz.n a8, 0x2289
+a170 0008bc beqz.n a8, 0xa1a4
+1360 8e0b76 bf b11, 0x12f2
+6a60 280876 bf b8, 0x6a8c
+1df60 3e0376 bf b3, 0x1dfa2
+670 c6af07 bge a15, a0, 0x63a
+14470 afa4a7 bge a4, a10, 0x14423
+27970 3aa027 bge a0, a2, 0x279ae
+8e0 4013e6 bgei a3, 1, 0x924
+2460 bbe6e6 bgei a6, 128, 0x241f
+2660 9e28e6 bgei a8, 2, 0x2602
+11170 2fbf47 bgeu a15, a4, 0x111a3
+30f70 b0bf17 bgeu a15, a1, 0x30f24
+31b70 0eba77 bgeu a10, a7, 0x31b82
+60 9dc9f6 bgeui a9, 32, 0x1
+4e0 b1d3f6 bgeui a3, 64, 0x495
+560 0820f6 bgeui a0, 2, 0x56c
+e0 38f7d6 bgez a7, 0x473
+2e0 b9b5d6 bgez a5, 0xfffffe7f
+960 1b72d6 bgez a2, 0xb1b
+3ca70 c523e7 blt a3, a14, 0x3ca39
+3f470 4428c7 blt a8, a12, 0x3f4b8
+3fb70 a12697 blt a6, a9, 0x3fb15
+360 bd87a6 blti a7, 8, 0x321
+9e0 e50ca6 blti a12, -1, 0x9c9
+ae0 1de2a6 blti a2, 128, 0xb01
+1470 ca3cb7 bltu a12, a11, 0x143e
+9970 0a3de7 bltu a13, a14, 0x997e
+ff70 0d3bb7 bltu a11, a11, 0xff81
+de0 d488b6 bltui a8, 8, 0xdb8
+15e0 ddf9b6 bltui a9, 0x100, 0x15c1
+19e0 6467b6 bltui a7, 6, 0x1a48
+a60 0dc196 bltz a1, 0xb40
+be0 fc8996 bltz a9, 0xbac
+1460 e02896 bltz a8, 0x1266
+8e70 34c087 bnall a0, a8, 0x8ea8
+13670 d6cf67 bnall a15, a6, 0x1364a
+21370 c0ce37 bnall a14, a3, 0x21334
+10f70 a79227 bne a2, a2, 0x10f1b
+13d70 5f9ad7 bne a10, a13, 0x13dd3
+39270 a49bc7 bne a11, a12, 0x39218
+260 3a7366 bnei a3, 7, 0x29e
+1ae0 526a66 bnei a10, 6, 0x1b36
+2060 5d6766 bnei a7, 6, 0x20c1
+13e0 ae4b56 bnez a11, 0xec8
+1760 e40d56 bnez a13, 0x15a4
+1960 8ae456 bnez a4, 0x1212
+1170 00cffc bnez.n a15, 0x11b0
+2c70 00f0fc bnez.n a0, 0x2cb3
+3570 00b0cc bnez.n a0, 0x357f
+1a70 fc0527 bnone a5, a2, 0x1a70
+7870 670507 bnone a5, a0, 0x78db
+7b70 330a67 bnone a10, a6, 0x7ba7
+a50 0042f0 break 2, 15
+23f0 0045f0 break 5, 15
+2850 004ba0 break 11, 10
+364670 00f52d break.n 5
+37b870 00fe2d break.n 14
+39bb70 00f62d break.n 6
+3be0 6f1d76 bt b13, 0x3c53
+4f60 6c1576 bt b5, 0x4fd0
+13f60 a71c76 bt b12, 0x13f0b
+1770 926185 call0 0xfff93d8c
+6a70 45f305 call0 0x4c9a4
+6c70 502845 call0 0x56ef8
+170 e60af5 call12 0xfffe6220
+e70 2313f5 call12 0x23fb0
+4270 f1fcb5 call12 0xffff623c
+470 e87555 call4 0xfffe8bc8
+4170 6c2c95 call4 0x7043c
+7570 cc7215 call4 0xfffd3c94
+9470 e1a325 call8 0xfffeaea4
+cd70 574de5 call8 0x64250
+15b70 205065 call8 0x36078
+1cd0 0002c0 callx0 a2
+28d0 0000c0 callx0 a0
+3250 0009c0 callx0 a9
+6d0 0006f0 callx12 a6
+12d0 000ef0 callx12 a14
+18d0 0009f0 callx12 a9
+14d0 000fd0 callx4 a15
+26d0 0005d0 callx4 a5
+30d0 0000d0 callx4 a0
+2fd0 000ce0 callx8 a12
+41d0 0006e0 callx8 a6
+52d0 000ce0 callx8 a12
+1000 ba73d0 ceil.s a7, f3, 13
+1010 ba0ae0 ceil.s a0, f10, 14
+1810 baa9c0 ceil.s a10, f9, 12
+a20 33b170 clamps a11, a1, 14
+1c10 33ccd0 clamps a12, a12, 20
+6780 3356b0 clamps a5, a6, 18
+2db0 fa1c30 const.s f1, 12
+3030 fae530 const.s f14, 5
+15300 fa0b30 const.s f0, 11
+49b0 fa9770 div0.s f9, f7
+19730 fabb70 div0.s f11, f11
+22fb0 fac970 div0.s f12, f9
+120 7ab330 divn.s f11, f3, f3
+2b0 7a70c0 divn.s f7, f0, f12
+9b0 7af1a0 divn.s f15, f1, f10
+257280 002030 dsync
+42b950 002030 dsync
+28c40 fd3854 ee.andq q6, q3, q4
+46f40 fdbc54 ee.andq q7, q3, q6
+95b40 cdbc34 ee.andq q1, q1, q7
+1ed640 fd7b34 ee.bitrev q6, a3
+2bb540 fdfb84 ee.bitrev q7, a8
+4e2640 cdfbf4 ee.bitrev q1, a15
+44ac0 764ee4 ee.clr_bit_gpio_out 238
+542c0 764a74 ee.clr_bit_gpio_out 167
+6c740 7645c4 ee.clr_bit_gpio_out 92
+8040 ae4614 ee.cmul.s16 q4, q6, q4, 1
+9ac0 8ecd34 ee.cmul.s16 q1, q5, q5, 3
+13270 ae1e34 ee.cmul.s16 q4, q6, q3, 3
+3d9670 e30f8d8f ee.cmul.s16.ld.incp q7, a8, q7, q6, q0, 1
+5f6870 e00b2dbe ee.cmul.s16.ld.incp q1, a11, q3, q0, q4, 1
+a3470 e452038e ee.cmul.s16.st.incp q5, a8, q2, q0, q0, 3
+34f370 e4f1225f ee.cmul.s16.st.incp q7, a5, q1, q4, q5, 2
+8f70 d2b41d4f ee.fft.ams.s16.ld.incp q5, a4, q3, q1, q4, q3, q4, 1
+16270 d06bd15e ee.fft.ams.s16.ld.incp q1, a5, q2, q2, q3, q6, q3, 0
+19a70 d3d6af1f ee.fft.ams.s16.ld.incp q7, a1, q5, q5, q6, q5, q6, 1
+28770 d6695d2f ee.fft.ams.s16.ld.incp.uaup q5, a2, q2, q3, q5, q6, q1, 1
+32670 d53456ae ee.fft.ams.s16.ld.incp.uaup q6, a10, q2, q4, q1, q3, q4, 0
+57c70 d5e9138e ee.fft.ams.s16.ld.incp.uaup q3, a8, q3, q6, q0, q6, q1, 0
+8b70 d98592ee ee.fft.ams.s16.ld.r32.decp q2, a14, q3, q4, q2, q0, q5, 0
+27570 db5aa3ff ee.fft.ams.s16.ld.r32.decp q3, a15, q4, q6, q6, q5, q2, 1
+74770 d988bddf ee.fft.ams.s16.ld.r32.decp q5, a13, q7, q7, q6, q0, q0, 0
+25170 a2f66bee ee.fft.ams.s16.st.incp q7, q4, a14, a11, q6, q1, q5, 0
+34570 a72fb24f ee.fft.ams.s16.st.incp q2, q7, a4, a2, q7, q6, q6, 1
+35170 a252057e ee.fft.ams.s16.st.incp q5, q4, a7, a5, q2, q0, q0, 0
+12e70 dc9851ae ee.fft.cmul.s16.ld.xp q3, a10, a1, q0, q1, q1, 1
+16a70 dcfb206f ee.fft.cmul.s16.ld.xp q5, a6, a0, q3, q4, q7, 1
+1fb70 dc6ab32e ee.fft.cmul.s16.ld.xp q6, a2, a3, q2, q2, q6, 1
+20870 ab52cd3e ee.fft.cmul.s16.st.xp q3, q5, q2, a3, a13, 0, 2, 1
+22a70 aea56fff ee.fft.cmul.s16.st.xp q5, q2, q5, a15, a15, 5, 0, 3
+26170 acf92ace ee.fft.cmul.s16.st.xp q0, q7, q1, a12, a10, 5, 1, 2
+cc0 ec41a4 ee.fft.r2bf.s16 q4, q4, q4, q1, 1
+1fc0 ec6824 ee.fft.r2bf.s16 q4, q6, q0, q5, 0
+8940 dc0dd4 ee.fft.r2bf.s16 q2, q0, q7, q6, 1
+3ac0 ed33a4 ee.fft.vst.r32.decp q4, a10, 0
+1c240 dd3344 ee.fft.vst.r32.decp q2, a4, 0
+4a5c0 edb374 ee.fft.vst.r32.decp q5, a7, 0
+506cc0 6508d4 ee.get_gpio_in a13
+24c0 c18224 ee.ld.128.usar.ip q1, a2, 0xfffff820
+2bc0 d1ac64 ee.ld.128.usar.ip q3, a6, 0xfffffac0
+36c0 b18914 ee.ld.128.usar.ip q7, a1, 144
+140 9d0da4 ee.ld.128.usar.xp q2, a10, a13
+2e3c0 9d0904 ee.ld.128.usar.xp q2, a0, a9
+44440 ad0c04 ee.ld.128.usar.xp q4, a0, a12
+c1c0 4e72c4 ee.ld.accx.ip a12, -112
+116c0 0e3be4 ee.ld.accx.ip a14, 0x1d8
+1d4c0 0e30f4 ee.ld.accx.ip a15, 0x180
+1f8c0 1e7e44 ee.ld.qacc_h.h.32.ip a4, 0x1f8
+21240 5e31f4 ee.ld.qacc_h.h.32.ip a15, 0xfffffec4
+230c0 5e43f4 ee.ld.qacc_h.h.32.ip a15, -244
+70c0 4678f4 ee.ld.qacc_h.l.128.ip a15, -128
+d940 060e74 ee.ld.qacc_h.l.128.ip a7, 224
+101c0 460464 ee.ld.qacc_h.l.128.ip a6, 0xfffff840
+11240 567034 ee.ld.qacc_l.h.32.ip a3, -64
+16440 566524 ee.ld.qacc_l.h.32.ip a2, -108
+1f2c0 1625f4 ee.ld.qacc_l.h.32.ip a15, 148
+16c0 400154 ee.ld.qacc_l.l.128.ip a5, 0xfffff810
+42c0 401fa4 ee.ld.qacc_l.l.128.ip a10, 0xfffff9f0
+199c0 405574 ee.ld.qacc_l.l.128.ip a7, 0xfffffd50
+81c0 503304 ee.ld.ua_state.ip a0, 0xfffffb30
+8bc0 105144 ee.ld.ua_state.ip a4, 0x510
+9740 105064 ee.ld.ua_state.ip a6, 0x500
+1670 8216858f ee.ldf.128.ip f4, f13, f8, f1, a8, 80
+bc70 80c981cf ee.ldf.128.ip f1, f3, f8, f12, a12, 16
+1d970 86e9094f ee.ldf.128.ip f13, f3, f0, f14, a4, -112
+7070 8c5b45df ee.ldf.128.xp f9, f7, f4, f5, a13, a5
+15470 8f87425f ee.ldf.128.xp f14, f15, f4, f8, a5, a2
+36c70 8d40c29f ee.ldf.128.xp f10, f1, f12, f4, a9, a2
+70970 e25ef4ee ee.ldf.64.ip f15, f5, a14, 0xfffffdc0
+323e70 e1b425ee ee.ldf.64.ip f2, f11, a14, 0x288
+34f070 e13eb47f ee.ldf.64.ip f11, f3, a7, 0x3d0
+a0 06a350 ee.ldf.64.xp f10, f0, a5, a3
+300 16d160 ee.ldf.64.xp f13, f1, a6, a1
+710 d69f50 ee.ldf.64.xp f9, f13, a5, a15
+1840 015524 ee.ldqa.s16.128.ip a2, 0x550
+2ec0 4142b4 ee.ldqa.s16.128.ip a11, 0xfffffc20
+e3c0 4101e4 ee.ldqa.s16.128.ip a14, 0xfffff810
+41940 7e42a4 ee.ldqa.s16.128.xp a10, a2
+c3440 7e4114 ee.ldqa.s16.128.xp a1, a1
+115d40 7e4a34 ee.ldqa.s16.128.xp a3, a10
+1ec0 1100a4 ee.ldqa.s8.128.ip a10, 0
+4d40 113424 ee.ldqa.s8.128.ip a2, 0x340
+61c0 5166f4 ee.ldqa.s8.128.ip a15, 0xfffffe60
+e0940 714df4 ee.ldqa.s8.128.xp a15, a13
+10c2c0 714854 ee.ldqa.s8.128.xp a5, a8
+1a6ec0 714084 ee.ldqa.s8.128.xp a8, a0
+72c0 450634 ee.ldqa.u16.128.ip a3, 0xfffff860
+b6c0 057b34 ee.ldqa.u16.128.ip a3, 0x7b0
+284c0 456a24 ee.ldqa.u16.128.ip a2, 0xfffffea0
+4f6c0 7a4374 ee.ldqa.u16.128.xp a7, a3
+637c0 7a4b54 ee.ldqa.u16.128.xp a5, a11
+93e40 7a40a4 ee.ldqa.u16.128.xp a10, a0
+640 151284 ee.ldqa.u8.128.ip a8, 0x120
+9940 555524 ee.ldqa.u8.128.ip a2, 0xfffffd50
+e740 5576a4 ee.ldqa.u8.128.ip a10, -160
+25bc0 704c74 ee.ldqa.u8.128.xp a7, a12
+4cf40 704794 ee.ldqa.u8.128.xp a9, a7
+596c0 704254 ee.ldqa.u8.128.xp a5, a2
+7140 fd7d44 ee.movi.32.a q6, a4, 3
+4ac40 fdf514 ee.movi.32.a q7, a1, 1
+ba140 ddf134 ee.movi.32.a q3, a3, 0
+26bc0 dd36a4 ee.movi.32.q q2, a10, 1
+4c8c0 edba14 ee.movi.32.q q5, a1, 2
+547c0 fd3ea4 ee.movi.32.q q6, a10, 3
+2428c0 fdff44 ee.notq q7, q2
+3c6f40 cd7f44 ee.notq q0, q2
+47bc0 edf8f4 ee.orq q5, q7, q5
+78f40 ddf854 ee.orq q3, q3, q4
+dedc0 ed70f4 ee.orq q4, q7, q1
+6bbc0 754644 ee.set_bit_gpio_out 100
+1222c0 7545d4 ee.set_bit_gpio_out 93
+1266c0 754ba4 ee.set_bit_gpio_out 186
+bc0 dc9684 ee.slci.2q q3, q1, 8
+dc0 fc8654 ee.slci.2q q7, q0, 5
+6ac0 cc9634 ee.slci.2q q1, q1, 3
+740 96fb14 ee.slcxxp.2q q3, q7, a1, a11
+4e70 866b34 ee.slcxxp.2q q0, q6, a3, a11
+11d40 b62144 ee.slcxxp.2q q6, q2, a4, a1
+2ad40 cc2364 ee.src.q q6, q2, q0
+60fc0 dcc304 ee.src.q q0, q4, q3
+202b40 ecf344 ee.src.q q4, q7, q5
+172d70 e1b5501e ee.src.q.ld.ip q5, a1, 0x4c0, q1, q3
+1be370 e129e16e ee.src.q.ld.ip q1, a6, 0x710, q3, q2
+1c7c70 e26a705e ee.src.q.ld.ip q2, a5, 0xfffffb80, q1, q6
+15a270 e8140e0f ee.src.q.ld.xp q4, a0, a14, q4, q1
+3cac0 ccc774 ee.src.q.qup q7, q4, q1
+4e940 cc8724 ee.src.q.qup q2, q0, q1
+e79c0 dc1734 ee.src.q.qup q3, q1, q2
+7640 fc3a34 ee.srci.2q q6, q3, 3
+506c0 dc3a54 ee.srci.2q q2, q3, 5
+5edc0 fceaf4 ee.srci.2q q7, q6, 15
+f0fc0 edf214 ee.srcmb.s16.qacc q5, a1, 0
+283d40 edf274 ee.srcmb.s16.qacc q5, a7, 0
+2a01c0 dd7264 ee.srcmb.s16.qacc q2, a6, 0
+54440 cd7a64 ee.srcmb.s8.qacc q0, a6, 0
+c0c40 ed7aa4 ee.srcmb.s8.qacc q4, a10, 0
+15dd40 fd7e84 ee.srcmb.s8.qacc q6, a8, 1
+223c0 eccea4 ee.srcq.128.st.incp q4, q5, a10
+3e3c0 fcce04 ee.srcq.128.st.incp q4, q7, a0
+42640 ccce04 ee.srcq.128.st.incp q4, q1, a0
+7c0 d66a34 ee.srcxxp.2q q2, q6, a3, a10
+2840 f659a4 ee.srcxxp.2q q6, q5, a10, a9
+2a40 e6ca74 ee.srcxxp.2q q5, q4, a7, a10
+172c0 7e1194 ee.srs.accx a1, a9, 0
+92c40 7e1564 ee.srs.accx a5, a6, 0
+1154c0 7e5034 ee.srs.accx a0, a3, 1
+2c0 4205b4 ee.st.accx.ip a11, 0xfffffc28
+11cc0 421ed4 ee.st.accx.ip a13, 0xfffffcf0
+17e40 025a74 ee.st.accx.ip a7, 0x2d0
+11bc0 5248a4 ee.st.qacc_h.h.32.ip a10, -224
+263c0 523b44 ee.st.qacc_h.h.32.ip a4, 0xfffffeec
+26540 522614 ee.st.qacc_h.h.32.ip a1, 0xfffffe98
+a6c0 0d1a64 ee.st.qacc_h.l.128.ip a6, 0x1a0
+173c0 4d2214 ee.st.qacc_h.l.128.ip a1, 0xfffffa20
+1dd40 0d5de4 ee.st.qacc_h.l.128.ip a14, 0x5d0
+c840 1d3eb4 ee.st.qacc_l.h.32.ip a11, 248
+1f9c0 1d7934 ee.st.qacc_l.h.32.ip a3, 0x1e4
+26140 5d4964 ee.st.qacc_l.h.32.ip a6, -220
+8c0 0c4754 ee.st.qacc_l.l.128.ip a5, 0x470
+b2c0 0c0704 ee.st.qacc_l.l.128.ip a0, 112
+138c0 4c7584 ee.st.qacc_l.l.128.ip a8, -176
+1940 1c5294 ee.st.ua_state.ip a9, 0x520
+f2c0 5c2f34 ee.st.ua_state.ip a3, 0xfffffaf0
+108c0 1c6924 ee.st.ua_state.ip a2, 0x690
+21e70 900f6e5f ee.stf.128.ip f1, f15, f6, f0, a5, -32
+25570 9500d7af ee.stf.128.ip f10, f1, f13, f0, a10, 112
+33970 9238bb5f ee.stf.128.ip f5, f1, f11, f3, a5, -80
+38170 996220ff ee.stf.128.xp f2, f5, f2, f6, a15, a0
+47670 9997819e ee.stf.128.xp f2, f14, f8, f9, a9, a1
+4e170 9e53dd9e ee.stf.128.xp f12, f6, f13, f5, a9, a13
+f3170 e0f8667f ee.stf.64.ip f6, f15, a7, 0x110
+156f70 e262d67e ee.stf.64.ip f13, f6, a7, 0xfffffc40
+15d770 e2a1e78f ee.stf.64.ip f14, f10, a8, 0xfffffc38
+480 e7cbe0 ee.stf.64.xp f12, f14, a14, a11
+610 67a9a0 ee.stf.64.xp f10, f6, a10, a9
+680 c75830 ee.stf.64.xp f5, f12, a3, a8
+354c0 ae8664 ee.vadds.s16 q5, q6, q0
+570c0 ae5964 ee.vadds.s16 q4, q1, q7
+8b440 bec864 ee.vadds.s16 q7, q0, q5
+4acc0 9ed174 ee.vadds.s32 q3, q1, q6
+4ca40 ae0574 ee.vadds.s32 q4, q5, q0
+83140 9ec574 ee.vadds.s32 q3, q5, q4
+445c0 9e8484 ee.vadds.s8 q3, q4, q0
+90bc0 8e5284 ee.vadds.s8 q0, q2, q6
+95c40 be5b84 ee.vadds.s8 q6, q3, q7
+4d4c70 e3126cdf ee.vadds.s8.ld.incp q6, a13, q2, q5, q4
+25c40 8e8694 ee.vcmp.eq.s16 q1, q6, q0
+79b40 8e4a94 ee.vcmp.eq.s16 q0, q2, q5
+80cc0 9e4994 ee.vcmp.eq.s16 q2, q1, q5
+31940 aec5a4 ee.vcmp.eq.s32 q5, q5, q4
+36440 8e0aa4 ee.vcmp.eq.s32 q0, q2, q1
+a6040 8e1fa4 ee.vcmp.eq.s32 q0, q7, q3
+39d40 ae88b4 ee.vcmp.eq.s8 q5, q0, q1
+714c0 8e4fb4 ee.vcmp.eq.s8 q0, q7, q5
+da0c0 ae4bb4 ee.vcmp.eq.s8 q4, q3, q5
+20ec0 9e8cc4 ee.vcmp.gt.s16 q3, q4, q1
+32040 be13c4 ee.vcmp.gt.s16 q6, q3, q2
+50940 8e55c4 ee.vcmp.gt.s16 q0, q5, q6
+83e40 8e47d4 ee.vcmp.gt.s32 q0, q7, q4
+10abc0 ae86d4 ee.vcmp.gt.s32 q5, q6, q0
+115740 bec5d4 ee.vcmp.gt.s32 q7, q5, q4
+8fc0 be1ce4 ee.vcmp.gt.s8 q6, q4, q3
+165c0 9ecde4 ee.vcmp.gt.s8 q3, q5, q5
+6f540 8e01e4 ee.vcmp.gt.s8 q0, q1, q0
+14640 8e9bf4 ee.vcmp.lt.s16 q1, q3, q3
+25ec0 9e1ef4 ee.vcmp.lt.s16 q2, q6, q3
+ae6c0 ae82f4 ee.vcmp.lt.s16 q5, q2, q0
+1ec40 beb804 ee.vcmp.lt.s32 q7, q0, q3
+6ae70 9e6204 ee.vcmp.lt.s32 q2, q2, q4
+eccc0 9e3704 ee.vcmp.lt.s32 q2, q7, q2
+78440 9ee014 ee.vcmp.lt.s8 q3, q0, q4
+7b7c0 8e7f14 ee.vcmp.lt.s8 q0, q7, q7
+807c0 8e2814 ee.vcmp.lt.s8 q0, q0, q1
+d40 c34444 ee.vld.128.ip q0, a4, 0xfffffc40
+e40 83f8b4 ee.vld.128.ip q1, a11, 0x780
+1cc0 e3e724 ee.vld.128.ip q5, a2, 0xfffffe70
+8440 9d27f4 ee.vld.128.xp q2, a15, a7
+109c0 ad2d64 ee.vld.128.xp q4, a6, a13
+11b40 9d20f4 ee.vld.128.xp q2, a15, a0
+12c0 b85c04 ee.vld.h.64.ip q6, a0, 0x2e0
+2540 f860c4 ee.vld.h.64.ip q6, a12, 0xffffff00
+2640 e8ad04 ee.vld.h.64.ip q5, a0, 0xfffffd68
+15cc0 ad6ea4 ee.vld.h.64.xp q4, a10, a14
+17640 9d6184 ee.vld.h.64.xp q2, a8, a1
+33040 bde594 ee.vld.h.64.xp q7, a9, a5
+540 c9df64 ee.vld.l.64.ip q1, a6, 0xfffffef8
+b40 998d74 ee.vld.l.64.ip q3, a7, 104
+1b40 b97374 ee.vld.l.64.ip q6, a7, 0x398
+a9c0 9d3904 ee.vld.l.64.xp q2, a0, a9
+14e40 9d3ae4 ee.vld.l.64.xp q2, a14, a10
+24e40 ad3f64 ee.vld.l.64.xp q4, a6, a15
+21e440 edf3e4 ee.vldbc.16 q5, a14
+2a6b40 cdf354 ee.vldbc.16 q1, a5
+300b40 fdf3f4 ee.vldbc.16 q7, a15
+37c0 b558f4 ee.vldbc.16.ip q6, a15, 176
+4240 85c044 ee.vldbc.16.ip q1, a4, 128
+4540 85ea34 ee.vldbc.16.ip q1, a3, 212
+2a340 8dccb4 ee.vldbc.16.xp q1, a11, a12
+4ef40 8d4114 ee.vldbc.16.xp q0, a1, a1
+5bcc0 bd4364 ee.vldbc.16.xp q6, a6, a3
+c0 e20b84 ee.vldbc.32.ip q4, a8, 0xfffffe2c
+21c0 b24804 ee.vldbc.32.ip q6, a0, 0x120
+40c0 f20ac4 ee.vldbc.32.ip q6, a12, 0xfffffe28
+2c540 9d9024 ee.vldbc.32.xp q3, a2, a0
+2cf70 bd9c94 ee.vldbc.32.xp q7, a9, a12
+30c40 bd10b4 ee.vldbc.32.xp q6, a11, a0
+2e0c0 cdbb94 ee.vldbc.8 q1, a9
+1bac40 edbb34 ee.vldbc.8 q5, a3
+2bcec0 cdbb94 ee.vldbc.8 q1, a9
+6d40 e5a874 ee.vldbc.8.ip q5, a7, 40
+a640 d51694 ee.vldbc.8.ip q2, a9, 22
+bbc0 c54b64 ee.vldbc.8.ip q0, a6, 75
+6340 ad5dc4 ee.vldbc.8.xp q4, a12, a13
+ffc0 9dd914 ee.vldbc.8.xp q3, a1, a9
+50bc0 9d5754 ee.vldbc.8.xp q2, a5, a7
+15440 ec0294 ee.vldhbc.16.incp q4, q0, a9
+36d40 ec4234 ee.vldhbc.16.incp q4, q4, a3
+4d3c0 cc7204 ee.vldhbc.16.incp q0, q7, a0
+b840 9e3b24 ee.vmax.s16 q2, q3, q3
+6b4c0 ae6724 ee.vmax.s16 q4, q7, q4
+eaac0 aeb724 ee.vmax.s16 q5, q7, q2
+dac0 9efe34 ee.vmax.s32 q3, q6, q7
+798c0 bee934 ee.vmax.s32 q7, q1, q5
+134240 9ef934 ee.vmax.s32 q3, q1, q7
+2acc0 aeaa44 ee.vmax.s8 q5, q2, q1
+43140 8eb044 ee.vmax.s8 q1, q0, q2
+15c7c0 bea844 ee.vmax.s8 q7, q0, q1
+12c70 e396dfaf ee.vmax.s8.ld.incp q6, a10, q6, q7, q3
+2ddc0 ae7354 ee.vmin.s16 q4, q3, q6
+34140 8eaf54 ee.vmin.s16 q1, q7, q1
+68740 9ee154 ee.vmin.s16 q3, q1, q4
+b2f40 9efe64 ee.vmin.s32 q3, q6, q7
+c0b40 9ea864 ee.vmin.s32 q3, q0, q1
+13b3c0 8e3164 ee.vmin.s32 q0, q1, q2
+94cc0 aebf74 ee.vmin.s8 q5, q7, q3
+e4ec0 aea774 ee.vmin.s8 q5, q7, q0
+129fc0 8e6274 ee.vmin.s8 q0, q2, q4
+29a40 beb484 ee.vmul.s16 q7, q4, q2
+8c070 ae6c84 ee.vmul.s16 q4, q4, q5
+e5040 9ebb84 ee.vmul.s16 q3, q3, q3
+193c0 bebe94 ee.vmul.s8 q7, q6, q3
+532c0 be2694 ee.vmul.s8 q6, q6, q0
+722c0 bef494 ee.vmul.s8 q7, q4, q6
+c8c40 8eaaa4 ee.vmul.u16 q1, q2, q1
+ebfc0 9ee4a4 ee.vmul.u16 q3, q4, q4
+116540 9e27a4 ee.vmul.u16 q2, q7, q0
+6f040 ae24b4 ee.vmul.u8 q4, q4, q0
+c36c0 9ee0b4 ee.vmul.u8 q3, q0, q4
+13f2c0 aeeab4 ee.vmul.u8 q5, q2, q5
+36bd70 e3654c2f ee.vmul.u8.ld.incp q6, a2, q5, q5, q0
+32b670 e87d30ce ee.vmul.u8.st.incp q7, a12, q5, q0, q6
+269f40 1a1c84 ee.vmulas.s16.accx q4, q3
+521440 1a0184 ee.vmulas.s16.accx q1, q0
+1abe70 f9000f5f ee.vmulas.s16.accx.ld.ip q2, a5, 0xfffffef0, q4, q0
+fa70 018af00f ee.vmulas.s16.accx.ld.ip.qup q3, a0, 0, q7, q7, q0, q2
+16370 02aa93ce ee.vmulas.s16.accx.ld.ip.qup q5, a12, 48, q2, q3, q2, q2
+1a070 0f953a6f ee.vmulas.s16.accx.ld.ip.qup q6, a6, -96, q4, q7, q1, q5
+534770 f318dc4f ee.vmulas.s16.accx.ld.xp q7, a4, a12, q7, q2
+2870 b1330c3f ee.vmulas.s16.accx.ld.xp.qup q2, a3, a12, q4, q0, q3, q3
+1d270 b20c49ef ee.vmulas.s16.accx.ld.xp.qup q5, a14, a9, q5, q0, q0, q4
+3e770 b3ad841f ee.vmulas.s16.accx.ld.xp.qup q7, a1, a4, q6, q1, q2, q5
+bd7c0 1a2484 ee.vmulas.s16.qacc q4, q0
+4383c0 1a6c84 ee.vmulas.s16.qacc q4, q5
+194f70 f3894d0e ee.vmulas.s16.qacc.ld.ip q7, a0, 208, q1, q1
+21e870 fa813e5e ee.vmulas.s16.qacc.ld.ip q4, a5, 0xfffffee0, q0, q7
+41b970 fe8929bf ee.vmulas.s16.qacc.ld.ip q5, a11, -112, q4, q5
+1970 179a071e ee.vmulas.s16.qacc.ld.ip.qup q7, a1, 0x170, q0, q1, q1, q2
+b670 1be4e39e ee.vmulas.s16.qacc.ld.ip.qup q6, a9, 0xfffffe30, q3, q5, q6, q4
+10570 11c5cd6e ee.vmulas.s16.qacc.ld.ip.qup q2, a6, 208, q3, q1, q4, q5
+b870 b42b57de ee.vmulas.s16.qacc.ld.xp.qup q1, a13, a7, q1, q2, q2, q3
+1a270 b67953ff ee.vmulas.s16.qacc.ld.xp.qup q5, a15, a3, q5, q2, q7, q1
+25b70 b4e64eef ee.vmulas.s16.qacc.ld.xp.qup q0, a14, a14, q5, q1, q6, q6
+1370 977044 ee.vmulas.s16.qacc.ldbc.incp q5, a4, q0, q6
+25c0 87ee74 ee.vmulas.s16.qacc.ldbc.incp q3, a7, q6, q5
+3f40 97ec74 ee.vmulas.s16.qacc.ldbc.incp q7, a7, q4, q5
+53c70 e1c4b88e ee.vmulas.s16.qacc.ldbc.incp.qup q2, a8, q2, q7, q4, q4
+1cb870 e3c948df ee.vmulas.s16.qacc.ldbc.incp.qup q7, a13, q5, q1, q4, q1
+310070 e38348de ee.vmulas.s16.qacc.ldbc.incp.qup q6, a13, q1, q1, q0, q3
+5cf40 1a52c4 ee.vmulas.s8.accx q2, q6
+4bc140 1a19c4 ee.vmulas.s8.accx q1, q3
+57d940 1a17c4 ee.vmulas.s8.accx q7, q2
+7e770 fd0a6c7e ee.vmulas.s8.accx.ld.ip q3, a7, -64, q1, q4
+ae70 2b5ec1ce ee.vmulas.s8.accx.ld.ip.qup q7, a12, 0xfffffe10, q3, q0, q5, q6
+10170 26e2c66f ee.vmulas.s8.accx.ld.ip.qup q4, a6, 0x160, q7, q1, q6, q2
+11370 26a1a7ce ee.vmulas.s8.accx.ld.ip.qup q4, a12, 0x170, q2, q5, q2, q1
+29970 ba6ad9cf ee.vmulas.s8.accx.ld.xp.qup q5, a12, a9, q7, q2, q6, q2
+2ce70 ba0a262f ee.vmulas.s8.accx.ld.xp.qup q5, a2, a6, q4, q4, q0, q2
+4d170 bbf6622f ee.vmulas.s8.accx.ld.xp.qup q6, a2, a2, q5, q5, q7, q6
+1c3740 1a23c4 ee.vmulas.s8.qacc q3, q0
+2a1770 f48b181f ee.vmulas.s8.qacc.ld.ip q1, a1, 0x180, q4, q3
+4ab170 ff8bfd8f ee.vmulas.s8.qacc.ld.ip q7, a8, -48, q7, q7
+6870 323991af ee.vmulas.s8.qacc.ld.ip.qup q5, a10, 16, q6, q2, q3, q1
+d670 3301a73e ee.vmulas.s8.qacc.ld.ip.qup q6, a3, 112, q2, q4, q0, q1
+e870 3b4c057e ee.vmulas.s8.qacc.ld.ip.qup q7, a7, 0xfffffe50, q0, q0, q4, q4
+c7e70 bedb7b7e ee.vmulas.s8.qacc.ld.xp.qup q5, a7, a11, q1, q7, q5, q3
+102a70 bced307e ee.vmulas.s8.qacc.ld.xp.qup q1, a7, a0, q0, q7, q6, q5
+112d70 be1e556e ee.vmulas.s8.qacc.ld.xp.qup q5, a6, a5, q1, q2, q1, q6
+29c0 b7e444 ee.vmulas.s8.qacc.ldbc.incp q7, a4, q4, q4
+2fc0 a77224 ee.vmulas.s8.qacc.ldbc.incp q1, a2, q2, q6
+a7c0 b7ce54 ee.vmulas.s8.qacc.ldbc.incp q6, a5, q6, q5
+359670 e037994f ee.vmulas.s8.qacc.ldbc.incp.qup q0, a4, q6, q2, q3, q7
+3654c0 0a5184 ee.vmulas.u16.accx q1, q6
+3e6f40 0a4284 ee.vmulas.u16.accx q2, q4
+27870 f8040e7f ee.vmulas.u16.accx.ld.ip q0, a7, 0xfffffee0, q4, q0
+39d70 f28c283f ee.vmulas.u16.accx.ld.ip q5, a3, 128, q4, q5
+190270 f58cd71e ee.vmulas.u16.accx.ld.ip q3, a1, 0x170, q3, q3
+8d70 41cb712f ee.vmulas.u16.accx.ld.ip.qup q3, a2, 16, q5, q7, q4, q3
+1a770 44e90b9e ee.vmulas.u16.accx.ld.ip.qup q1, a9, 0x1b0, q0, q1, q6, q1
+1bb70 40a1c44f ee.vmulas.u16.accx.ld.ip.qup q0, a4, 64, q7, q1, q2, q1
+31370 f3940baf ee.vmulas.u16.accx.ld.xp q6, a10, a11, q4, q1
+6f570 f01469cf ee.vmulas.u16.accx.ld.xp q0, a12, a9, q5, q4
+3070 c25e114f ee.vmulas.u16.accx.ld.xp.qup q5, a4, a1, q4, q2, q5, q6
+1da70 c22d354f ee.vmulas.u16.accx.ld.xp.qup q5, a4, a5, q4, q6, q2, q5
+2bd70 c15a4d2e ee.vmulas.u16.accx.ld.xp.qup q3, a2, a13, q1, q0, q5, q2
+1b9b70 0a7184 ee.vmulas.u16.qacc q1, q6
+2d1840 0a6184 ee.vmulas.u16.qacc q1, q4
+543e70 f48d889f ee.vmulas.u16.qacc.ld.ip q1, a9, 0x180, q6, q1
+5c5570 f505fa5f ee.vmulas.u16.qacc.ld.ip q2, a5, 0x1a0, q7, q6
+5070 59d4697f ee.vmulas.u16.qacc.ld.ip.qup q2, a7, 0xfffffe90, q5, q5, q5, q4
+6770 593ff3df ee.vmulas.u16.qacc.ld.ip.qup q3, a13, 0xfffffe30, q7, q6, q3, q7
+7970 512d126e ee.vmulas.u16.qacc.ld.ip.qup q3, a6, 32, q0, q2, q2, q5
+41170 c6ba61be ee.vmulas.u16.qacc.ld.xp.qup q5, a11, a1, q1, q5, q3, q2
+80270 c4d614df ee.vmulas.u16.qacc.ld.xp.qup q0, a13, a4, q4, q3, q5, q6
+8d470 c692b9bf ee.vmulas.u16.qacc.ld.xp.qup q4, a11, a9, q6, q7, q1, q2
+2dc0 c73f24 ee.vmulas.u16.qacc.ldbc.incp q1, a2, q7, q3
+9440 d7cc94 ee.vmulas.u16.qacc.ldbc.incp q6, a9, q4, q5
+12dc0 d71ab4 ee.vmulas.u16.qacc.ldbc.incp q4, a11, q2, q3
+163d70 e2a40a9e ee.vmulas.u16.qacc.ldbc.incp.qup q4, a9, q0, q1, q2, q4
+2bf470 e1f5eadf ee.vmulas.u16.qacc.ldbc.incp.qup q2, a13, q7, q5, q7, q5
+33fb70 e25c3a6f ee.vmulas.u16.qacc.ldbc.incp.qup q5, a6, q4, q6, q5, q4
+1ff270 0a59c4 ee.vmulas.u8.accx q1, q7
+41e7c0 0a12c4 ee.vmulas.u8.accx q2, q2
+4a5740 0a4dc4 ee.vmulas.u8.accx q5, q5
+2cbe70 f10eed8e ee.vmulas.u8.accx.ld.ip q3, a8, 208, q3, q4
+383570 f30ed27e ee.vmulas.u8.accx.ld.ip q7, a7, 32, q3, q2
+60ac70 f506172e ee.vmulas.u8.accx.ld.ip q2, a2, 0x170, q0, q2
+2070 618177ff ee.vmulas.u8.accx.ld.ip.qup q2, a15, 112, q5, q7, q0, q1
+6070 6c7be37e ee.vmulas.u8.accx.ld.ip.qup q1, a7, -208, q3, q4, q7, q3
+fb70 6156840f ee.vmulas.u8.accx.ld.ip.qup q2, a0, 64, q6, q0, q5, q6
+2f4370 f01e431e ee.vmulas.u8.accx.ld.xp q1, a1, a3, q1, q0
+33a170 f29641de ee.vmulas.u8.accx.ld.xp q4, a13, a1, q1, q1
+7270 c8b6be1f ee.vmulas.u8.accx.ld.xp.qup q0, a1, a14, q6, q7, q3, q6
+6d370 cb921f0f ee.vmulas.u8.accx.ld.xp.qup q6, a0, a15, q4, q3, q1, q2
+7b470 ca25d48e ee.vmulas.u8.accx.ld.xp.qup q4, a8, a4, q3, q2, q2, q5
+edf70 0a2ac4 ee.vmulas.u8.qacc q2, q1
+3b5740 0a6bc4 ee.vmulas.u8.qacc q3, q5
+80870 fd87740f ee.vmulas.u8.qacc.ld.ip q2, a0, -192, q5, q7
+25d070 f60f38ce ee.vmulas.u8.qacc.ld.ip q5, a12, 0x180, q0, q6
+277070 ff87f7de ee.vmulas.u8.qacc.ld.ip q6, a13, -144, q3, q7
+1870 77bd891f ee.vmulas.u8.qacc.ld.ip.qup q7, a1, 0x190, q6, q1, q3, q5
+17370 791afbef ee.vmulas.u8.qacc.ld.ip.qup q3, a14, 0xfffffeb0, q7, q6, q1, q2
+19870 7ee0497e ee.vmulas.u8.qacc.ld.ip.qup q4, a7, -112, q1, q1, q6, q0
+13370 cfc1cf7f ee.vmulas.u8.qacc.ld.xp.qup q6, a7, a15, q7, q1, q4, q1
+1a870 ccb59c9e ee.vmulas.u8.qacc.ld.xp.qup q0, a9, a12, q2, q3, q3, q5
+39e70 ced5289f ee.vmulas.u8.qacc.ld.xp.qup q4, a9, a8, q4, q5, q5, q5
+9c0 e7e424 ee.vmulas.u8.qacc.ldbc.incp q3, a2, q4, q4
+2e40 f795c4 ee.vmulas.u8.qacc.ldbc.incp q6, a12, q5, q2
+3d40 e7aed4 ee.vmulas.u8.qacc.ldbc.incp q3, a13, q6, q1
+157b70 e3fc5b2e ee.vmulas.u8.qacc.ldbc.incp.qup q7, a2, q1, q3, q7, q4
+57fa70 e3f85bef ee.vmulas.u8.qacc.ldbc.incp.qup q7, a14, q5, q3, q7, q0
+1240 8c4224 ee.vprelu.s16 q0, q2, q4, a2
+1440 ac06a4 ee.vprelu.s16 q4, q6, q0, a10
+5940 ac99b4 ee.vprelu.s16 q5, q1, q3, a11
+a40 8cb3a4 ee.vprelu.s8 q1, q3, q2, a10
+4340 bc2b94 ee.vprelu.s8 q6, q3, q1, a9
+c040 ac6584 ee.vprelu.s8 q4, q5, q4, a8
+f9c0 fd1124 ee.vrelu.s16 q6, a1, a2
+28f40 cd9e24 ee.vrelu.s16 q1, a14, a2
+31640 cd1244 ee.vrelu.s16 q0, a2, a4
+1abc0 cd5dd4 ee.vrelu.s8 q0, a13, a13
+50140 ddd834 ee.vrelu.s8 q3, a8, a3
+50ac0 ddd1b4 ee.vrelu.s8 q3, a1, a11
+229940 dd3f44 ee.vsl.32 q4, q2
+4ad40 9ee6c4 ee.vsmulas.s16.qacc q6, q4, 3
+57fc0 aeb4c4 ee.vsmulas.s16.qacc q4, q2, 5
+b4240 aeefc4 ee.vsmulas.s16.qacc q7, q5, 5
+4a3470 e1f09c6f ee.vsmulas.s16.qacc.ld.incp q2, a6, q6, q3, 0
+1f340 8edb54 ee.vsmulas.s8.qacc q3, q7, 3
+298c0 9e5944 ee.vsmulas.s8.qacc q1, q7, 4
+2aac0 becc44 ee.vsmulas.s8.qacc q4, q5, 14
+2e5270 e1bc1cbe ee.vsmulas.s8.qacc.ld.incp q3, a11, q0, q3, 9
+206240 ddbfa4 ee.vsr.32 q2, q3
+243b40 dd3fd4 ee.vsr.32 q5, q2
+2901c0 fdbff4 ee.vsr.32 q7, q7
+4c0 baea94 ee.vst.128.ip q7, a9, 0x6a0
+11c0 8af3f4 ee.vst.128.ip q1, a15, 0x730
+27c0 caf4a4 ee.vst.128.ip q1, a10, -192
+91c0 9d7cf4 ee.vst.128.xp q2, a15, a12
+ed40 9d77b4 ee.vst.128.xp q2, a11, a7
+3b8c0 adf1a4 ee.vst.128.xp q5, a10, a1
+840 bb7db4 ee.vst.h.64.ip q6, a11, 0x3e8
+4c70 fb4294 ee.vst.h.64.ip q6, a9, 0xfffffe10
+4f40 bb9ae4 ee.vst.h.64.ip q7, a14, 208
+4ec0 ed8964 ee.vst.h.64.xp q5, a6, a9
+1cd40 cd01d4 ee.vst.h.64.xp q0, a13, a1
+20cc0 fd0174 ee.vst.h.64.xp q6, a7, a1
+2170 940bb4 ee.vst.l.64.ip q2, a11, 88
+28c0 f42514 ee.vst.l.64.ip q6, a1, 0xfffffd28
+2cc0 94dd64 ee.vst.l.64.ip q3, a6, 0x2e8
+632c0 edce44 ee.vst.l.64.xp q5, a4, a14
+677c0 ed4c24 ee.vst.l.64.xp q4, a2, a12
+6ddc0 ed4f84 ee.vst.l.64.xp q4, a8, a15
+24140 9ef2d4 ee.vsubs.s16 q3, q2, q6
+527c0 9eb9d4 ee.vsubs.s16 q3, q1, q3
+56b40 ae3fd4 ee.vsubs.s16 q4, q7, q3
+15dc0 8ea0e4 ee.vsubs.s32 q1, q0, q0
+b3b40 ae6ce4 ee.vsubs.s32 q4, q4, q5
+10a1c0 8effe4 ee.vsubs.s32 q1, q7, q7
+342c0 bef6f4 ee.vsubs.s8 q7, q6, q6
+750c0 9e2ef4 ee.vsubs.s8 q2, q6, q1
+895c0 9e26f4 ee.vsubs.s8 q2, q6, q0
+335970 e809236f ee.vsubs.s8.st.incp q0, a6, q1, q4, q4
+233240 fc7384 ee.vunzip.16 q7, q6
+171b70 ec0394 ee.vunzip.32 q0, q4
+18f5c0 fc2394 ee.vunzip.32 q2, q6
+4499c0 fc5394 ee.vunzip.32 q5, q6
+84f40 dc53a4 ee.vunzip.8 q5, q2
+57f740 fcc3a4 ee.vunzip.8 q4, q7
+250d40 fc43b4 ee.vzip.16 q4, q6
+44a1c0 cc93b4 ee.vzip.16 q1, q1
+4d78c0 fcc3b4 ee.vzip.16 q4, q7
+4d97c0 dc73c4 ee.vzip.32 q7, q2
+3edc0 ec63d4 ee.vzip.8 q6, q4
+1c8f40 cc43d4 ee.vzip.8 q4, q0
+279f40 fc83d4 ee.vzip.8 q0, q7
+6bfc0 724cc4 ee.wr_mask_gpio_out a12, a12
+f8cc0 724bf4 ee.wr_mask_gpio_out a15, a11
+267640 724394 ee.wr_mask_gpio_out a9, a3
+40640 fdb1e4 ee.xorq q7, q6, q1
+a4d40 ddb9b4 ee.xorq q3, q5, q5
+e29c0 ddbd24 ee.xorq q3, q0, q7
+47d370 dd7fa4 ee.zero.q q2
+660 d55636 entry a6, 0x6aa8
+17e0 a38636 entry a6, 0x51c0
+2960 227f36 entry a15, 0x1138
+18c50 002020 esync
+378350 002020 esync
+4ab350 002020 esync
+44050 002080 excw
+137350 002080 excw
+154050 002080 excw
+280 1550c0 extui a5, a12, 16, 2
+310 f57710 extui a7, a1, 23, 16
+400 e4cc30 extui a12, a3, 12, 15
+116750 0020d0 extw
+120e50 0020d0 extw
+1b1650 0020d0 extw
+1b0 ca96c0 float.s f9, a6, 12
+630 ca3a40 float.s f3, a10, 4
+a30 caec30 float.s f14, a12, 3
+730 aaf9e0 floor.s a15, f9, 14
+1230 aaa920 floor.s a10, f9, 2
+13b0 aaec10 floor.s a14, f12, 1
+143780 50c100 idtlb a1
+2143a0 50cb00 idtlb a11
+118f0 504e00 iitlb a14
+28ef0 504500 iitlb a5
+36620 504d00 iitlb a13
+98d0 000000 ill
+196d0 000000 ill
+316d0 000000 ill
+d7200 002000 isync
+31ea50 002000 isync
+337650 002000 isync
+160 bd04c6 j 0xfffef577
+1e0 4cb246 j 0x134ad
+3e0 0902c6 j 0x27ef
+3dd0 000da0 jx a13
+4bd0 0008a0 jx a8
+4dd0 0008a0 jx a8
+20c70 2a9862 l16si a6, a8, 84
+44170 8c9c22 l16si a2, a12, 0x118
+49070 359532 l16si a3, a5, 106
+4870 261642 l16ui a4, a6, 76
+f870 c91c12 l16ui a1, a12, 0x192
+3ef70 e41bd2 l16ui a13, a11, 0x1c8
+20e70 d8b732 l32ai a3, a7, 0x360
+21270 b9b3b2 l32ai a11, a3, 0x2e4
+6e370 2bb0e2 l32ai a14, a0, 172
+a90 0949c0 l32e a12, a9, -48
+4fa0 09fe80 l32e a8, a14, -4
+6ba0 0942f0 l32e a15, a2, -48
+6170 b52fc2 l32i a12, a15, 0x2d4
+11870 ee28f2 l32i a15, a8, 0x3b8
+20770 eb29e2 l32i a14, a9, 0x3ac
+b70 00d0a8 l32i.n a10, a0, 52
+1570 007058 l32i.n a5, a0, 28
+1b70 000ea8 l32i.n a10, a14, 0
+770 a81811 l32r a1, 0xfffea7d0
+970 628881 l32r a8, 0xfffd9390
+1070 605a91 l32r a9, 0xfffd91d8
+11070 730872 l8ui a7, a8, 115
+1d570 ae0802 l8ui a0, a8, 174
+29e70 e50cc2 l8ui a12, a12, 229
+99c0 fdadc4 ld.qr q7, a12, -48
+2eb40 cdab84 ld.qr q1, a8, -80
+3c1c0 dda3e4 ld.qr q3, a14, 48
+10c740 903004 lddec m3, a0
+13c340 903304 lddec m3, a3
+1b0e70 902f04 lddec m2, a15
+11d50 0076e0 lddr32.p a6
+1b550 0075e0 lddr32.p a5
+1e550 0076e0 lddr32.p a6
+2a9ec0 800c04 ldinc m0, a12
+345340 802204 ldinc m2, a2
+42bdc0 803004 ldinc m3, a0
+10e0 c98176 loop a1, 0x11ad
+5760 e98776 loop a7, 0x584d
+d0e0 eb8f76 loop a15, 0xd1cf
+6360 b3a176 loopgtz a1, 0x6417
+6d60 b2ad76 loopgtz a13, 0x6e16
+10060 40af76 loopgtz a15, 0x100a4
+f60 129176 loopnez a1, 0xf76
+4560 969e76 loopnez a14, 0x45fa
+7fe0 119576 loopnez a5, 0x7ff5
+19c70 f902a3 lsi f10, a2, 0x3e4
+1a470 7203a3 lsi f10, a3, 0x1c8
+1dc70 710713 lsi f1, a7, 0x1c4
+d270 e586d3 lsip f13, a6, 0x394
+28870 3682e3 lsip f14, a2, 216
+2cb70 d18fd3 lsip f13, a15, 0x344
+6310 087e10 lsx f7, a14, a1
+8700 088e00 lsx f8, a14, a0
+a590 08e570 lsx f14, a5, a7
+4e90 188fa0 lsxp f8, a15, a10
+5700 184530 lsxp f4, a5, a3
+a480 182480 lsxp f2, a4, a8
+230 4a1580 madd.s f1, f5, f8
+4a0 4ae1f0 madd.s f14, f1, f15
+7b0 4a9a40 madd.s f9, f10, f4
+330 6aa780 maddn.s f10, f7, f8
+6b0 6aaa00 maddn.s f10, f10, f0
+da0 6aecc0 maddn.s f14, f12, f12
+e00 532a90 max a2, a10, a9
+1d20 539500 max a9, a5, a0
+4180 534d50 max a4, a13, a5
+3e90 73eff0 maxu a14, a15, a15
+4290 735f30 maxu a5, a15, a3
+a8a0 73ab60 maxu a10, a11, a6
+a3950 0020c0 memw
+e1150 0020c0 memw
+16af50 0020c0 memw
+20a0 438ac0 min a8, a10, a12
+25a0 4301e0 min a0, a1, a14
+30a0 439770 min a9, a7, a7
+e20 635160 minu a5, a1, a6
+1d80 637a40 minu a7, a10, a4
+4320 636130 minu a6, a1, a3
+cd30 fa5dd0 mkdadj.s f5, f13
+f120 fa80d0 mkdadj.s f8, f0
+272b0 fa61d0 mkdadj.s f6, f1
+47b0 faf2c0 mksadj.s f15, f2
+19230 fa58c0 mksadj.s f5, f8
+1ceb0 faf9c0 mksadj.s f15, f9
+ec70 000b7d mov.n a7, a11
+f970 00029d mov.n a9, a2
+25c70 00008d mov.n a8, a0
+2130 fad200 mov.s f13, f2
+6c00 fa9600 mov.s f9, f6
+8d30 facd00 mov.s f12, f13
+1700 839660 moveqz a9, a6, a6
+2780 831d50 moveqz a1, a13, a5
+4110 836ff0 moveqz a6, a15, a15
+c20 8bf7a0 moveqz.s f15, f7, a10
+1800 8b6080 moveqz.s f6, f0, a8
+24a0 8b0e20 moveqz.s f0, f14, a2
+2d90 c34070 movf a4, a0, b7
+35a0 c327b0 movf a2, a7, b11
+4c10 c36bc0 movf a6, a11, b12
+1100 cb4940 movf.s f4, f9, b4
+1280 cb03f0 movf.s f0, f3, b15
+1f10 cbdea0 movf.s f13, f14, b10
+110 b37c20 movgez a7, a12, a2
+2c10 b30790 movgez a0, a7, a9
+5590 b3a310 movgez a10, a3, a1
+1b80 bbc510 movgez.s f12, f5, a1
+1e10 bb1570 movgez.s f1, f5, a7
+2390 bbcbc0 movgez.s f12, f11, a12
+ac70 57ae42 movi a4, 0xfffffe57
+31670 97a732 movi a3, 0x797
+34f70 d0a0f2 movi a15, 208
+5570 00953c movi.n a5, 57
+9e70 00b56c movi.n a5, -21
+b370 001a3c movi.n a10, 49
+4280 a35160 movltz a5, a1, a6
+5ba0 a38500 movltz a8, a5, a0
+69a0 a39f90 movltz a9, a15, a9
+3f90 ab0990 movltz.s f0, f9, a9
+5020 ab7980 movltz.s f7, f9, a8
+7fa0 abe5c0 movltz.s f14, f5, a12
+2e10 933750 movnez a3, a7, a5
+4a20 930a50 movnez a0, a10, a5
+5620 93d860 movnez a13, a8, a6
+4520 9b1810 movnez.s f1, f8, a1
+6710 9b7e80 movnez.s f7, f14, a8
+eea0 9b3c90 movnez.s f3, f12, a9
+1450 001b90 movsp a9, a11
+1850 001e10 movsp a1, a14
+1950 001b70 movsp a7, a11
+b00 d33f30 movt a3, a15, b3
+1780 d3d7f0 movt a13, a7, b15
+3710 d38980 movt a8, a9, b8
+620 db40a0 movt.s f4, f0, b10
+2410 dbbb90 movt.s f11, f11, b9
+6b00 dbc1f0 movt.s f12, f1, b15
+c30 5a0a60 msub.s f0, f10, f6
+1330 5ab3e0 msub.s f11, f3, f14
+1fb0 5a9d50 msub.s f9, f13, f5
+82040 770f14 mul.aa.hh a15, a1
+faec0 770f54 mul.aa.hh a15, a5
+2359c0 770ee4 mul.aa.hh a14, a14
+23bc0 7500e4 mul.aa.hl a0, a14
+29c40 750ca4 mul.aa.hl a12, a10
+c1c40 750a54 mul.aa.hl a10, a5
+c0c0 760114 mul.aa.lh a1, a1
+feac0 760954 mul.aa.lh a9, a5
+185bc0 7603d4 mul.aa.lh a3, a13
+89c0 7405b4 mul.aa.ll a5, a11
+52840 740ef4 mul.aa.ll a14, a15
+88d40 740884 mul.aa.ll a8, a8
+578ec0 370444 mul.ad.hh a4, m3
+3a81c0 350404 mul.ad.hl a4, m2
+172540 340144 mul.ad.ll a1, m3
+4c7cc0 340404 mul.ad.ll a4, m2
+3545c0 6740d4 mul.da.hh m1, a13
+35a640 670024 mul.da.hh m0, a2
+4a2440 670024 mul.da.hh m0, a2
+2396c0 650094 mul.da.hl m0, a9
+191840 6640f4 mul.da.lh m1, a15
+479ec0 6400d4 mul.da.ll m0, a13
+49fec0 6440e4 mul.da.ll m1, a14
+17bbc0 240044 mul.dd.ll m0, m3
+8b0 2a9cb0 mul.s f9, f12, f11
+e30 2ad330 mul.s f13, f3, f3
+fb0 2ac860 mul.s f12, f8, f6
+1890 d14f80 mul16s a4, a15, a8
+2d00 d1df70 mul16s a13, a15, a7
+5a10 d1c140 mul16s a12, a1, a4
+1520 c114b0 mul16u a1, a4, a11
+6190 c16f70 mul16u a6, a15, a7
+6480 c1b7e0 mul16u a11, a7, a14
+46140 7b09e4 mula.aa.hh a9, a14
+cf240 7b0a24 mula.aa.hh a10, a2
+122e40 7b0f84 mula.aa.hh a15, a8
+3f040 7907c4 mula.aa.hl a7, a12
+ab7c0 790674 mula.aa.hl a6, a7
+1314c0 790564 mula.aa.hl a5, a6
+c2bc0 7a0404 mula.aa.lh a4, a0
+210f40 7a0a24 mula.aa.lh a10, a2
+292b40 7a05a4 mula.aa.lh a5, a10
+1b1c0 780044 mula.aa.ll a0, a4
+5e340 780964 mula.aa.ll a9, a6
+5fb40 780424 mula.aa.ll a4, a2
+1a5b40 3a0904 mula.ad.lh a9, m2
+46f4c0 380804 mula.ad.ll a8, m2
+495dc0 380d44 mula.ad.ll a13, m3
+c3640 6b00c4 mula.da.hh m0, a12
+1a40 5b3e14 mula.da.hh.lddec m3, a14, m0, a1
+1ecc0 5b65d4 mula.da.hh.lddec m2, a5, m1, a13
+25e40 5b4fc4 mula.da.hh.lddec m0, a15, m1, a12
+12640 4b5584 mula.da.hh.ldinc m1, a5, m1, a8
+1f940 4b3634 mula.da.hh.ldinc m3, a6, m0, a3
+28b40 4b5794 mula.da.hh.ldinc m1, a7, m1, a9
+5795c0 6940d4 mula.da.hl m1, a13
+347c0 590ee4 mula.da.hl.lddec m0, a14, m0, a14
+3c040 595da4 mula.da.hl.lddec m1, a13, m1, a10
+72f40 591164 mula.da.hl.lddec m1, a1, m0, a6
+ec0 491e24 mula.da.hl.ldinc m1, a14, m0, a2
+b740 4902d4 mula.da.hl.ldinc m0, a2, m0, a13
+35540 495c14 mula.da.hl.ldinc m1, a12, m1, a1
+e970 5a2f34 mula.da.lh.lddec m2, a15, m0, a3
+10870 5a1834 mula.da.lh.lddec m1, a8, m0, a3
+15ec0 5a3774 mula.da.lh.lddec m3, a7, m0, a7
+52c0 4a18f4 mula.da.lh.ldinc m1, a8, m0, a15
+12140 4a27b4 mula.da.lh.ldinc m2, a7, m0, a11
+178c0 4a6ee4 mula.da.lh.ldinc m2, a14, m1, a14
+4849c0 684014 mula.da.ll m1, a1
+2740 582724 mula.da.ll.lddec m2, a7, m0, a2
+1d7c0 584484 mula.da.ll.lddec m0, a4, m1, a8
+23740 587134 mula.da.ll.lddec m3, a1, m1, a3
+c940 482c14 mula.da.ll.ldinc m2, a12, m0, a1
+36740 4876c4 mula.da.ll.ldinc m3, a6, m1, a12
+419c0 486eb4 mula.da.ll.ldinc m2, a14, m1, a11
+22840 1b2a04 mula.dd.hh.lddec m2, a10, m0, m2
+397c0 1b6644 mula.dd.hh.lddec m2, a6, m1, m3
+41740 1b4504 mula.dd.hh.lddec m0, a5, m1, m2
+e01c0 0b2d04 mula.dd.hh.ldinc m2, a13, m0, m2
+268740 0b0344 mula.dd.hh.ldinc m0, a3, m0, m3
+29ce40 0b4904 mula.dd.hh.ldinc m0, a9, m1, m2
+95c70 197544 mula.dd.hl.lddec m3, a5, m1, m3
+f9070 193c04 mula.dd.hl.lddec m3, a12, m0, m2
+11d940 197644 mula.dd.hl.lddec m3, a6, m1, m3
+f30c0 093404 mula.dd.hl.ldinc m3, a4, m0, m2
+1084c0 094644 mula.dd.hl.ldinc m0, a6, m1, m3
+146340 096344 mula.dd.hl.ldinc m2, a3, m1, m3
+f140 1a1304 mula.dd.lh.lddec m1, a3, m0, m2
+e98c0 1a5904 mula.dd.lh.lddec m1, a9, m1, m2
+139c40 1a0904 mula.dd.lh.lddec m0, a9, m0, m2
+16040 0a2044 mula.dd.lh.ldinc m2, a0, m0, m3
+1b740 0a0b04 mula.dd.lh.ldinc m0, a11, m0, m2
+113bc0 0a1304 mula.dd.lh.ldinc m1, a3, m0, m2
+db240 183644 mula.dd.ll.lddec m3, a6, m0, m3
+144ac0 187c04 mula.dd.ll.lddec m3, a12, m1, m2
+18a040 182404 mula.dd.ll.lddec m2, a4, m0, m2
+4e4c0 083304 mula.dd.ll.ldinc m3, a3, m0, m2
+825c0 081a44 mula.dd.ll.ldinc m1, a10, m0, m3
+1249c0 086404 mula.dd.ll.ldinc m2, a4, m1, m2
+1120 8267c0 mull a6, a7, a12
+2380 824900 mull a4, a9, a0
+7000 8233c0 mull a3, a3, a12
+10d40 7f03b4 muls.aa.hh a3, a11
+b5740 7f0de4 muls.aa.hh a13, a14
+c3240 7f04c4 muls.aa.hh a4, a12
+66740 7d0504 muls.aa.hl a5, a0
+cf140 7d00a4 muls.aa.hl a0, a10
+d4d40 7d0ab4 muls.aa.hl a10, a11
+16d40 7e0174 muls.aa.lh a1, a7
+54e40 7e0b94 muls.aa.lh a11, a9
+119ac0 7e0f04 muls.aa.lh a15, a0
+bdd40 7c0d94 muls.aa.ll a13, a9
+15c040 7c0714 muls.aa.ll a7, a1
+16f0c0 7c03e4 muls.aa.ll a3, a14
+5acfc0 3f0804 muls.ad.hh a8, m2
+1f6570 3e0744 muls.ad.lh a7, m3
+4739c0 3e0344 muls.ad.lh a3, m3
+502e40 3e0344 muls.ad.lh a3, m3
+cac0 3c0a04 muls.ad.ll a10, m2
+2b9bc0 3c0804 muls.ad.ll a8, m2
+27340 6f4024 muls.da.hh m1, a2
+340ac0 6f4014 muls.da.hh m1, a1
+4829c0 6f40a4 muls.da.hh m1, a10
+27a740 6d4034 muls.da.hl m1, a3
+5da7c0 6e00f4 muls.da.lh m0, a15
+31be40 6c0024 muls.da.ll m0, a2
+4327c0 6c4074 muls.da.ll m1, a7
+f43c0 2e4044 muls.dd.lh m1, m3
+1820 b23020 mulsh a3, a0, a2
+5010 b29bb0 mulsh a9, a11, a11
+7510 b2cd90 mulsh a12, a13, a9
+6810 a25210 muluh a5, a2, a1
+8990 a2da20 muluh a13, a10, a2
+9010 a24710 muluh a4, a7, a1
+f0f40 bf0424 mv.qr q6, q3
+389dc0 bf8024 mv.qr q7, q1
+3d9840 9f8804 mv.qr q3, q4
+49f0 604080 neg a4, a8
+ea90 602010 neg a2, a1
+16ff0 604040 neg a4, a4
+bb0 fa2c60 neg.s f2, f12
+2fb0 fa4960 neg.s f4, f9
+51b0 fa8160 neg.s f8, f1
+8220 fa96b0 nexp01.s f9, f6
+1ad30 fa91b0 nexp01.s f9, f1
+1b130 fa3bb0 nexp01.s f3, f11
+14f150 0020f0 nop
+32df50 0020f0 nop
+4b410 40e070 nsa a7, a0
+4c270 40ee20 nsa a2, a14
+4fb20 40ecd0 nsa a13, a12
+17500 40f330 nsau a3, a3
+74500 40fa40 nsau a4, a10
+7a4a0 40fc70 nsau a7, a12
+6c90 2bfb30 oeq.s b15, f11, f3
+7490 2b1d40 oeq.s b1, f13, f4
+98a0 2bc330 oeq.s b12, f3, f3
+2e70 6b96a0 ole.s b9, f6, f10
+5870 6b9480 ole.s b9, f4, f8
+a080 6b5a90 ole.s b5, f10, f9
+3990 4b6be0 olt.s b6, f11, f14
+7b10 4b8010 olt.s b8, f0, f1
+11600 4b0df0 olt.s b0, f13, f15
+df0 200d00 or a0, a13, a0
+ef0 203b70 or a3, a11, a7
+ff0 2031b0 or a3, a1, a11
+780 227710 orb b7, b7, b1
+1ca0 22f520 orb b15, b5, b2
+4e00 22d2b0 orb b13, b2, b11
+1aa0 32f490 orbc b15, b4, b9
+7b90 32a730 orbc b10, b7, b3
+7c20 3248f0 orbc b4, b8, b15
+35190 50dad0 pdtlb a13, a10
+42a70 50dec0 pdtlb a12, a14
+4a680 50d340 pdtlb a4, a3
+47520 505e60 pitlb a6, a14
+67500 505e70 pitlb a7, a14
+6cd90 505360 pitlb a6, a3
+3fa0 d2d5e0 quos a13, a5, a14
+4700 d2d180 quos a13, a1, a8
+4890 d24310 quos a4, a3, a1
+5320 c2e600 quou a14, a6, a0
+5e00 c29750 quou a9, a7, a5
+7100 c20e90 quou a0, a14, a9
+1e920 50b6c0 rdtlb0 a12, a6
+33810 50b480 rdtlb0 a8, a4
+69d80 50bba0 rdtlb0 a10, a11
+94590 50f030 rdtlb1 a3, a0
+bbb00 50f770 rdtlb1 a7, a7
+cc8a0 50fb50 rdtlb1 a5, a11
+6880 fab680 recip0.s f11, f6
+12830 faed80 recip0.s f14, f13
+13a10 faa680 recip0.s f10, f6
+690 f2b220 rems a11, a2, a2
+4900 f2f370 rems a15, a3, a7
+6aa0 f209b0 rems a0, a9, a11
+0 e2b430 remu a11, a4, a3
+1a90 e2f9f0 remu a15, a9, a15
+1b00 e23260 remu a3, a2, a6
+3a410 406d60 rer a6, a13
+b5980 406e10 rer a1, a14
+e3b90 4069b0 rer a11, a9
+261d0 000080 ret
+337d0 000080 ret
+372d0 000080 ret
+9ed0 000090 retw
+1d3d0 000090 retw
+28ad0 000090 retw
+122010 f1e110 rfdd
+54b7a0 f1e410 rfdd
+51a50 003200 rfde
+85950 003200 rfde
+2b07f0 003200 rfde
+1d120 f1ec00 rfdo 12
+ab8a0 f1e000 rfdo 0
+168720 f1e100 rfdo 1
+1b350 003000 rfe
+11adf0 003000 rfe
+2510f0 003000 rfe
+c050 003210 rfi 2
+c450 003310 rfi 3
+32d50 003210 rfi 2
+12900 fa4340 rfr a4, f3
+29530 fa6140 rfr a6, f1
+2d3b0 fabc40 rfr a11, f12
+14ff50 003400 rfwo
+16c650 003400 rfwo
+325bf0 003400 rfwo
+109d50 003500 rfwu
+136e50 003500 rfwu
+1776f0 003500 rfwu
+10f0 503bf0 ritlb0 a15, a11
+30f0 503570 ritlb0 a7, a5
+4df0 5032a0 ritlb0 a10, a2
+2a700 507b70 ritlb1 a7, a11
+60900 507820 ritlb1 a2, a8
+8cc90 507af0 ritlb1 a15, a10
+3e480 408040 rotw 4
+10d010 408070 rotw 7
+125520 408030 rotw 3
+5b0 8a0800 round.s a0, f8, 0
+d30 8aa1d0 round.s a10, f1, 13
+1130 8a5c10 round.s a5, f12, 1
+1250 006350 rsil a5, 3
+5350 0064e0 rsil a14, 4
+5a50 006520 rsil a2, 5
+8db0 fa98a0 rsqrt0.s f9, f8
+8fb0 fa94a0 rsqrt0.s f9, f4
+92a0 fa32a0 rsqrt0.s f3, f2
+a9480 031130 rsr.acchi a3
+3ae390 0311c0 rsr.acchi a12
+fdc10 0310e0 rsr.acclo a14
+10ec20 031050 rsr.acclo a5
+1792a0 0310b0 rsr.acclo a11
+6cc80 036320 rsr.atomctl a2
+77c20 036320 rsr.atomctl a2
+3cd300 0363a0 rsr.atomctl a10
+cf20 030490 rsr.br a9
+2f700 0304f0 rsr.br a15
+1b5590 030480 rsr.br a8
+185300 03f050 rsr.ccompare0 a5
+27e010 03f040 rsr.ccompare0 a4
+4eed00 03f000 rsr.ccompare0 a0
+9d620 03f150 rsr.ccompare1 a5
+342220 03f1e0 rsr.ccompare1 a14
+3d5a0 03f230 rsr.ccompare2 a3
+71220 03f230 rsr.ccompare2 a3
+b4710 03f2f0 rsr.ccompare2 a15
+16ec10 03ea70 rsr.ccount a7
+347e20 03ea50 rsr.ccount a5
+392820 03ea90 rsr.ccount a9
+1f9a0 03d020 rsr.configid1 a2
+1c2980 03d0b0 rsr.configid1 a11
+a9f00 03e020 rsr.cpenable a2
+268b80 03e090 rsr.cpenable a9
+27f00 039010 rsr.dbreaka0 a1
+1fdf00 039000 rsr.dbreaka0 a0
+585d10 039090 rsr.dbreaka0 a9
+1b4e80 0391b0 rsr.dbreaka1 a11
+540990 0391b0 rsr.dbreaka1 a11
+f3980 03a050 rsr.dbreakc0 a5
+1f5100 03a070 rsr.dbreakc0 a7
+41f3a0 03a0d0 rsr.dbreakc0 a13
+61510 03a1c0 rsr.dbreakc1 a12
+1b8080 03a1f0 rsr.dbreakc1 a15
+31f810 03a1b0 rsr.dbreakc1 a11
+d5980 036800 rsr.ddr a0
+10bd90 0368e0 rsr.ddr a14
+178c80 036810 rsr.ddr a1
+1c9190 03e9f0 rsr.debugcause a15
+465900 03e9a0 rsr.debugcause a10
+4d3fa0 03e950 rsr.debugcause a5
+3054a0 03c090 rsr.depc a9
+2ce3a0 03b120 rsr.epc1 a2
+322610 03b130 rsr.epc1 a3
+16e380 03b2e0 rsr.epc2 a14
+1b4da0 03b240 rsr.epc2 a4
+25fb80 03b2e0 rsr.epc2 a14
+69190 03b300 rsr.epc3 a0
+441790 03b370 rsr.epc3 a7
+448220 03b360 rsr.epc3 a6
+b7470 03b430 rsr.epc4 a3
+50c9a0 03b4c0 rsr.epc4 a12
+55a600 03b4f0 rsr.epc4 a15
+c3020 03b510 rsr.epc5 a1
+3ee090 03b640 rsr.epc6 a4
+448a90 03b620 rsr.epc6 a2
+4e9720 03b650 rsr.epc6 a5
+31f80 03b710 rsr.epc7 a1
+573d90 03b720 rsr.epc7 a2
+25d700 03c290 rsr.eps2 a9
+29a200 03c280 rsr.eps2 a8
+4aac80 03c290 rsr.eps2 a9
+b5210 03c3d0 rsr.eps3 a13
+f2d10 03c380 rsr.eps3 a8
+1f5680 03c3a0 rsr.eps3 a10
+287490 03c470 rsr.eps4 a7
+529b80 03c5e0 rsr.eps5 a14
+557380 03c5c0 rsr.eps5 a12
+35a4a0 03c610 rsr.eps6 a1
+363da0 03c6f0 rsr.eps6 a15
+5d0a90 03c600 rsr.eps6 a0
+2ebc00 03c760 rsr.eps7 a6
+53c820 03c700 rsr.eps7 a0
+3620 03e8a0 rsr.exccause a10
+1c9000 03e840 rsr.exccause a4
+5e4e00 03e880 rsr.exccause a8
+318400 03d160 rsr.excsave1 a6
+4c44a0 03d120 rsr.excsave1 a2
+b8a00 03d2f0 rsr.excsave2 a15
+2ad4a0 03d340 rsr.excsave3 a4
+2c8590 03d300 rsr.excsave3 a0
+412e80 03d3b0 rsr.excsave3 a11
+2ee210 03d4e0 rsr.excsave4 a14
+591200 03d490 rsr.excsave4 a9
+606c20 03d470 rsr.excsave4 a7
+19d780 03d540 rsr.excsave5 a4
+459600 03d5a0 rsr.excsave5 a10
+70110 03d600 rsr.excsave6 a0
+12a3a0 03d6e0 rsr.excsave6 a14
+3eea90 03d630 rsr.excsave6 a3
+305590 03d7d0 rsr.excsave7 a13
+3cd990 03d770 rsr.excsave7 a7
+44bf80 03d710 rsr.excsave7 a1
+58ca0 03eed0 rsr.excvaddr a13
+d1910 03ee70 rsr.excvaddr a7
+113810 03ee70 rsr.excvaddr a7
+cef00 0380a0 rsr.ibreaka0 a10
+2ef890 038070 rsr.ibreaka0 a7
+5e5800 0380f0 rsr.ibreaka0 a15
+28a3a0 0381c0 rsr.ibreaka1 a12
+4604a0 038140 rsr.ibreaka1 a4
+1baaa0 036010 rsr.ibreakenable a1
+1e8910 036090 rsr.ibreakenable a9
+4cda80 036090 rsr.ibreakenable a9
+81910 03ed40 rsr.icountlevel a4
+390d20 03ed10 rsr.icountlevel a1
+45d4a0 03edd0 rsr.icountlevel a13
+1ad80 03e430 rsr.intenable a3
+9bd00 03e4b0 rsr.intenable a11
+118990 03e430 rsr.intenable a3
+196880 03e240 rsr.interrupt a4
+250c10 03e2a0 rsr.interrupt a10
+3cf4a0 03e2f0 rsr.interrupt a15
+1b6720 0300b0 rsr.lbeg a11
+1f3e90 030080 rsr.lbeg a8
+340690 0300f0 rsr.lbeg a15
+62f10 030280 rsr.lcount a8
+dc220 0302d0 rsr.lcount a13
+112490 0302a0 rsr.lcount a10
+18b2a0 030540 rsr.litbase a4
+54b580 0305c0 rsr.litbase a12
+36910 032070 rsr.m0 a7
+37580 0320c0 rsr.m0 a12
+206710 032080 rsr.m0 a8
+deda0 032110 rsr.m1 a1
+1380a0 0321d0 rsr.m1 a13
+12a0 032280 rsr.m2 a8
+138e10 032200 rsr.m2 a0
+1ad720 032270 rsr.m2 a7
+238920 0323b0 rsr.m3 a11
+700 0361e0 rsr.memctl a14
+360020 036120 rsr.memctl a2
+58f720 0361b0 rsr.memctl a11
+64700 03f4e0 rsr.misc0 a14
+2af110 03f4a0 rsr.misc0 a10
+40aa10 03f4a0 rsr.misc0 a10
+e3880 03f5c0 rsr.misc1 a12
+1bd890 03f5a0 rsr.misc1 a10
+230a10 03f5f0 rsr.misc1 a15
+48e10 03f780 rsr.misc3 a8
+aac20 03f700 rsr.misc3 a0
+111820 03f790 rsr.misc3 a9
+35500 03eb30 rsr.prid a3
+267320 03ebd0 rsr.prid a13
+2ee390 03eb90 rsr.prid a9
+3ac10 03e6e0 rsr.ps a14
+69890 03e6c0 rsr.ps a12
+10e810 03e670 rsr.ps a7
+4f190 030390 rsr.sar a9
+59c70 030350 rsr.sar a5
+178a80 0303c0 rsr.sar a12
+9fe80 030c40 rsr.scompare1 a4
+31e720 030c30 rsr.scompare1 a3
+382690 030cc0 rsr.scompare1 a12
+19f320 03e7a0 rsr.vecbase a10
+1e7320 03e780 rsr.vecbase a8
+220b10 03e730 rsr.vecbase a3
+3d0810 0348d0 rsr.windowbase a13
+45ba90 0348e0 rsr.windowbase a14
+1b0d10 034900 rsr.windowstart a0
+22fd50 002010 rsync
+4cc050 002010 rsync
+4f1250 002010 rsync
+224a10 e38000 rur.accx_0 a8
+3bcc20 e3b000 rur.accx_0 a11
+87480 e3e010 rur.accx_1 a14
+169b80 e3d010 rur.accx_1 a13
+320da0 e37010 rur.accx_1 a7
+14900 e30e80 rur.fcr a0
+d7b00 e3ae80 rur.fcr a10
+5009a0 e32e80 rur.fcr a2
+1ed810 e390e0 rur.fft_bit_width a9
+1ffa00 e380e0 rur.fft_bit_width a8
+374f90 e300e0 rur.fft_bit_width a0
+530890 e3be90 rur.fsr a11
+b87a0 e380c0 rur.gpio_out a8
+277170 e350c0 rur.gpio_out a5
+28f680 e36020 rur.qacc_h_0 a6
+73e10 e31030 rur.qacc_h_1 a1
+7fd20 e3e030 rur.qacc_h_1 a14
+119090 e39030 rur.qacc_h_1 a9
+89410 e31040 rur.qacc_h_2 a1
+4f4110 e32040 rur.qacc_h_2 a2
+2dc90 e36060 rur.qacc_h_4 a6
+2d9110 e30060 rur.qacc_h_4 a0
+3a2b90 e37060 rur.qacc_h_4 a7
+1c40a0 e35070 rur.qacc_l_0 a5
+498820 e36070 rur.qacc_l_0 a6
+4fdc80 e3d070 rur.qacc_l_0 a13
+410e10 e32080 rur.qacc_l_1 a2
+464e00 e30080 rur.qacc_l_1 a0
+4d31a0 e35080 rur.qacc_l_1 a5
+17b380 e30090 rur.qacc_l_2 a0
+1dd020 e32090 rur.qacc_l_2 a2
+2c4910 e32090 rur.qacc_l_2 a2
+d3980 e3a0a0 rur.qacc_l_3 a10
+fbc80 e3b0a0 rur.qacc_l_3 a11
+40b020 e350a0 rur.qacc_l_3 a5
+28c810 e3d0b0 rur.qacc_l_4 a13
+336c90 e310b0 rur.qacc_l_4 a1
+436fa0 e3c0b0 rur.qacc_l_4 a12
+146620 e300d0 rur.sar_byte a0
+1e51a0 e340d0 rur.sar_byte a4
+20e900 e3e0d0 rur.sar_byte a14
+111aa0 e3ce70 rur.threadptr a12
+214920 e3ee70 rur.threadptr a14
+10190 e3b0f0 rur.ua_state_0 a11
+23ec80 e3b0f0 rur.ua_state_0 a11
+2a2100 e3f0f0 rur.ua_state_0 a15
+12d20 e3d100 rur.ua_state_1 a13
+34a710 e38100 rur.ua_state_1 a8
+406380 e32100 rur.ua_state_1 a2
+465b10 e3f110 rur.ua_state_2 a15
+1add80 e3c120 rur.ua_state_3 a12
+1f2620 e3e120 rur.ua_state_3 a14
+442710 e31120 rur.ua_state_3 a1
+6d70 8d5cd2 s16i a13, a12, 0x11a
+9670 da5ad2 s16i a13, a10, 0x1b4
+bf70 325da2 s16i a10, a13, 100
+a270 a2ee42 s32c1i a4, a14, 0x288
+13470 87e542 s32c1i a4, a5, 0x21c
+1b070 1de292 s32c1i a9, a2, 116
+2280 495d20 s32e a2, a13, -44
+3580 497b60 s32e a6, a11, -36
+5120 494b90 s32e a9, a11, -48
+14a70 4d6582 s32i a8, a5, 0x134
+15070 3e6a92 s32i a9, a10, 248
+1ef70 bd60f2 s32i a15, a0, 0x2f4
+a70 004309 s32i.n a0, a3, 16
+1270 0044f9 s32i.n a15, a4, 16
+2b70 00a679 s32i.n a7, a6, 40
+5110 59ada0 s32nb a10, a13, 40
+d520 59cff0 s32nb a15, a15, 48
+114a0 59bf90 s32nb a9, a15, 44
+7a70 9ff5b2 s32ri a11, a5, 0x27c
+e170 49f7d2 s32ri a13, a7, 0x124
+11570 daf8f2 s32ri a15, a8, 0x368
+3170 f44612 s8i a1, a6, 244
+5770 804942 s8i a4, a9, 128
+21b70 4d4712 s8i a1, a7, 77
+3a20 720ae0 salt a0, a10, a14
+9c20 72a7b0 salt a10, a7, a11
+ad90 7242b0 salt a4, a2, a11
+2300 626d80 saltu a6, a13, a8
+2e80 620230 saltu a0, a2, a3
+39a0 620630 saltu a0, a6, a3
+cc50 0077f0 sddr32.p a7
+12d50 0076f0 sddr32.p a6
+14750 0071f0 sddr32.p a1
+810 23df50 sext a13, a15, 12
+3220 233a90 sext a3, a10, 16
+4d10 23e3d0 sext a14, a3, 20
+51690 005100 simcall
+56e50 005100 simcall
+1ae850 005100 simcall
+20c10 a1e600 sll a14, a6
+51490 a1a800 sll a10, a8
+5ff00 a17500 sll a7, a5
+5a0 01e110 slli a14, a1, 31
+d00 01de90 slli a13, a14, 23
+10a0 11d8f0 slli a13, a8, 1
+ab0 fa9190 sqrt0.s f9, f1
+3f30 fa1a90 sqrt0.s f1, f10
+127b0 fa1290 sqrt0.s f1, f2
+23520 b19060 sra a9, a6
+29d10 b170b0 sra a7, a11
+34d20 b1c020 sra a12, a2
+1a10 219ef0 srai a9, a15, 14
+1ba0 316960 srai a6, a6, 25
+2e20 31e8a0 srai a14, a10, 24
+2680 81c140 src a12, a1, a4
+3700 812900 src a2, a9, a0
+13610 81c430 src a12, a4, a3
+45910 9160a0 srl a6, a10
+4bc90 91b020 srl a11, a2
+643a0 91d0a0 srl a13, a10
+2a0 41e420 srli a14, a2, 4
+7d90 41f800 srli a15, a0, 8
+8c90 41ccb0 srli a12, a11, 12
+321f0 403100 ssa8b a1
+8a1f0 403700 ssa8b a7
+998f0 403500 ssa8b a5
+52b920 402d00 ssa8l a13
+54f5a0 402e00 ssa8l a14
+607910 402d00 ssa8l a13
+cf0 404b00 ssai 11
+3bef0 404900 ssai 9
+90ef0 404610 ssai 22
+3870 164943 ssi f4, a9, 88
+35870 984a43 ssi f4, a10, 0x260
+3b970 d140f3 ssi f15, a0, 0x344
+c70 73ca53 ssip f5, a10, 0x1cc
+2d70 06c053 ssip f5, a0, 24
+1c470 9fc673 ssip f7, a6, 0x27c
+19ef00 401800 ssl a8
+1c5620 401a00 ssl a10
+1fa1a0 401d00 ssl a13
+33bf0 400300 ssr a3
+a23f0 400b00 ssr a11
+d3bf0 400600 ssr a6
+9a0 4869a0 ssx f6, a9, a10
+2900 48ef60 ssx f14, a15, a6
+3380 488d40 ssx f8, a13, a4
+d80 58f9a0 ssxp f15, a9, a10
+1b10 588b60 ssxp f8, a11, a6
+2590 586090 ssxp f6, a0, a9
+16f40 dd6b24 st.qr q2, a2, -80
+1f040 cde204 st.qr q1, a0, 32
+269c0 cd6c54 st.qr q0, a5, -64
+34f0 c00c80 sub a0, a12, a8
+37f0 c04cc0 sub a4, a12, a12
+3bf0 c03400 sub a3, a4, a0
+10 1a2700 sub.s f2, f7, f0
+830 1a9af0 sub.s f9, f10, f15
+db0 1a4240 sub.s f4, f2, f4
+7f0 d04d40 subx2 a4, a13, a4
+8f0 d03400 subx2 a3, a4, a0
+19f0 d04ba0 subx2 a4, a11, a10
+1f0 e046a0 subx4 a4, a6, a10
+3f0 e045c0 subx4 a4, a5, a12
+bf0 e00250 subx4 a0, a2, a5
+90 f075c0 subx8 a7, a5, a12
+490 f06c60 subx8 a6, a12, a6
+2500 f022f0 subx8 a2, a2, a15
+1e2450 005000 syscall
+21e950 005000 syscall
+361650 005000 syscall
+b30 9af6d0 trunc.s a15, f6, 13
+eb0 9ab700 trunc.s a11, f7, 0
+f30 9a2590 trunc.s a2, f5, 9
+1880 3be860 ueq.s b14, f8, f6
+3c80 3b69c0 ueq.s b6, f9, f12
+6380 3bb910 ueq.s b11, f9, f1
+3b0 da2050 ufloat.s f2, a0, 5
+4b0 daef80 ufloat.s f14, a15, 8
+1930 dac670 ufloat.s f12, a6, 7
+2f20 7b5bc0 ule.s b5, f11, f12
+3f80 7b1e00 ule.s b1, f14, f0
+4c00 7b4a40 ule.s b4, f10, f4
+590 5b8220 ult.s b8, f2, f2
+2310 5bc830 ult.s b12, f8, f3
+3a80 5b2240 ult.s b2, f2, f4
+18d40 7304c4 umul.aa.hh a4, a12
+59c40 7306c4 umul.aa.hh a6, a12
+97940 730ed4 umul.aa.hh a14, a13
+b48c0 710034 umul.aa.hl a0, a3
+c28c0 710d54 umul.aa.hl a13, a5
+12bf40 710414 umul.aa.hl a4, a1
+1d540 720764 umul.aa.lh a7, a6
+261c0 720824 umul.aa.lh a8, a2
+44dc0 720904 umul.aa.lh a9, a0
+bf140 700704 umul.aa.ll a7, a0
+c7240 700464 umul.aa.ll a4, a6
+111340 7006c4 umul.aa.ll a6, a12
+500 1b4240 un.s b4, f2, f4
+2000 1b6160 un.s b6, f1, f6
+26a0 1be910 un.s b14, f9, f1
+220 eaa820 utrunc.s a10, f8, 2
+22b0 eaf8a0 utrunc.s a15, f8, 10
+2cb0 ea0790 utrunc.s a0, f7, 9
+8050 007f00 waiti 15
+9c50 007300 waiti 3
+a350 007c00 waiti 12
+8c20 50e980 wdtlb a8, a9
+3f800 50e4d0 wdtlb a13, a4
+4dd20 50ebe0 wdtlb a14, a11
+15610 4076b0 wer a11, a6
+b0b00 407510 wer a1, a5
+f9b00 407580 wer a8, a5
+8210 faf950 wfr f15, a9
+b7a0 fa4c50 wfr f4, a12
+b810 fae150 wfr f14, a1
+20180 506570 witlb a7, a5
+2b910 506ea0 witlb a10, a14
+2be70 506bd0 witlb a13, a11
+1d0100 131110 wsr.acchi a1
+5afa80 131190 wsr.acchi a9
+5fe090 1310a0 wsr.acclo a10
+3f790 1363c0 wsr.atomctl a12
+e0b00 136370 wsr.atomctl a7
+3f7d80 136320 wsr.atomctl a2
+ac490 1304b0 wsr.br a11
+32e680 1304f0 wsr.br a15
+3b4810 130430 wsr.br a3
+e7010 13f070 wsr.ccompare0 a7
+338320 13f090 wsr.ccompare0 a9
+3a3510 13f0a0 wsr.ccompare0 a10
+190a20 13f100 wsr.ccompare1 a0
+866a0 13f2b0 wsr.ccompare2 a11
+137c00 13f2e0 wsr.ccompare2 a14
+293d20 13f2c0 wsr.ccompare2 a12
+2c2f80 13eac0 wsr.ccount a12
+309780 13ea90 wsr.ccount a9
+4df890 13ea90 wsr.ccount a9
+327f00 13b0f0 wsr.configid0 a15
+4d9300 13b080 wsr.configid0 a8
+36c680 1390d0 wsr.dbreaka0 a13
+a76a0 139100 wsr.dbreaka1 a0
+278600 139110 wsr.dbreaka1 a1
+2d9520 139120 wsr.dbreaka1 a2
+1b3210 13a0b0 wsr.dbreakc0 a11
+1c8b10 13a040 wsr.dbreakc0 a4
+1f8120 13a0e0 wsr.dbreakc0 a14
+2b4990 13a190 wsr.dbreakc1 a9
+2df380 13a1d0 wsr.dbreakc1 a13
+20c910 1368a0 wsr.ddr a10
+4e9320 136880 wsr.ddr a8
+a5da0 13e980 wsr.debugcause a8
+a6420 13e990 wsr.debugcause a9
+21d190 13c000 wsr.depc a0
+2f76a0 13c050 wsr.depc a5
+231ba0 13b1d0 wsr.epc1 a13
+4e5ca0 13b150 wsr.epc1 a5
+10a20 13b2a0 wsr.epc2 a10
+c8a20 13b2d0 wsr.epc2 a13
+1cac90 13b2c0 wsr.epc2 a12
+560810 13b3f0 wsr.epc3 a15
+4fa480 13b430 wsr.epc4 a3
+138000 13b5f0 wsr.epc5 a15
+1e9290 13b550 wsr.epc5 a5
+215b80 13b500 wsr.epc5 a0
+298990 13b620 wsr.epc6 a2
+382f80 13b6d0 wsr.epc6 a13
+4ed0a0 13b640 wsr.epc6 a4
+3880 13b750 wsr.epc7 a5
+51380 13b750 wsr.epc7 a5
+1c8810 13b770 wsr.epc7 a7
+165a20 13c250 wsr.eps2 a5
+1f0a20 13c2e0 wsr.eps2 a14
+2332a0 13c240 wsr.eps2 a4
+38d120 13c330 wsr.eps3 a3
+4add00 13c3b0 wsr.eps3 a11
+544f20 13c3d0 wsr.eps3 a13
+3c380 13c460 wsr.eps4 a6
+43700 13c420 wsr.eps4 a2
+369390 13c4e0 wsr.eps4 a14
+139d10 13c5e0 wsr.eps5 a14
+1def10 13c5e0 wsr.eps5 a14
+298610 13c5a0 wsr.eps5 a10
+4a0d20 13c600 wsr.eps6 a0
+5a8580 13c630 wsr.eps6 a3
+43c720 13c710 wsr.eps7 a1
+37f090 135f20 wsr.eraccess a2
+3ce190 135f30 wsr.eraccess a3
+337900 13e830 wsr.exccause a3
+55bf80 13e8d0 wsr.exccause a13
+86e20 13d160 wsr.excsave1 a6
+112280 13d1e0 wsr.excsave1 a14
+49c5a0 13d1b0 wsr.excsave1 a11
+166980 13d260 wsr.excsave2 a6
+20de00 13d2d0 wsr.excsave2 a13
+2464a0 13d210 wsr.excsave2 a1
+163a90 13d3b0 wsr.excsave3 a11
+1a5c90 13d370 wsr.excsave3 a7
+216e90 13d340 wsr.excsave3 a4
+14e080 13d4c0 wsr.excsave4 a12
+29e580 13d470 wsr.excsave4 a7
+44b480 13d4a0 wsr.excsave4 a10
+2e3780 13d6f0 wsr.excsave6 a15
+522020 13d6a0 wsr.excsave6 a10
+95ea0 13d770 wsr.excsave7 a7
+d9c00 138090 wsr.ibreaka0 a9
+146610 138090 wsr.ibreaka0 a9
+304a10 138020 wsr.ibreaka0 a2
+cffa0 136030 wsr.ibreakenable a3
+577c80 136040 wsr.ibreakenable a4
+597c20 136080 wsr.ibreakenable a8
+82490 13ec00 wsr.icount a0
+f9320 13ec50 wsr.icount a5
+3aad10 13ec30 wsr.icount a3
+287c00 13ed50 wsr.icountlevel a5
+2fe090 13edd0 wsr.icountlevel a13
+173d80 13e3d0 wsr.intclear a13
+340790 13e310 wsr.intclear a1
+3b9ba0 13e380 wsr.intclear a8
+276820 13e290 wsr.intset a9
+4a3580 13e280 wsr.intset a8
+259f10 130000 wsr.lbeg a0
+2cd290 1300b0 wsr.lbeg a11
+4a6a10 1300c0 wsr.lbeg a12
+25e200 130260 wsr.lcount a6
+4968a0 1302c0 wsr.lcount a12
+4e4b90 130210 wsr.lcount a1
+fb220 1301a0 wsr.lend a10
+199090 1301d0 wsr.lend a13
+30f220 130130 wsr.lend a3
+1460a0 1305e0 wsr.litbase a14
+221e20 1320a0 wsr.m0 a10
+607580 132030 wsr.m0 a3
+3f4680 132120 wsr.m1 a2
+48e490 132120 wsr.m1 a2
+4e5e10 132150 wsr.m1 a5
+5d91a0 132250 wsr.m2 a5
+88c10 132350 wsr.m3 a5
+319910 132320 wsr.m3 a2
+353b80 132390 wsr.m3 a9
+a7700 136130 wsr.memctl a3
+2e7f80 1361f0 wsr.memctl a15
+308a90 136170 wsr.memctl a7
+45c880 13f5e0 wsr.misc1 a14
+4be780 13f520 wsr.misc1 a2
+560320 13f520 wsr.misc1 a2
+7f490 13f630 wsr.misc2 a3
+4ac290 13f6d0 wsr.misc2 a13
+4fd5a0 13f6b0 wsr.misc2 a11
+168f10 13f710 wsr.misc3 a1
+534500 13f7a0 wsr.misc3 a10
+d1600 135960 wsr.mmid a6
+2b3d10 135910 wsr.mmid a1
+5b91a0 135940 wsr.mmid a4
+21300 13e660 wsr.ps a6
+fc180 13e6e0 wsr.ps a14
+43da10 13e600 wsr.ps a0
+6bf80 1303b0 wsr.sar a11
+173710 130360 wsr.sar a6
+60ed90 130360 wsr.sar a6
+2a9020 130c60 wsr.scompare1 a6
+2d1890 130c10 wsr.scompare1 a1
+405c90 130c10 wsr.scompare1 a1
+408580 13e730 wsr.vecbase a3
+97570 134870 wsr.windowbase a7
+262380 1348f0 wsr.windowbase a15
+7c100 134940 wsr.windowstart a4
+21fb10 134910 wsr.windowstart a1
+23d400 134910 wsr.windowstart a1
+1b1900 f301a0 wur.accx_1 a10
+1f7b00 f301f0 wur.accx_1 a15
+1fe890 f3e840 wur.fcr a4
+2551a0 f3e840 wur.fcr a4
+3b2b20 f3e8d0 wur.fcr a13
+15e980 f30e70 wur.fft_bit_width a7
+33ce20 f30ec0 wur.fft_bit_width a12
+394f00 f30eb0 wur.fft_bit_width a11
+5ea90 f3e910 wur.fsr a1
+3866a0 f3e900 wur.fsr a0
+cc710 f30c40 wur.gpio_out a4
+12f7a0 f30cc0 wur.gpio_out a12
+1b9fa0 f30c60 wur.gpio_out a6
+250a20 f30200 wur.qacc_h_0 a0
+504f10 f30230 wur.qacc_h_0 a3
+170f00 f303d0 wur.qacc_h_1 a13
+370890 f30420 wur.qacc_h_2 a2
+d2410 f30570 wur.qacc_h_3 a7
+f5620 f30530 wur.qacc_h_3 a3
+1f2580 f305e0 wur.qacc_h_3 a14
+1690 f30690 wur.qacc_h_4 a9
+512120 f306b0 wur.qacc_h_4 a11
+8e0a0 f307e0 wur.qacc_l_0 a14
+9df80 f30730 wur.qacc_l_0 a3
+a45a0 f307d0 wur.qacc_l_0 a13
+136920 f308f0 wur.qacc_l_1 a15
+4a9d10 f30820 wur.qacc_l_1 a2
+585590 f30840 wur.qacc_l_1 a4
+7fc80 f309a0 wur.qacc_l_2 a10
+ed9a0 f30930 wur.qacc_l_2 a3
+1e3610 f30910 wur.qacc_l_2 a1
+3d6c90 f30a90 wur.qacc_l_3 a9
+40a510 f30ab0 wur.qacc_l_3 a11
+557690 f30b80 wur.qacc_l_4 a8
+5f37a0 f30b80 wur.qacc_l_4 a8
+30d400 f30d70 wur.sar_byte a7
+339f80 f30d70 wur.sar_byte a7
+448620 f30d30 wur.sar_byte a3
+10c210 f3e7d0 wur.threadptr a13
+517b20 f3e700 wur.threadptr a0
+53ca10 f3e780 wur.threadptr a8
+214080 f30f30 wur.ua_state_0 a3
+2dda10 f30f80 wur.ua_state_0 a8
+3b1220 f30f30 wur.ua_state_0 a3
+61100 f310b0 wur.ua_state_1 a11
+10aea0 f310c0 wur.ua_state_1 a12
+2ce420 f31090 wur.ua_state_1 a9
+4f610 f311d0 wur.ua_state_2 a13
+272510 f31190 wur.ua_state_2 a9
+545100 f31130 wur.ua_state_2 a3
+c0780 f31210 wur.ua_state_3 a1
+106490 f31250 wur.ua_state_3 a5
+137920 f312b0 wur.ua_state_3 a11
+25f0 300830 xor a0, a8, a3
+29f0 300c60 xor a0, a12, a6
+2bf0 303b20 xor a3, a11, a2
+2020 4205f0 xorb b0, b5, b15
+3b00 426e10 xorb b6, b14, b1
+5190 428310 xorb b8, b3, b1
+2fbe10 611180 xsr.acchi a8
+3f6700 611150 xsr.acchi a5
+509f80 611120 xsr.acchi a2
+c290 611070 xsr.acclo a7
+2fc200 611040 xsr.acclo a4
+113590 6163c0 xsr.atomctl a12
+1b2080 616320 xsr.atomctl a2
+2cd490 616360 xsr.atomctl a6
+202f20 6104e0 xsr.br a14
+27a710 610470 xsr.br a7
+58d00 61f020 xsr.ccompare0 a2
+1ac390 61f070 xsr.ccompare0 a7
+49daa0 61f060 xsr.ccompare0 a6
+27fd80 61f1e0 xsr.ccompare1 a14
+541120 61f100 xsr.ccompare1 a0
+5cb6a0 61f170 xsr.ccompare1 a7
+4f90 61f270 xsr.ccompare2 a7
+1b2590 61f2c0 xsr.ccompare2 a12
+39d320 61f2d0 xsr.ccompare2 a13
+374a0 61ea40 xsr.ccount a4
+71110 61ea00 xsr.ccount a0
+447d10 61eae0 xsr.ccount a14
+3e180 61e0a0 xsr.cpenable a10
+472020 61e0d0 xsr.cpenable a13
+25b90 619070 xsr.dbreaka0 a7
+ccba0 619030 xsr.dbreaka0 a3
+3bad80 619010 xsr.dbreaka0 a1
+1b8300 6191d0 xsr.dbreaka1 a13
+294410 619150 xsr.dbreaka1 a5
+3b0220 6191d0 xsr.dbreaka1 a13
+5fa80 61a010 xsr.dbreakc0 a1
+22f220 61a030 xsr.dbreakc0 a3
+507100 61a0f0 xsr.dbreakc0 a15
+eea90 61a140 xsr.dbreakc1 a4
+1a5800 61a1d0 xsr.dbreakc1 a13
+2050a0 61a1a0 xsr.dbreakc1 a10
+341220 616840 xsr.ddr a4
+3dc610 616810 xsr.ddr a1
+424b20 6168a0 xsr.ddr a10
+96820 61e950 xsr.debugcause a5
+a7e80 61e960 xsr.debugcause a6
+149320 61e960 xsr.debugcause a6
+b5200 61c030 xsr.depc a3
+4bc090 61c0c0 xsr.depc a12
+574820 61c0d0 xsr.depc a13
+24b420 61b100 xsr.epc1 a0
+3937a0 61b160 xsr.epc1 a6
+49e000 61b140 xsr.epc1 a4
+11c80 61b280 xsr.epc2 a8
+7be10 61b230 xsr.epc2 a3
+237c10 61b2f0 xsr.epc2 a15
+ea100 61b350 xsr.epc3 a5
+12a4a0 61b3c0 xsr.epc3 a12
+406990 61b320 xsr.epc3 a2
+3550a0 61b4f0 xsr.epc4 a15
+6039a0 61b4b0 xsr.epc4 a11
+1dee80 61b530 xsr.epc5 a3
+249820 61b5f0 xsr.epc5 a15
+52ad90 61b5f0 xsr.epc5 a15
+353a0 61b600 xsr.epc6 a0
+3e6a0 61b650 xsr.epc6 a5
+2acb00 61b6d0 xsr.epc6 a13
+18180 61b730 xsr.epc7 a3
+1e9f80 61b7d0 xsr.epc7 a13
+2d7f80 61b700 xsr.epc7 a0
+5ca80 61c2e0 xsr.eps2 a14
+95880 61c2e0 xsr.eps2 a14
+9ff80 61c200 xsr.eps2 a0
+157b80 61c3e0 xsr.eps3 a14
+3e4a80 61c3b0 xsr.eps3 a11
+3fd020 61c330 xsr.eps3 a3
+1e5590 61c4c0 xsr.eps4 a12
+240090 61c490 xsr.eps4 a9
+2b6180 61c4d0 xsr.eps4 a13
+147ba0 61c5b0 xsr.eps5 a11
+3e0e10 61c5b0 xsr.eps5 a11
+5423a0 61c570 xsr.eps5 a7
+8a910 61c620 xsr.eps6 a2
+1f8580 61c670 xsr.eps6 a7
+38f680 61c7b0 xsr.eps7 a11
+43f820 61c780 xsr.eps7 a8
+5553a0 61c710 xsr.eps7 a1
+3a8e90 615fb0 xsr.eraccess a11
+3fef90 615f10 xsr.eraccess a1
+48bc80 615f50 xsr.eraccess a5
+132300 61e880 xsr.exccause a8
+204da0 61e880 xsr.exccause a8
+50bb80 61e830 xsr.exccause a3
+12d390 61d100 xsr.excsave1 a0
+191680 61d1d0 xsr.excsave1 a13
+286820 61d1f0 xsr.excsave1 a15
+46980 61d260 xsr.excsave2 a6
+30efa0 61d200 xsr.excsave2 a0
+32cb00 61d3b0 xsr.excsave3 a11
+38ff00 61d340 xsr.excsave3 a4
+571f80 61d3a0 xsr.excsave3 a10
+12a20 61d400 xsr.excsave4 a0
+34c20 61d470 xsr.excsave4 a7
+3c8b20 61d4d0 xsr.excsave4 a13
+222400 61d5a0 xsr.excsave5 a10
+356410 61d5a0 xsr.excsave5 a10
+a36a0 61d6a0 xsr.excsave6 a10
+e6f20 61d680 xsr.excsave6 a8
+594b00 61d620 xsr.excsave6 a2
+4d5200 61d7c0 xsr.excsave7 a12
+73690 618080 xsr.ibreaka0 a8
+22c200 618090 xsr.ibreaka0 a9
+370f10 618010 xsr.ibreaka0 a1
+1af220 618140 xsr.ibreaka1 a4
+47a320 618110 xsr.ibreaka1 a1
+516770 6181f0 xsr.ibreaka1 a15
+15dd20 616000 xsr.ibreakenable a0
+27d420 616070 xsr.ibreakenable a7
+289700 6160a0 xsr.ibreakenable a10
+2d8510 61ecf0 xsr.icount a15
+494a90 61ec50 xsr.icount a5
+77d80 61ede0 xsr.icountlevel a14
+380710 61ed50 xsr.icountlevel a5
+3fd890 61edb0 xsr.icountlevel a11
+d710 61e470 xsr.intenable a7
+a8800 61e410 xsr.intenable a1
+1896a0 61e480 xsr.intenable a8
+1abc00 6100d0 xsr.lbeg a13
+599c20 610090 xsr.lbeg a9
+79700 610200 xsr.lcount a0
+228800 6102d0 xsr.lcount a13
+425e20 6102d0 xsr.lcount a13
+224a0 6101a0 xsr.lend a10
+2f4b80 610150 xsr.lend a5
+70890 610530 xsr.litbase a3
+1b2b10 610540 xsr.litbase a4
+1e53a0 610560 xsr.litbase a6
+18290 612050 xsr.m0 a5
+3fba0 612030 xsr.m0 a3
+131f80 612040 xsr.m0 a4
+11da80 6121a0 xsr.m1 a10
+4e7280 612250 xsr.m2 a5
+5b8580 6122b0 xsr.m2 a11
+163da0 612340 xsr.m3 a4
+17b280 612360 xsr.m3 a6
+1fd520 612370 xsr.m3 a7
+4de300 616140 xsr.memctl a4
+5f7920 6161d0 xsr.memctl a13
+278f90 61f4a0 xsr.misc0 a10
+42e410 61f440 xsr.misc0 a4
+4cf390 61f4f0 xsr.misc0 a15
+7e1a0 61f560 xsr.misc1 a6
+1b0c20 61f550 xsr.misc1 a5
+4c2790 61f500 xsr.misc1 a0
+3c590 61f610 xsr.misc2 a1
+181f80 61f6a0 xsr.misc2 a10
+36d270 61f600 xsr.misc2 a0
+63d20 61f780 xsr.misc3 a8
+9fa00 61f7d0 xsr.misc3 a13
+29b490 61f730 xsr.misc3 a3
+56d690 61e610 xsr.ps a1
+572420 61e650 xsr.ps a5
+1299a0 610360 xsr.sar a6
+140ca0 610380 xsr.sar a8
+21bd20 610390 xsr.sar a9
+145810 610c10 xsr.scompare1 a1
+5df680 610cc0 xsr.scompare1 a12
+1dfb10 61e7c0 xsr.vecbase a12
+2d90a0 61e7b0 xsr.vecbase a11
+3c9f10 61e7e0 xsr.vecbase a14
+217700 6148b0 xsr.windowbase a11
+439920 6148a0 xsr.windowbase a10
+1110 6149e0 xsr.windowstart a14
+51dca0 6149b0 xsr.windowstart a11
+5c9410 614900 xsr.windowstart a0
