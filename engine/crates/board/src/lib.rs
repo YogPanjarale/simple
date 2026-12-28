@@ -1,6 +1,7 @@
 //! A circuit board: parts on electrical nodes, chips, and simulated time.
 
 pub mod board;
+pub mod bus;
 pub mod design;
 pub mod device;
 pub mod fake;

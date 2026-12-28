@@ -2,6 +2,7 @@
 
 use crate::design::{Design, NodeId, Part};
 use serde_json::Value;
+use silicon::chip::{Finding, Severity};
 use silicon::time::Ps;
 use solver::{Bipolar, Diode, Mosfet};
 
@@ -83,6 +84,7 @@ pub struct Build<'a> {
     pub elements: &'a mut Vec<ElementDef>,
     pub first_timer: Vec<(u32, Ps)>,
     pub notes: Vec<String>,
+    pub inputs: Vec<NodeId>,
     pub ground: NodeId,
 }
 
@@ -103,9 +105,14 @@ impl Build<'_> {
 
     pub fn try_pin(&mut self, names: &str) -> Option<NodeId> {
         let hits = self.part().find(names);
-        hits.iter()
+        let node = hits
+            .iter()
             .map(|&index| self.part().pins[index].node)
-            .max_by_key(|&node| self.design.nodes[node].pins)
+            .max_by_key(|&node| self.design.nodes[node].pins);
+        if let Some(node) = node {
+            self.inputs.push(node);
+        }
+        node
     }
 
     pub fn has(&self, names: &str) -> bool {
@@ -130,12 +137,22 @@ impl Build<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Action {
     Resistance(ElId, f64),
     Voltage(ElId, f64),
     Current(ElId, f64),
     Timer { id: u32, at: Ps },
+    Finding(Finding),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct I2cAddress {
+    pub address: u8,
+    pub scl: NodeId,
+    pub sda: NodeId,
+    /// A documented shared address, such as a broadcast address.
+    pub shared: bool,
 }
 
 pub struct Context<'a> {
@@ -167,6 +184,15 @@ impl Context<'_> {
     pub fn volts(&self, node: NodeId) -> f64 {
         self.volts[node]
     }
+
+    pub fn level(&self, node: NodeId) -> bool {
+        self.volts(node) >= 1.0
+    }
+
+    pub fn note(&mut self, severity: Severity, code: &'static str, message: impl Into<String>) {
+        self.actions
+            .push(Action::Finding(Finding::new(self.t, severity, code, message)));
+    }
 }
 
 pub struct Seen<'a> {
@@ -188,6 +214,10 @@ impl Seen<'_> {
 pub trait Device: Send {
     fn build(&mut self, build: &mut Build);
     fn timer(&mut self, context: &mut Context, id: u32) {}
+    fn input(&mut self, context: &mut Context, node: NodeId, volts: f64) {}
+    fn i2c_address(&self) -> Option<I2cAddress> {
+        None
+    }
     fn command(&mut self, context: &mut Context, name: &str, value: &Value) -> Result<(), String> {
         Err(format!("does not understand {name:?}"))
     }

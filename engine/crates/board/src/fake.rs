@@ -1,21 +1,41 @@
 //! A chip driven by a small script of pad operations and timed waits.
 
+use crate::bus::UartRx;
 use silicon::chip::Severity;
 use silicon::chip::{Chip, Event, Finding, Pad, Run, RunStop, Source, Stamped, Supply};
 use silicon::elf::Image;
-use silicon::time::{MS, NEVER, Ps, US};
+use silicon::time::{MS, NEVER, Ps, SEC, US};
+use std::collections::VecDeque;
 
 const PADS: usize = 128;
 const OUTPUT_OHMS: f64 = 30.0;
 const PULL_OHMS: f64 = 40_000.0;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Op {
     Pad(u8, PadKind),
     Wait(Ps),
     Until(u8, bool),
     Read(u8),
     Adc(u8),
+    UartOn(u8, u32),
+    Uart(u8, Ps, Vec<u8>),
+    I2c {
+        scl: u8,
+        sda: u8,
+        bit: Ps,
+        address: u8,
+        write: Vec<u8>,
+        read: usize,
+    },
+    Spi {
+        sck: u8,
+        mosi: u8,
+        miso: u8,
+        mode: u8,
+        bit: Ps,
+        bytes: Vec<u8>,
+    },
     Say,
     Amps(f64),
     Mark,
@@ -26,6 +46,18 @@ enum Op {
 enum PadKind {
     Drive(Option<bool>),
     Input(Option<bool>),
+}
+
+#[derive(Clone, Debug)]
+enum Micro {
+    Pad(u8, PadKind),
+    Delay(Ps),
+    BusCheck(u8, u8),
+    Ack(u8),
+    ReadBit(u8, bool),
+    StopI2c(u8, u8, Ps),
+    FinishI2c,
+    FinishSpi,
 }
 
 pub struct Scripted {
@@ -45,6 +77,15 @@ pub struct Scripted {
     watched: u128,
     supply: f64,
     amps: f64,
+    queue: VecDeque<Micro>,
+    uart: Vec<UartRx>,
+    uart_enabled: Vec<bool>,
+    baud: Vec<u32>,
+    received: Vec<u8>,
+    shift: u8,
+    bits: u8,
+    abort_i2c: bool,
+    i2c_failed: bool,
 }
 
 pub fn time(text: &str) -> Result<Ps, String> {
@@ -64,6 +105,35 @@ pub fn time(text: &str) -> Result<Ps, String> {
         return Err(format!("bad time {text:?}"));
     }
     Ok((number * scale) as Ps)
+}
+
+fn rate(text: &str) -> Result<Ps, String> {
+    let hertz = crate::parts::value(text)
+        .map(|value| value.0)
+        .ok_or_else(|| format!("bad frequency {text:?}"))?;
+    if !hertz.is_finite() || hertz <= 0.0 || hertz > SEC as f64 {
+        return Err(format!("bad frequency {text:?}"));
+    }
+    Ok((SEC as f64 / hertz) as Ps)
+}
+
+fn hex(text: &str) -> Result<u8, String> {
+    u8::from_str_radix(text.trim_start_matches("0x"), 16).map_err(|_| format!("bad byte {text:?}"))
+}
+
+fn bytes(words: &[&str]) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    for word in words {
+        if let Some((byte, count)) = word.split_once('*') {
+            bytes.extend(vec![
+                hex(byte)?;
+                count.parse().map_err(|_| format!("bad repeat {word:?}"))?
+            ]);
+        } else {
+            bytes.push(hex(word)?);
+        }
+    }
+    Ok(bytes)
 }
 
 fn pin(word: Option<&&str>) -> Result<u8, String> {
@@ -125,6 +195,66 @@ fn parse(script: &str) -> Result<Vec<(Op, String)>, String> {
             }
             "read" => Op::Read(pin(words.get(1))?),
             "adc" => Op::Adc(pin(words.get(1))?),
+            "uarton" => {
+                let hertz = crate::parts::value(words.get(2).ok_or_else(bad)?)
+                    .map(|value| value.0)
+                    .ok_or_else(bad)?;
+                if hertz <= 0.0 || hertz > u32::MAX as f64 {
+                    return Err(bad());
+                }
+                Op::UartOn(pin(words.get(1))?, hertz as u32)
+            }
+            "uart" => {
+                let text = line.splitn(4, ' ').nth(3).unwrap_or("").replace("\\n", "\n");
+                Op::Uart(
+                    pin(words.get(1))?,
+                    rate(words.get(2).ok_or_else(bad)?)?,
+                    text.into_bytes(),
+                )
+            }
+            "uarthex" => Op::Uart(
+                pin(words.get(1))?,
+                rate(words.get(2).ok_or_else(bad)?)?,
+                bytes(words.get(3..).unwrap_or_default())?,
+            ),
+            "i2c" => {
+                let mut write = Vec::new();
+                let mut read = 0;
+                let mut index = 5;
+                while index < words.len() {
+                    match words[index] {
+                        "w" => {}
+                        "r" => {
+                            index += 1;
+                            read = words.get(index).and_then(|word| word.parse().ok()).ok_or_else(bad)?;
+                        }
+                        _ => write.extend(bytes(&words[index..index + 1])?),
+                    }
+                    index += 1;
+                }
+                Op::I2c {
+                    scl: pin(words.get(1))?,
+                    sda: pin(words.get(2))?,
+                    bit: rate(words.get(3).ok_or_else(bad)?)?,
+                    address: hex(words.get(4).ok_or_else(bad)?)?,
+                    write,
+                    read,
+                }
+            }
+            "spi" => {
+                let mode = words.get(4).and_then(|word| word.parse::<u8>().ok()).ok_or_else(bad)?;
+                if mode > 3 {
+                    return Err(bad());
+                }
+                Op::Spi {
+                    sck: pin(words.get(1))?,
+                    mosi: pin(words.get(2))?,
+                    miso: pin(words.get(3))?,
+                    mode,
+                    bit: rate(words.get(5).ok_or_else(bad)?)?,
+                    bytes: bytes(words.get(6..).unwrap_or_default())?,
+                }
+            }
             "say" => Op::Say,
             "amps" => Op::Amps(words.get(1).ok_or_else(bad)?.parse().map_err(|_| bad())?),
             "loopstart" => Op::Mark,
@@ -158,6 +288,15 @@ impl Scripted {
             watched: 0,
             supply: 0.0,
             amps: 0.02,
+            queue: VecDeque::new(),
+            uart: (0..PADS).map(|_| UartRx::at(115_200)).collect(),
+            uart_enabled: vec![false; PADS],
+            baud: vec![115_200; PADS],
+            received: Vec::new(),
+            shift: 0,
+            bits: 0,
+            abort_i2c: false,
+            i2c_failed: false,
         })
     }
 
@@ -177,30 +316,236 @@ impl Scripted {
             .push(Finding::new(self.now, Severity::Note, "console", message));
     }
 
+    fn pad_event(&mut self, pin: u8, kind: PadKind) -> Option<RunStop> {
+        let pad = match kind {
+            PadKind::Drive(level) => Pad {
+                drive: level.map(|high| self.pad_source(high, OUTPUT_OHMS)),
+                pull: None,
+            },
+            PadKind::Input(pull) => Pad {
+                drive: None,
+                pull: pull.map(|high| self.pad_source(high, PULL_OHMS)),
+            },
+        };
+        self.pads[pin as usize] = pad;
+        self.events.push(Stamped {
+            t: self.now,
+            event: Event::Pad { pin, pad },
+        });
+        self.next = self.next.saturating_add(10_000);
+        (self.watched & (1u128 << pin) != 0).then_some(RunStop::Pad(pin))
+    }
+
+    fn queue_i2c_start(queue: &mut VecDeque<Micro>, scl: u8, sda: u8, bit: Ps) {
+        for pin in [scl, sda] {
+            queue.push_back(Micro::Pad(pin, PadKind::Drive(None)));
+        }
+        queue.push_back(Micro::Delay(bit / 2));
+        queue.push_back(Micro::Pad(sda, PadKind::Drive(Some(false))));
+        queue.push_back(Micro::Delay(bit / 2));
+        queue.push_back(Micro::Pad(scl, PadKind::Drive(Some(false))));
+    }
+
+    fn queue_i2c_clock(queue: &mut VecDeque<Micro>, scl: u8, bit: Ps) {
+        queue.push_back(Micro::Delay(bit / 4));
+        queue.push_back(Micro::Pad(scl, PadKind::Drive(None)));
+        queue.push_back(Micro::Delay(bit / 2));
+        queue.push_back(Micro::Pad(scl, PadKind::Drive(Some(false))));
+        queue.push_back(Micro::Delay(bit / 4));
+    }
+
+    fn queue_i2c_write(queue: &mut VecDeque<Micro>, scl: u8, sda: u8, bit: Ps, byte: u8) {
+        for bit_index in (0..8).rev() {
+            let high = byte >> bit_index & 1 != 0;
+            queue.push_back(Micro::Pad(sda, PadKind::Drive((!high).then_some(false))));
+            Self::queue_i2c_clock(queue, scl, bit);
+        }
+        queue.push_back(Micro::Pad(sda, PadKind::Drive(None)));
+        queue.push_back(Micro::Delay(bit / 4));
+        queue.push_back(Micro::Pad(scl, PadKind::Drive(None)));
+        queue.push_back(Micro::Delay(bit / 2));
+        queue.push_back(Micro::Ack(sda));
+        queue.push_back(Micro::Pad(scl, PadKind::Drive(Some(false))));
+        queue.push_back(Micro::Delay(bit / 4));
+    }
+
+    fn queue_i2c_read(queue: &mut VecDeque<Micro>, scl: u8, sda: u8, bit: Ps, ack: bool) {
+        queue.push_back(Micro::Pad(sda, PadKind::Drive(None)));
+        for index in 0..8 {
+            queue.push_back(Micro::Delay(bit / 4));
+            queue.push_back(Micro::Pad(scl, PadKind::Drive(None)));
+            queue.push_back(Micro::Delay(bit / 2));
+            queue.push_back(Micro::ReadBit(sda, index == 7));
+            queue.push_back(Micro::Pad(scl, PadKind::Drive(Some(false))));
+            queue.push_back(Micro::Delay(bit / 4));
+        }
+        queue.push_back(Micro::Pad(sda, PadKind::Drive(ack.then_some(false))));
+        Self::queue_i2c_clock(queue, scl, bit);
+        queue.push_back(Micro::Pad(sda, PadKind::Drive(None)));
+    }
+
+    fn queue_i2c(&mut self, scl: u8, sda: u8, bit: Ps, address: u8, write: Vec<u8>, read: usize) {
+        self.abort_i2c = false;
+        self.i2c_failed = false;
+        self.received.clear();
+        self.shift = 0;
+        self.bits = 0;
+        let queue = &mut self.queue;
+        queue.push_back(Micro::BusCheck(scl, sda));
+        Self::queue_i2c_start(queue, scl, sda, bit);
+        if !write.is_empty() || read == 0 {
+            Self::queue_i2c_write(queue, scl, sda, bit, address << 1);
+            for byte in write {
+                Self::queue_i2c_write(queue, scl, sda, bit, byte);
+            }
+        }
+        if read > 0 {
+            Self::queue_i2c_start(queue, scl, sda, bit);
+            Self::queue_i2c_write(queue, scl, sda, bit, address << 1 | 1);
+            for index in 0..read {
+                Self::queue_i2c_read(queue, scl, sda, bit, index + 1 < read);
+            }
+        }
+        queue.push_back(Micro::StopI2c(scl, sda, bit));
+        queue.push_back(Micro::FinishI2c);
+    }
+
+    fn queue_spi(&mut self, sck: u8, mosi: u8, miso: u8, mode: u8, bit: Ps, bytes: Vec<u8>) {
+        self.received.clear();
+        self.shift = 0;
+        self.bits = 0;
+        self.pad_event(sck, PadKind::Drive(Some(mode & 2 != 0)));
+        self.pad_event(mosi, PadKind::Drive(Some(false)));
+        self.pad_event(miso, PadKind::Input(None));
+        self.uart_enabled[miso as usize] = false;
+        let cpol = mode & 2 != 0;
+        let cpha = mode & 1 != 0;
+        for byte in bytes {
+            for index in (0..8).rev() {
+                let high = byte >> index & 1 != 0;
+                if !cpha {
+                    self.queue.push_back(Micro::Pad(mosi, PadKind::Drive(Some(high))));
+                    self.queue.push_back(Micro::Delay(bit / 2));
+                } else {
+                    self.queue.push_back(Micro::Pad(sck, PadKind::Drive(Some(!cpol))));
+                    self.queue.push_back(Micro::Pad(mosi, PadKind::Drive(Some(high))));
+                    self.queue.push_back(Micro::Delay(bit / 2));
+                }
+                self.queue.push_back(Micro::ReadBit(miso, index == 0));
+                self.queue
+                    .push_back(Micro::Pad(sck, PadKind::Drive(Some(cpha == cpol))));
+                self.queue.push_back(Micro::Delay(bit / 2));
+                self.queue.push_back(Micro::Pad(sck, PadKind::Drive(Some(cpol))));
+            }
+        }
+        self.queue.push_back(Micro::FinishSpi);
+    }
+
+    fn poll_uart(&mut self) {
+        for pin in 0..PADS {
+            if self.uart[pin].due().is_none_or(|due| due > self.now) {
+                continue;
+            }
+            self.uart[pin].poll(self.now);
+            let bytes = std::mem::take(&mut self.uart[pin].bytes);
+            for byte in bytes {
+                self.log(format!("rx{pin} [{byte:02x}]\n"));
+            }
+            if self.uart[pin].errors > 0 {
+                self.uart[pin].errors = 0;
+                self.findings.push(Finding::new(
+                    self.now,
+                    Severity::Warning,
+                    "uart-baud",
+                    format!(
+                        "pin {pin}: invalid UART stop bit; check the configured {} baud",
+                        self.baud[pin]
+                    ),
+                ));
+            }
+        }
+    }
+
+    fn step_micro(&mut self, micro: Micro) -> Option<RunStop> {
+        if self.abort_i2c && !matches!(micro, Micro::StopI2c(..) | Micro::FinishI2c) {
+            return None;
+        }
+        match micro {
+            Micro::Pad(pin, kind) => return self.pad_event(pin, kind),
+            Micro::Delay(delay) => self.next = self.next.saturating_add(delay),
+            Micro::BusCheck(scl, sda) => {
+                if !self.level(scl) || !self.level(sda) {
+                    self.abort_i2c = true;
+                    self.i2c_failed = true;
+                }
+            }
+            Micro::Ack(pin) => {
+                if self.level(pin) {
+                    self.abort_i2c = true;
+                    self.i2c_failed = true;
+                }
+                self.next = self.next.saturating_add(10_000);
+            }
+            Micro::ReadBit(pin, last) => {
+                self.shift = self.shift << 1 | self.level(pin) as u8;
+                self.bits += 1;
+                if last {
+                    self.received.push(self.shift);
+                    self.shift = 0;
+                    self.bits = 0;
+                }
+                self.next = self.next.saturating_add(10_000);
+            }
+            Micro::StopI2c(scl, sda, bit) => {
+                self.abort_i2c = false;
+                for micro in [
+                    Micro::Pad(sda, PadKind::Drive(Some(false))),
+                    Micro::Delay(bit / 4),
+                    Micro::Pad(scl, PadKind::Drive(None)),
+                    Micro::Delay(bit / 2),
+                    Micro::Pad(sda, PadKind::Drive(None)),
+                    Micro::Delay(bit / 4),
+                ]
+                .into_iter()
+                .rev()
+                {
+                    self.queue.push_front(micro);
+                }
+            }
+            Micro::FinishI2c => {
+                if self.i2c_failed {
+                    self.log("i2c failed\n".into());
+                } else {
+                    let data = self
+                        .received
+                        .iter()
+                        .map(|byte| format!(" {byte:02x}"))
+                        .collect::<String>();
+                    self.log(format!("i2c ok{data}\n"));
+                }
+            }
+            Micro::FinishSpi => {
+                let data = self
+                    .received
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                self.log(format!("spi ok {data}\n"));
+            }
+        }
+        None
+    }
+
     fn step(&mut self) -> Option<RunStop> {
         let (op, line) = self.ops.get(self.at)?.clone();
         self.at += 1;
         match op {
             Op::Pad(pin, kind) => {
-                let pad = match kind {
-                    PadKind::Drive(level) => Pad {
-                        drive: level.map(|high| self.pad_source(high, OUTPUT_OHMS)),
-                        pull: None,
-                    },
-                    PadKind::Input(pull) => Pad {
-                        drive: None,
-                        pull: pull.map(|high| self.pad_source(high, PULL_OHMS)),
-                    },
-                };
-                self.pads[pin as usize] = pad;
-                self.events.push(Stamped {
-                    t: self.now,
-                    event: Event::Pad { pin, pad },
-                });
-                self.next = self.next.saturating_add(10_000);
-                if self.watched & (1u128 << pin) != 0 {
-                    return Some(RunStop::Pad(pin));
+                if matches!(kind, PadKind::Input(_)) {
+                    self.uart_enabled[pin as usize] = true;
                 }
+                return self.pad_event(pin, kind);
             }
             Op::Wait(delay) => self.next = self.next.saturating_add(delay),
             Op::Until(pin, level) => {
@@ -210,6 +555,46 @@ impl Scripted {
             }
             Op::Read(pin) => self.log(format!("{pin}={}\n", self.level(pin) as u8)),
             Op::Adc(pin) => self.log(format!("adc{pin}={:.3}\n", self.volts[pin as usize])),
+            Op::UartOn(pin, baud) => {
+                self.uart_enabled[pin as usize] = true;
+                self.uart[pin as usize] = UartRx::at(baud);
+                self.baud[pin as usize] = baud;
+            }
+            Op::Uart(pin, bit, bytes) => {
+                self.pad_event(pin, PadKind::Drive(Some(true)));
+                self.queue.push_back(Micro::Delay(bit));
+                for byte in bytes {
+                    self.queue.push_back(Micro::Pad(pin, PadKind::Drive(Some(false))));
+                    self.queue.push_back(Micro::Delay(bit));
+                    for index in 0..8 {
+                        self.queue
+                            .push_back(Micro::Pad(pin, PadKind::Drive(Some(byte >> index & 1 != 0))));
+                        self.queue.push_back(Micro::Delay(bit));
+                    }
+                    self.queue.push_back(Micro::Pad(pin, PadKind::Drive(Some(true))));
+                    self.queue.push_back(Micro::Delay(bit));
+                }
+            }
+            Op::I2c {
+                scl,
+                sda,
+                bit,
+                address,
+                write,
+                read,
+            } => {
+                self.queue_i2c(scl, sda, bit, address, write, read);
+            }
+            Op::Spi {
+                sck,
+                mosi,
+                miso,
+                mode,
+                bit,
+                bytes,
+            } => {
+                self.queue_spi(sck, mosi, miso, mode, bit, bytes);
+            }
             Op::Say => self.log(format!("{}\n", line.split_once(' ').map_or("", |(_, text)| text))),
             Op::Amps(amps) => self.amps = amps,
             Op::Mark => {}
@@ -231,6 +616,13 @@ impl Scripted {
         self.at = 0;
         self.waiting = None;
         self.finished = false;
+        self.queue.clear();
+        self.received.clear();
+        self.abort_i2c = false;
+        self.i2c_failed = false;
+        for pin in 0..PADS {
+            self.uart[pin] = UartRx::at(self.baud[pin]);
+        }
         if should_run {
             self.next = self.now + MS;
         } else {
@@ -260,44 +652,61 @@ impl Chip for Scripted {
                 stop: RunStop::Waiting,
             };
         }
-        if self.next > until {
-            self.now = until;
-            return Run {
-                at: until,
-                stop: RunStop::Until,
+        loop {
+            let serial = self.uart.iter().filter_map(UartRx::due).min().unwrap_or(NEVER);
+            let operation = if self.waiting.is_none() && !self.finished {
+                self.next
+            } else {
+                NEVER
             };
-        }
-        while self.next <= until && self.waiting.is_none() && !self.finished {
-            self.now = self.next;
-            if self.at >= self.ops.len() {
-                self.finished = true;
+            let at = serial.min(operation);
+            if at > until {
                 break;
             }
-            if let Some(stop) = self.step() {
-                return Run { at: self.now, stop };
+            self.now = self.now.max(at);
+            if serial == at {
+                self.poll_uart();
+            }
+            if operation == at {
+                let stop = if let Some(micro) = self.queue.pop_front() {
+                    self.step_micro(micro)
+                } else if self.at >= self.ops.len() {
+                    self.finished = true;
+                    None
+                } else {
+                    self.step()
+                };
+                if let Some(stop) = stop {
+                    return Run { at: self.now, stop };
+                }
             }
         }
-        if self.waiting.is_some() || self.finished {
-            self.now = until;
-            Run {
-                at: until,
-                stop: RunStop::Waiting,
-            }
-        } else {
-            self.now = until;
-            Run {
-                at: until,
-                stop: RunStop::Until,
-            }
+        self.now = until;
+        Run {
+            at: until,
+            stop: if self.waiting.is_some() || self.finished {
+                RunStop::Waiting
+            } else {
+                RunStop::Until
+            },
         }
     }
 
     fn wake(&self) -> Ps {
-        if self.active && self.waiting.is_none() && !self.finished {
+        if !self.active {
+            return NEVER;
+        }
+        let operation = if self.waiting.is_none() && !self.finished {
             self.next
         } else {
             NEVER
-        }
+        };
+        self.uart
+            .iter()
+            .filter_map(UartRx::due)
+            .min()
+            .unwrap_or(NEVER)
+            .min(operation)
     }
 
     fn stop_on(&mut self, pins: u128) -> bool {
@@ -310,11 +719,16 @@ impl Chip for Scripted {
     }
 
     fn set_pad(&mut self, t: Ps, pin: u8, volts: f64) {
+        let old = self.level(pin);
         let Some(slot) = self.volts.get_mut(pin as usize) else {
             return;
         };
         *slot = volts;
-        if self.waiting == Some((pin, self.level(pin))) {
+        let high = self.level(pin);
+        if self.uart_enabled[pin as usize] && self.pads[pin as usize].drive.is_none() && old != high {
+            self.uart[pin as usize].edge(t, high);
+        }
+        if self.waiting == Some((pin, high)) {
             self.waiting = None;
             self.next = self.now.max(t);
         }

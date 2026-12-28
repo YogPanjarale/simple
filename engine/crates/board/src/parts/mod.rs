@@ -1,7 +1,11 @@
 //! Rules that choose a part model, and the basic electrical models.
 
 mod basic;
+mod display;
+mod i2c;
+mod onewire;
 mod power;
+mod spi;
 
 use crate::design::Part;
 use crate::device::Device;
@@ -248,6 +252,10 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
     }
     basic::make(spec, part)
         .or_else(|| power::make(spec, part))
+        .or_else(|| i2c::make(spec, part))
+        .or_else(|| spi::make(spec, part))
+        .or_else(|| display::make(spec, part))
+        .or_else(|| onewire::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

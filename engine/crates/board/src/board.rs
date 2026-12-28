@@ -1,11 +1,11 @@
 //! Circuit construction, independent solver islands and the deterministic event loop.
 
 use crate::design::{Design, NodeId};
-use crate::device::{Action, Build, Context, Device, ElId, ElementDef, Seen};
+use crate::device::{Action, Build, Context, Device, ElId, ElementDef, I2cAddress, Seen};
 use crate::fake::Scripted;
 use crate::parts::{self, Spec, Table};
 use serde_json::{Map, Value, json};
-use silicon::chip::{Chip, Event, Finding, Pad, Source, Stamped};
+use silicon::chip::{Chip, Event, Finding, Pad, Severity, Source, Stamped};
 use silicon::elf::Image;
 use silicon::time::{NEVER, Ps};
 use solver::{Circuit, Element, GROUND, Node, Wave};
@@ -86,6 +86,8 @@ pub struct Board {
     pub console: Vec<Console>,
     pub notes: Vec<String>,
     devices: Vec<DeviceSlot>,
+    device_inputs: Vec<HashSet<NodeId>>,
+    device_volts: Vec<f64>,
     chips: Vec<ChipSlot>,
     islands: Vec<Island>,
     node_at: Vec<Option<(usize, Node)>>,
@@ -160,6 +162,8 @@ impl Board {
         let mut chips = Vec::new();
         let mut placed = Vec::new();
         let mut initial_timers = Vec::new();
+        let mut device_inputs = Vec::new();
+        let mut i2c_devices: Vec<(usize, I2cAddress)> = Vec::new();
         let mut notes = Vec::new();
 
         for part_index in 0..design.parts.len() {
@@ -227,10 +231,15 @@ impl Board {
                         elements: &mut elements,
                         first_timer: Vec::new(),
                         notes: Vec::new(),
+                        inputs: Vec::new(),
                         ground,
                     };
                     device.build(&mut build);
                     notes.extend(build.notes.into_iter().map(|note| format!("{id} {note}")));
+                    device_inputs.push(build.inputs.into_iter().collect());
+                    if let Some(address) = device.i2c_address() {
+                        i2c_devices.push((part_index, address));
+                    }
                     initial_timers.push((device_index, build.first_timer));
                     devices.push(DeviceSlot {
                         part: part_index,
@@ -446,6 +455,8 @@ impl Board {
             console: Vec::new(),
             notes,
             devices,
+            device_inputs,
+            device_volts: vec![0.0; node_count],
             chips,
             islands,
             node_at,
@@ -456,6 +467,8 @@ impl Board {
             island.circuit.settle().map_err(|error| error.to_string())?;
         }
         board.refresh();
+        board.device_volts.clone_from(&board.volts);
+        board.check_i2c(&i2c_devices);
         for (device, timers) in initial_timers {
             for (id, at) in timers {
                 board.timers.entry(at).or_default().push((device, id));
@@ -463,6 +476,40 @@ impl Board {
         }
         board.run(0)?;
         Ok(board)
+    }
+
+    fn check_i2c(&mut self, devices: &[(usize, I2cAddress)]) {
+        for (index, &(part, a)) in devices.iter().enumerate() {
+            for &(other, b) in &devices[index + 1..] {
+                if (a.scl, a.sda, a.address) == (b.scl, b.sda, b.address) && !(a.shared && b.shared) {
+                    let message = format!(
+                        "{} and {} both answer I2C address 0x{:02x}",
+                        self.design.parts[part].id, self.design.parts[other].id, a.address
+                    );
+                    self.findings
+                        .push(Finding::new(0, Severity::Warning, "i2c-address-conflict", message));
+                }
+            }
+        }
+        let mut checked = HashSet::new();
+        for &(_, address) in devices {
+            if !checked.insert((address.scl, address.sda)) {
+                continue;
+            }
+            let missing = [address.scl, address.sda]
+                .into_iter()
+                .filter(|&node| self.volts[node] < 1.0)
+                .map(|node| self.net_name(node))
+                .collect::<Vec<_>>();
+            if !missing.is_empty() {
+                self.findings.push(Finding::new(
+                    0,
+                    Severity::Warning,
+                    "i2c-no-pullup",
+                    format!("I2C lines stay low without pull-ups: {}", missing.join(", ")),
+                ));
+            }
+        }
     }
 
     pub fn island_count(&self) -> usize {
@@ -521,6 +568,7 @@ impl Board {
                 Action::Resistance(element, ohms) => self.set_resistance(element, ohms),
                 Action::Voltage(element, volts) | Action::Current(element, volts) => self.set_source(element, volts),
                 Action::Timer { id, at } => self.timers.entry(at).or_default().push((device, id)),
+                Action::Finding(finding) => self.findings.push(finding),
             }
         }
     }
@@ -547,6 +595,33 @@ impl Board {
             }
         }
         changed
+    }
+
+    fn sync_device_inputs(&mut self) -> bool {
+        let changed = (0..self.volts.len())
+            .filter(|&node| self.device_volts[node] != self.volts[node])
+            .collect::<Vec<_>>();
+        for &node in &changed {
+            self.device_volts[node] = self.volts[node];
+        }
+        let mut acted = false;
+        for node in changed {
+            for device in 0..self.devices.len() {
+                if !self.device_inputs[device].contains(&node) {
+                    continue;
+                }
+                let mut actions = Vec::new();
+                let mut context = Context {
+                    t: self.t,
+                    volts: &self.volts,
+                    actions: &mut actions,
+                };
+                self.devices[device].device.input(&mut context, node, self.volts[node]);
+                acted |= !actions.is_empty();
+                self.apply_device_actions(device, actions);
+            }
+        }
+        acted
     }
 
     fn update_loads(&mut self) {
@@ -637,6 +712,7 @@ impl Board {
             self.t = next;
             self.refresh();
             self.sync_inputs();
+            self.sync_device_inputs();
 
             for index in 0..self.chips.len() {
                 self.chips[index].chip.run(self.t);
@@ -647,7 +723,8 @@ impl Board {
             self.update_loads();
             self.solve()?;
             let inputs_changed = self.sync_inputs();
-            if next == until && !inputs_changed {
+            let devices_changed = self.sync_device_inputs();
+            if next == until && !inputs_changed && !devices_changed {
                 return Ok(());
             }
         }
@@ -672,6 +749,9 @@ impl Board {
             .map_err(|error| format!("{part}: {error}"))?;
         self.apply_device_actions(device, actions);
         self.update_loads();
+        self.solve()?;
+        self.sync_inputs();
+        self.sync_device_inputs();
         self.solve()?;
         self.sync_inputs();
         Ok(())
