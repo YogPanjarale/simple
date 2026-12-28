@@ -1,0 +1,129 @@
+use crate::elf::Image;
+use crate::time::Ps;
+
+/// A voltage source behind a series resistance, in volts and ohms.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Source {
+    pub volts: f64,
+    pub ohms: f64,
+}
+
+/// The output driver and optional independent pull of one pad.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pad {
+    /// The active output stage, or `None` for high impedance.
+    pub drive: Option<Source>,
+    /// A separate pull-up or pull-down source, if fitted.
+    pub pull: Option<Source>,
+}
+
+/// A board-visible event produced by a chip.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event {
+    Pad { pin: u8, pad: Pad },
+}
+
+/// An event stamped when it happened, rather than when it was drained.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stamped {
+    pub t: Ps,
+    pub event: Event,
+}
+
+/// Why a chip stopped before or at the requested time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunStop {
+    Until,
+    Pad(u8),
+    Waiting,
+}
+
+/// The time reached and reason for ending a run slice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Run {
+    pub at: Ps,
+    pub stop: RunStop,
+}
+
+/// The allowed supply range in volts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Supply {
+    pub min: f64,
+    pub max: f64,
+}
+
+/// The importance of a diagnostic finding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Note,
+    Warning,
+    Error,
+}
+
+/// A timed diagnostic with a stable code and optional program address.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finding {
+    pub t: Ps,
+    pub pc: Option<u32>,
+    pub severity: Severity,
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl Finding {
+    /// Creates a diagnostic with no known program address.
+    pub fn new(t: Ps, severity: Severity, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            t,
+            pc: None,
+            severity,
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+/// The object-safe electrical and scheduling contract between a board and chip.
+/// Time never moves backwards. After `RunStop::Waiting`, `Run.at` is still the
+/// chip's time; a later input or `run` call may use a later time.
+pub trait Chip: Send {
+    /// Advances to `until`, or stops early for a watched pad or external input.
+    fn run(&mut self, until: Ps) -> Run;
+    /// Returns the next autonomous action time, or `NEVER` when externally driven.
+    fn wake(&self) -> Ps;
+    /// Selects pads that end a run immediately after changing.
+    fn stop_on(&mut self, _pins: u128) -> bool {
+        false
+    }
+    /// Returns the electrical output state of a pad.
+    fn pad(&self, pin: u8) -> Pad;
+    /// Applies the analog voltage present on a pad at a given time.
+    fn set_pad(&mut self, t: Ps, pin: u8, volts: f64);
+    /// Returns the number of named pads.
+    fn pad_count(&self) -> usize;
+    /// Returns a pad's datasheet name.
+    fn pad_name(&self, pin: u8) -> Option<&'static str>;
+    /// Finds a pad number by its exact datasheet name.
+    fn pad_by_name(&self, name: &str) -> Option<u8> {
+        (0..self.pad_count())
+            .find(|pin| self.pad_name(*pin as u8) == Some(name))
+            .map(|pin| pin as u8)
+    }
+    /// Returns the allowed range for an indexed supply, if present.
+    fn supply(&self, index: u8) -> Option<Supply>;
+    /// Applies volts to a supply; index 0 is the main supply and later indexes
+    /// follow the chip model's documented order.
+    fn set_supply(&mut self, t: Ps, index: u8, volts: f64);
+    /// Returns mean current in amps for the same supply indexes as `set_supply`.
+    fn current(&mut self, index: u8) -> f64;
+    /// Switches chip power on or off.
+    fn power(&mut self, t: Ps, on: bool);
+    /// Asserts or releases the external reset input.
+    fn reset(&mut self, t: Ps, asserted: bool);
+    /// Loads a parsed firmware image into the chip.
+    fn load(&mut self, image: &Image) -> Result<(), String>;
+    /// Removes and returns all pending events in time order.
+    fn drain_events(&mut self) -> Vec<Stamped>;
+    /// Removes and returns all pending findings in time order.
+    fn drain_findings(&mut self) -> Vec<Finding>;
+}

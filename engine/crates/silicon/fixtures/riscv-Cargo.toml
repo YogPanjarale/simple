@@ -1,0 +1,21 @@
+[package]
+name = "rust-hal"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+c3 = ["esp-hal/esp32c3", "esp-bootloader-esp-idf/esp32c3"]
+c6 = ["esp-hal/esp32c6", "esp-bootloader-esp-idf/esp32c6"]
+
+[dependencies]
+esp-hal = { version = "=1.0.0", features = ["unstable"] }
+esp-bootloader-esp-idf = "=0.4.0"
+critical-section = "1"
+
+[profile.release]
+opt-level = "s"
+debug = "line-tables-only"
+lto = "fat"
+codegen-units = 1
+
+[workspace]

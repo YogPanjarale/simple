@@ -1,0 +1,37 @@
+readelf -l
+
+Elf file type is EXEC (Executable file)
+Entry point 0x42010072
+There are 9 program headers, starting at offset 52
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  LOAD           0x004000 0x40380000 0x40380000 0x009f8 0x009f8 R E 0x1000
+  LOAD           0x000000 0x3fc80000 0x3fc80000 0x00000 0x009f8 R   0x1000
+  LOAD           0x0039f8 0x3fc809f8 0x3fc809f8 0x00200 0x0032c RW  0x1000
+  LOAD           0x001020 0x3c000020 0x3c000020 0x02238 0x02238 R   0x1000
+  LOAD           0x000020 0x42000020 0x42000020 0x00000 0x10000 R   0x1000
+  LOAD           0x005020 0x42010020 0x42010020 0x052c8 0x052c8 R E 0x1000
+  LOAD           0x000d24 0x3fc80d24 0x3fc80d24 0x00000 0x4d6dc R   0x1000
+  GNU_STACK      0x000000 0x00000000 0x00000000 0x00000 0x00000 RW  0
+  RISCV_ATTRIBUT 0x00b518 0x00000000 0x00000000 0x00036 0x00000 R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .trap .rwtext
+   01     .rwdata_dummy
+   02     .data .bss
+   03     .rodata_desc .rodata
+   04     .rotext_dummy
+   05     .text
+   06     .noinit .stack
+   07
+   08     .riscv.attributes
+nm -n --defined-only (selected)
+40380000 T _trap_section_origin
+40380080 T Trap1
+addr2line -f entry
+$xrv32i2p1_m2p0_zmmul1p0
+??:?
+
+This fixture has no .debug_line section. It checks loading and symbols, not source-line lookup.

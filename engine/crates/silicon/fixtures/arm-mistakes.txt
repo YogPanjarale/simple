@@ -1,0 +1,28 @@
+readelf -l
+
+Elf file type is EXEC (Executable file)
+Entry point 0x100001e9
+There are 4 program headers, starting at offset 52
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  LOAD           0x001000 0x10000000 0x10000000 0x028d4 0x028d4 R E 0x1000
+  LOAD           0x0040c0 0x200000c0 0x100028d4 0x00280 0x00280 R E 0x1000
+  LOAD           0x000000 0x20000000 0x20000000 0x00000 0x009b8 RW  0x1000
+  LOAD           0x000000 0x20040000 0x20040000 0x00000 0x00800 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .boot2 .text .rodata .binary_info
+   01     .data
+   02     .ram_vector_table .bss
+   03     .stack1_dummy
+nm -n --defined-only (main)
+10000461 T main
+addr2line -f addresses
+read_nowhere
+/builds/xy/faultline/engine/fixtures/rp2/src/mistakes.c:16
+deeper
+/builds/xy/faultline/engine/fixtures/rp2/src/mistakes.c:18
+main
+/builds/xy/faultline/engine/fixtures/rp2/src/mistakes.c:35
