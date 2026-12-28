@@ -17,6 +17,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "debug"
+version = "0.1.0"
+dependencies = [
+ "rp2",
+ "silicon",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -50,6 +58,14 @@ dependencies = [
 name = "riscv"
 version = "0.1.0"
 dependencies = [
+ "silicon",
+]
+
+[[package]]
+name = "rp2"
+version = "0.1.0"
+dependencies = [
+ "arm",
  "silicon",
 ]
 

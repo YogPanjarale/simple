@@ -107,7 +107,7 @@ pub struct Cpu<C: ChipCsrs = NoChipCsrs> {
     pub(crate) extensions: Extensions,
     pub(crate) mcycle_offset: u64,
     waiting: bool,
-    stop_at: Option<u32>,
+    stop_at: Vec<u32>,
     /// The breakpoint at `pc` has been reported; the next step passes it.
     reported: bool,
     decoded: Box<[Decoded; DECODED]>,
@@ -138,7 +138,7 @@ impl<C: ChipCsrs> Cpu<C> {
             chip,
             mcycle_offset: 0,
             waiting: false,
-            stop_at: None,
+            stop_at: Vec::new(),
             reported: false,
             // All zeros is the defined illegal instruction, so this entry is true.
             decoded: Box::new([Decoded { word: 0, instr: None }; DECODED]),
@@ -504,7 +504,7 @@ impl<C: ChipCsrs> Processor for Cpu<C> {
         }
 
         let pc = self.pc;
-        if self.stop_at == Some(pc) && !self.reported {
+        if self.stop_at.contains(&pc) && !self.reported {
             self.reported = true;
             return Stop::Breakpoint { pc };
         }
@@ -568,8 +568,8 @@ impl<C: ChipCsrs> Processor for Cpu<C> {
         self.reported = false;
     }
 
-    fn stop_at(&mut self, address: Option<u32>) {
-        self.stop_at = address;
+    fn stop_at(&mut self, addresses: &[u32]) {
+        self.stop_at = addresses.to_vec();
     }
 }
 

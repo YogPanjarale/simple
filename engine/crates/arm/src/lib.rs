@@ -73,7 +73,7 @@ pub struct Cpu {
     exclusive: Option<u32>,
     sleep: Sleep,
     lockup: Option<Stop>,
-    stop_at: Option<u32>,
+    stop_at: Vec<u32>,
     /// The breakpoint at `pc` has been reported; the next step passes it.
     reported: bool,
     /// Cycles of the instruction under way.
@@ -108,7 +108,7 @@ impl Cpu {
             exclusive: None,
             sleep: Sleep::Awake,
             lockup: None,
-            stop_at: None,
+            stop_at: Vec::new(),
             reported: false,
             cost: 0,
             nvic: Nvic::new(),
@@ -121,7 +121,7 @@ impl Cpu {
 
     /// Resets the core and reads stack pointer and start address from the vector table. Time goes on.
     pub fn reset(&mut self, bus: &mut impl Bus, vector_table: u32) {
-        let (cycles, stop_at) = (self.cycles, self.stop_at);
+        let (cycles, stop_at) = (self.cycles, std::mem::take(&mut self.stop_at));
         *self = Cpu::new(self.config.clone());
         self.cycles = cycles;
         self.stop_at = stop_at;
@@ -296,7 +296,7 @@ impl Processor for Cpu {
         }
 
         let pc = self.pc;
-        if self.stop_at == Some(pc) && !self.reported {
+        if self.stop_at.contains(&pc) && !self.reported {
             self.reported = true;
             return Stop::Breakpoint { pc };
         }
@@ -378,7 +378,7 @@ impl Processor for Cpu {
         self.reported = false;
     }
 
-    fn stop_at(&mut self, address: Option<u32>) {
-        self.stop_at = address;
+    fn stop_at(&mut self, addresses: &[u32]) {
+        self.stop_at = addresses.to_vec();
     }
 }

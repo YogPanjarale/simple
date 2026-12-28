@@ -36,6 +36,20 @@ pub enum RunStop {
     Until,
     Pad(u8),
     Waiting,
+    /// Only with a debugger: this core stands still, and everything else with it.
+    Halted {
+        core: u8,
+        by: Halt,
+    },
+}
+
+/// What a debugger is told about a halt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Halt {
+    /// A breakpoint, or the end of a single step.
+    Breakpoint,
+    /// A fault; the next instruction is the first of its handler.
+    Fault,
 }
 
 /// The time reached and reason for ending a run slice.
