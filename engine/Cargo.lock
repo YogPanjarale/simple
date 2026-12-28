@@ -10,6 +10,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "board"
+version = "0.1.0"
+dependencies = [
+ "copper",
+ "serde_json",
+ "silicon",
+ "solver",
+]
+
+[[package]]
 name = "copper"
 version = "0.1.0"
 dependencies = [

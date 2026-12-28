@@ -1,0 +1,11 @@
+[package]
+name = "board"
+version = "0.1.0"
+edition = "2024"
+description = "Circuit boards, their parts and the chips connected to them"
+
+[dependencies]
+copper = { path = "../copper" }
+serde_json = "1"
+silicon = { path = "../silicon" }
+solver = { path = "../solver" }

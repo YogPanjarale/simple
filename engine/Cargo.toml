@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/arm", "crates/copper", "crates/debug", "crates/esp", "crates/riscv", "crates/rp2", "crates/silicon", "crates/solver", "crates/xtensa"]
+members = ["crates/arm", "crates/board", "crates/copper", "crates/debug", "crates/esp", "crates/riscv", "crates/rp2", "crates/silicon", "crates/solver", "crates/xtensa"]
 resolver = "2"
 
 # Lets the compiler join small functions across crates.
