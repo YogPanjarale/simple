@@ -1,6 +1,7 @@
 //! ESP32-C3: clocks and resets (SYSTEM), and the always-on domain (RTC_CNTL)
 //! with its counter, watchdog, brownout detector and sleep sequencer, and the register map.
 
+use crate::hmac::Hmac;
 use crate::low::{Bod, BodCfg, Domain, Rwdt, SlowTimer, WdtCfg};
 use crate::misc::Analog;
 use crate::reg::{Field, Regs};
@@ -476,6 +477,7 @@ const GATES: &[(u32, u32, Field)] = &[
     (0x6003a, 1, SYSTEM_CRYPTO_AES_CLK_EN),
     (0x6003b, 1, SYSTEM_CRYPTO_SHA_CLK_EN),
     (0x6003c, 1, SYSTEM_CRYPTO_RSA_CLK_EN),
+    (0x6003e, 1, SYSTEM_CRYPTO_HMAC_CLK_EN),
     (0x6003f, 1, SYSTEM_DMA_CLK_EN),
     (0x60040, 0, SYSTEM_APB_SARADC_CLK_EN),
 ];
@@ -490,10 +492,16 @@ impl Soc {
         match a >> 12 {
             0x60000 => self.uart[0].read(s, &mut self.pins, off),
             0x60010 => self.uart[1].read(s, &mut self.pins, off),
+            0x60013 if off < 0x200 => self.i2c.read(s, off),
+            0x6002b if off < 0x100 => self.twai[0].read(s, off),
             0x60002 if off < 0x400 => self.mspi.read(s, 1, off),
             0x60003 if off < 0x400 => self.mspi.read(s, 0, off),
             0x60004 if off < 0x800 => self.pins.read(off),
             0x60008 if off < 0x200 => c.read(off),
+            0x60016 if off < 0x100 => self.rmt.read(off),
+            0x60016 if (0x400..0x700).contains(&off) => self.rmt.ram_read(off - 0x400),
+            0x60019 if off < 0x200 => self.ledc.read(s, off),
+            0x60040 if off < 0x400 => self.adc.read(&self.analog, off),
             0x60008 if (0x800..0xa00).contains(&off) => self.efuse.read(off - 0x800),
             0x60009 => self.pins.read_mux(off),
             0x6000e if off < 8 => self.analog.status(off as usize / 4),
@@ -505,7 +513,12 @@ impl Soc {
             0x60023 => self.systimer.read(s, off),
             0x60026 if off == 0xb0 => self.rng.noise(s.now),
             0x60026 if off < 0x400 => c.syscon[off],
+            0x60024 if off < 0x100 => self.spi.read(off),
+            0x6003a => self.aes.read(s, off),
             0x6003b => self.sha.read(s, off),
+            0x6003c => self.rsa.read(s, off),
+            0x6003e => self.hmac.read(off),
+            0x6003f if off < 0x400 => self.dma.read(off),
             0x60043 if off < 0x100 => self.usb.read(s, off),
             0x600c0 if off == SYSTEM_SYSCLK_CONF_REG => {
                 c.sys[off] | SYSTEM_CLK_XTAL_FREQ.put((s.hz.xtal / 1_000_000) as u32)
@@ -535,6 +548,8 @@ impl Soc {
         match page {
             0x60000 => self.uart[0].write(s, &mut self.pins, off, v),
             0x60010 => self.uart[1].write(s, &mut self.pins, off, v),
+            0x60013 if off < 0x200 => self.i2c.write(s, &mut self.pins, off, v),
+            0x6002b if off < 0x100 => self.twai[0].write(s, &mut self.pins, off, v),
             0x60002 if off < 0x400 => self.mspi.write(s, &mut self.mem, &mut self.flash, 1, off, v),
             0x60003 if off < 0x400 => self.mspi.write(s, &mut self.mem, &mut self.flash, 0, off, v),
             0x60004 if off < 0x800 => {
@@ -558,13 +573,22 @@ impl Soc {
             0x6000e if off < 0x100 => {
                 self.store(a).store(off, v);
             }
+            0x60016 if off < 0x100 => self.rmt.write(s, &mut self.pins, off, v),
+            0x60016 if (0x400..0x700).contains(&off) => self.rmt.ram_write(off - 0x400, v),
+            0x60019 if off < 0x200 => self.ledc.write(s, &mut self.pins, off, v),
+            0x60040 if off < 0x400 => self.adc.write(s, off, v),
             0x6001f => self.timg[0].write(s, off, v),
             0x60020 => self.timg[1].write(s, off, v),
             0x60023 => self.systimer.write(s, off, v),
             0x60026 if off < 0x400 => {
                 c.syscon.store(off, v);
             }
-            0x6003b => self.sha.write(s, off, v),
+            0x60024 if off < 0x100 => self.spi.write(s, &mut self.pins, off, v),
+            0x6003a => self.aes.write(s, &mut self.mem, &mut self.dma, off, v),
+            0x6003b => self.sha.write(s, &mut self.mem, &mut self.dma, off, v),
+            0x6003c => self.rsa.write(s, off, v),
+            0x6003e => self.hmac.write(&self.efuse, off, v),
+            0x6003f if off < 0x400 => self.write_dma(off, v),
             0x60043 if off < 0x100 => self.write_usb(off, v),
             0x600c0 => {
                 let effect = c.sys_write(off, v);
@@ -599,11 +623,41 @@ impl Soc {
                 self.timg[n].reset(s, false);
             }
         }
+        if on(0, SYSTEM_I2C_EXT0_RST) {
+            self.i2c.reset(s, &mut self.pins);
+        }
+        if on(0, SYSTEM_TWAI_RST) {
+            self.twai[0].reset(s, &mut self.pins);
+        }
+        if on(0, SYSTEM_RMT_RST) {
+            self.rmt.reset(s, &mut self.pins);
+        }
+        if on(0, SYSTEM_LEDC_RST) {
+            self.ledc.reset(s, &mut self.pins);
+        }
+        if on(0, SYSTEM_APB_SARADC_RST) {
+            self.adc.reset(s);
+        }
         if on(0, SYSTEM_SYSTIMER_RST) {
             self.systimer.reset(s);
         }
+        if on(0, SYSTEM_SPI2_RST) {
+            self.spi.reset(s, &mut self.pins);
+        }
+        if on(1, SYSTEM_DMA_RST) {
+            self.dma.reset(s);
+        }
         if on(1, SYSTEM_CRYPTO_SHA_RST) {
             self.sha.reset(s);
+        }
+        if on(1, SYSTEM_CRYPTO_AES_RST) {
+            self.aes.reset(s);
+        }
+        if on(1, SYSTEM_CRYPTO_RSA_RST) {
+            self.rsa.reset(s);
+        }
+        if on(1, SYSTEM_CRYPTO_HMAC_RST) {
+            self.hmac = Hmac::default();
         }
     }
 }

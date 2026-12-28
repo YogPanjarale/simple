@@ -18,7 +18,7 @@ pub struct Efuse {
 }
 
 /// Fuse value of the converter's comparator trim: 500 above the driver's base.
-const INIT_FUSE: u32 = 500;
+pub const INIT_FUSE: u32 = 500;
 
 /// Reading at the calibration voltage above the driver's base value, the same for every
 /// attenuation (`esp_efuse_rtc_calib.c`).
@@ -153,6 +153,7 @@ pub struct Analog {
 
 pub const BOD: u8 = 0x61;
 pub const BBPLL: u8 = 0x66;
+pub const SAR_ADC: u8 = 0x69;
 
 impl Analog {
     pub fn new() -> Analog {

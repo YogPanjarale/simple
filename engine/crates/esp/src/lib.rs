@@ -1,13 +1,19 @@
 //! Espressif's ESP32-C3 and ESP32-C6: one RISC-V core, started by the chip's own mask ROM.
 
+mod adc;
+mod aes;
 mod assist;
 mod c3;
 mod c6;
 mod csr;
 mod debug;
 mod flash;
+mod gdma;
+mod hmac;
+mod i2c;
 mod image;
 mod intc;
+mod ledc;
 mod low;
 mod misc;
 mod mspi;
@@ -16,13 +22,17 @@ mod pins;
 mod power;
 mod reg;
 mod regs;
+mod rmt;
+mod rsa;
 mod sha;
 mod sleep;
 mod soc;
+mod spi;
 mod sys;
 mod systimer;
 mod timg;
 mod trace;
+mod twai;
 mod uart;
 mod usb;
 
@@ -305,11 +315,19 @@ impl Esp {
             cpu.lines = if self.late { cpu.lines & lines } else { lines };
             cpu.held_back = soc.intc.wakes();
         }
+        if std::mem::take(&mut soc.pins.inputs_changed) {
+            cpu.chip.fast_in = soc.pins.fast_inputs();
+        }
         let (before, at) = (cpu.cycles, cpu.pc);
         (soc.cycle, soc.s.pc) = (before, at);
         let stop = cpu.step(soc);
         self.waiting = stop == Stop::Waiting;
         self.busy += cpu.cycles - before;
+        if std::mem::take(&mut cpu.chip.fast_written) {
+            soc.s.now = soc.clock.time(before);
+            soc.pins.set_fast(&mut soc.s, cpu.chip.fast_out);
+            soc.route();
+        }
         if soc.assist.guard {
             soc.assist.check(&mut soc.s, cpu.x[2], cpu.pc);
         }

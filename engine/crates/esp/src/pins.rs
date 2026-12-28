@@ -118,11 +118,15 @@ pub struct Pins {
     /// IO MUX register of each pad.
     mux: Vec<u32>,
     signals: [bool; SIGNALS],
+    /// Signals whose block has its output stage off.
+    released: [bool; SIGNALS],
     shown: Vec<Pad>,
     /// Pads the board has given a level, and the level.
     wired: u64,
     outside: u64,
     level: u64,
+    /// Volts that the board has put on pads.
+    applied: Vec<f64>,
     /// Voltage of the pads' supply.
     pub supply: f64,
     /// Pads whose output is frozen for sleep.
@@ -131,6 +135,9 @@ pub struct Pins {
     usb: bool,
     /// Level changes that other blocks have not looked at yet.
     pub edges: Vec<(usize, bool)>,
+    /// A level or the way to the input signals changed: the processor has to look again at its
+    /// fast GPIO inputs.
+    pub inputs_changed: bool,
 }
 
 impl Pins {
@@ -148,14 +155,17 @@ impl Pins {
             status: 0,
             mux: vec![0; layout.count],
             signals: [false; SIGNALS],
+            released: [false; SIGNALS],
             shown: vec![Pad::default(); layout.count],
             wired: 0,
             outside: 0,
             level: 0,
+            applied: vec![0.0; layout.count],
             supply: 3.3,
             hold: 0,
             usb: true,
             edges: Vec::new(),
+            inputs_changed: true,
         };
         pins.defaults();
         pins
@@ -172,6 +182,7 @@ impl Pins {
         self.gpio[GPIO_STRAP_REG] = straps;
         (self.out, self.enable, self.status) = (0, 0, 0);
         self.signals = [false; SIGNALS];
+        self.released = [false; SIGNALS];
         for idle in [U0TXD_OUT_IDX, U1TXD_OUT_IDX] {
             self.signals[idle as usize] = true;
         }
@@ -254,7 +265,7 @@ impl Pins {
         let (signal, enabled) = (self.driver(pad)?, self.enable >> pad & 1 != 0);
         let (mut level, mut enable) = match signal == SIG_GPIO_OUT_IDX as usize {
             true => (self.out >> pad & 1 != 0, enabled),
-            false => (self.signals[signal], true),
+            false => (self.signals[signal], !self.released[signal]),
         };
         if self.function(pad) == self.layout.matrix {
             let select = self.gpio[out_select(pad)];
@@ -330,6 +341,7 @@ impl Pins {
     fn set_level(&mut self, pad: usize, high: bool) {
         if high != self.level(pad) {
             self.level ^= 1 << pad;
+            self.inputs_changed = true;
             self.edges.push((pad, high));
         }
     }
@@ -339,8 +351,18 @@ impl Pins {
         let part = volts / self.supply;
         let high = part >= HIGH_FROM || part > LOW_UP_TO && self.level(pad);
         self.wired |= 1 << pad;
+        self.applied[pad] = volts;
         self.outside = self.outside & !(1 << pad) | (high as u64) << pad;
         self.set_level(pad, high);
+    }
+
+    /// The voltage on a pad, as the converter sees it: the board's, else what the level says.
+    pub fn volts(&self, pad: usize) -> f64 {
+        match self.wired >> pad & 1 != 0 {
+            true => self.applied[pad],
+            false if self.level(pad) => self.supply,
+            false => 0.0,
+        }
     }
 
     /// The level on a pad, whether anybody can read it or not.
@@ -356,9 +378,19 @@ impl Pins {
 
     /// A peripheral gives its output signal a level.
     pub fn set(&mut self, sys: &mut Sys, signal: u8, high: bool) {
-        if std::mem::replace(&mut self.signals[signal as usize], high) == high {
-            return;
+        if std::mem::replace(&mut self.signals[signal as usize], high) != high {
+            self.update_signal(sys, signal);
         }
+    }
+
+    /// A peripheral turns the output stage behind one of its signals off or on.
+    pub fn release(&mut self, sys: &mut Sys, signal: u8, off: bool) {
+        if std::mem::replace(&mut self.released[signal as usize], off) != off {
+            self.update_signal(sys, signal);
+        }
+    }
+
+    fn update_signal(&mut self, sys: &mut Sys, signal: u8) {
         for pad in 0..self.count {
             if self.driver(pad) == Some(signal as usize) {
                 self.update(sys, pad);
@@ -393,6 +425,24 @@ impl Pins {
         };
         let routed = self.layout.in_matrix.on(self.in_register(signal));
         level ^ (routed && self.layout.in_inverted.on(self.in_register(signal)))
+    }
+
+    // Fast GPIO of the processor
+
+    /// Gives the eight output signals of the processor their levels.
+    pub fn set_fast(&mut self, sys: &mut Sys, levels: u8) {
+        for line in 0..8 {
+            self.set(sys, CPU_GPIO_OUT0_IDX + line, levels >> line & 1 != 0);
+        }
+    }
+
+    pub fn fast_inputs(&self) -> u8 {
+        // A line that no pad feeds through the matrix reads as 0.
+        (0..8).fold(0, |levels, line| {
+            let signal = CPU_GPIO_IN0_IDX + line;
+            let routed = self.layout.in_matrix.on(self.in_register(signal));
+            levels | ((routed && self.input(signal)) as u8) << line
+        })
     }
 
     // Interrupts of the pads
@@ -494,6 +544,7 @@ impl Pins {
         let (settings, output) = (pad_of(GPIO_PIN0_REG), pad_of(GPIO_FUNC0_OUT_SEL_CFG_REG));
         if (GPIO_FUNC0_IN_SEL_CFG_REG..GPIO_FUNC0_OUT_SEL_CFG_REG).contains(&offset) {
             self.gpio[offset] = value & 0xff;
+            self.inputs_changed = true;
             return;
         }
         self.gpio.store(offset, value);
@@ -525,6 +576,7 @@ impl Pins {
         let pad = offset.checked_sub(4).map(|offset| offset as usize / 4);
         if let Some(pad) = pad.filter(|&pad| pad < self.count) {
             self.mux[pad] = value;
+            self.inputs_changed = true;
             self.update(sys, pad);
             self.sense_levels();
         }

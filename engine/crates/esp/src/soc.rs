@@ -1,11 +1,17 @@
 //! Everything around the processor: address map, resets, clocks, sleep, and the wiring between
 //! peripherals and pads.
 
+use crate::adc::{DmaSample, SarAdc};
+use crate::aes::Aes;
 use crate::assist::Assist;
 use crate::c3::{Effect, C3};
 use crate::c6::C6;
 use crate::flash::Flash;
+use crate::gdma::{Gdma, Peripheral};
+use crate::hmac::Hmac;
+use crate::i2c::I2c;
 use crate::intc::Intc;
+use crate::ledc::Ledc;
 use crate::low::Domain;
 use crate::misc::{rtc_crc, Analog, Efuse, Rng, BOD};
 use crate::mspi::Mspi;
@@ -13,11 +19,15 @@ use crate::pins::Pins;
 use crate::power::{Level, Mode};
 use crate::reg::Regs;
 use crate::regs::*;
+use crate::rmt::{self, Rmt};
+use crate::rsa::Rsa;
 use crate::sha::Sha;
 use crate::sleep::{Sleep, Wake};
+use crate::spi::Spi;
 use crate::sys::{Model, Scope, Source, Sys};
 use crate::systimer::SysTimer;
 use crate::timg::Timg;
+use crate::twai::Twai;
 use crate::uart::Uart;
 use crate::usb::Usb;
 use silicon::chip::Severity;
@@ -65,7 +75,18 @@ pub struct Soc {
     pub timg: [Timg; 2],
     pub uart: [Uart; 2],
     pub usb: Usb,
+    pub i2c: I2c,
+    /// The C3 has only the first.
+    pub twai: [Twai; 2],
+    pub ledc: Ledc,
+    pub rmt: Rmt,
+    pub adc: SarAdc,
+    pub dma: Gdma,
+    pub spi: Spi,
     pub sha: Sha,
+    pub aes: Aes,
+    pub rsa: Rsa,
+    pub hmac: Hmac,
     pub mspi: Mspi,
     pub flash: Flash,
     pub assist: Assist,
@@ -125,7 +146,17 @@ impl Soc {
             timg: [Timg::new(&s, 0), Timg::new(&s, 1)],
             uart: [Uart::new(&s, 0), Uart::new(&s, 1)],
             usb: Usb::new(&s),
+            i2c: I2c::new(&s),
+            twai: [Twai::new(&s, 0), Twai::new(&s, 1)],
+            ledc: Ledc::new(&s),
+            rmt: Rmt::new(&s),
+            adc: SarAdc::new(&s),
+            dma: Gdma::new(&s),
+            spi: Spi::new(&s),
             sha: Sha::new(&s),
+            aes: Aes::new(&s),
+            rsa: Rsa::new(&s),
+            hmac: Hmac::default(),
             mspi: Mspi::new(&s),
             flash: Flash::new(&mut mem, flash),
             assist: Assist::new(&s),
@@ -165,7 +196,17 @@ impl Soc {
                 .iter_mut()
                 .for_each(|timers| timers.reset(s, scope >= Scope::System));
             self.uart.iter_mut().for_each(|uart| uart.reset(s, &mut self.pins));
+            self.dma.reset(s);
+            self.spi.reset(s, &mut self.pins);
             self.sha.reset(s);
+            self.i2c.reset(s, &mut self.pins);
+            self.twai.iter_mut().for_each(|twai| twai.reset(s, &mut self.pins));
+            self.ledc.reset(s, &mut self.pins);
+            self.rmt.reset(s, &mut self.pins);
+            self.adc.reset(s);
+            self.aes.reset(s);
+            self.rsa.reset(s);
+            self.hmac = Hmac::default();
             self.mspi.reset();
             self.efuse.latch();
             self.other.clear();
@@ -221,6 +262,7 @@ impl Soc {
         self.timg.iter_mut().for_each(|timers| timers.retime(s));
         self.uart.iter_mut().for_each(|uart| uart.configure(s));
         low.arm_wdt(s);
+        self.ledc.retime(s, &mut self.pins);
         s.end = true;
     }
 
@@ -258,6 +300,25 @@ impl Soc {
         while !self.pins.edges.is_empty() {
             for (pad, high) in std::mem::take(&mut self.pins.edges) {
                 self.pins.edge_interrupt(pad, high);
+                if self
+                    .i2c
+                    .inputs()
+                    .iter()
+                    .any(|&signal| self.pins.in_pad(signal) == Ok(pad))
+                {
+                    self.i2c.changed(&mut self.s, &mut self.pins);
+                }
+                for twai in &mut self.twai[..self.s.of(1, 2)] {
+                    if self.pins.in_pad(twai.input()) == Ok(pad) {
+                        twai.changed(&mut self.s, &mut self.pins);
+                    }
+                }
+                for n in 0..rmt::CHANNELS {
+                    let signal = self.rmt.signal(n);
+                    if self.pins.in_pad(signal) == Ok(pad) {
+                        self.rmt.edge(&mut self.s, n, self.pins.input(signal));
+                    }
+                }
                 for uart in &mut self.uart {
                     let [rx, cts] = uart.inputs();
                     if self.pins.in_pad(rx) == Ok(pad) {
@@ -267,6 +328,8 @@ impl Soc {
                         uart.cts_changed(&mut self.s, &mut self.pins);
                     }
                 }
+                self.spi
+                    .pad_changed(&mut self.s, &mut self.pins, &mut self.dma, &mut self.mem, pad);
             }
         }
         self.gpio_irq();
@@ -305,8 +368,12 @@ impl Soc {
             Low::C3(_) => 0,
             Low::C6(c) => c.ext1(&|pad| self.pins.level(pad as usize)),
         };
+        // A UART can only wake from light sleep: deep sleep takes its power away.
+        let light = self.sleeping.is_some_and(|sleep| !sleep.deep);
+        let uart = [0, 1].map(|n| light && self.uart[n].wakes());
         let low = self.low.domain();
         Wake {
+            uart,
             gpio: self.pins.wakes() || low.rtc_pads(&|pad| self.pins.level(pad as usize)) != 0,
             timer: low.alarmed(),
             brownout: low.bod().low(),
@@ -363,6 +430,7 @@ impl Soc {
         let s = &mut self.s;
         self.systimer.sleep(s, false);
         self.timg.iter_mut().for_each(|timers| timers.sleep(s, false));
+        self.uart.iter_mut().for_each(Uart::wake_up);
         self.low.domain().woke(s, &self.woke_by);
         if request.deep {
             s.ask_reset(Scope::Core, 5);
@@ -392,10 +460,30 @@ impl Soc {
             Source::Uart1Rx => self.uart[1].rx_due(s, &mut self.pins),
             Source::Uart0Tout => self.uart[0].timeout_due(s),
             Source::Uart1Tout => self.uart[1].timeout_due(s),
+            Source::I2c => self.i2c.fire(s, &mut self.pins),
+            Source::Twai0 => self.twai[0].fire(s, &mut self.pins),
+            Source::Twai1 => self.twai[1].fire(s, &mut self.pins),
             Source::UsbTx => self.usb.fire_tx(s),
             Source::UsbRx => self.usb.fire_rx(s),
             Source::UsbSof => self.usb.fire_sof(s),
+            Source::Dma0 | Source::Dma1 | Source::Dma2 => {
+                let pair = source as usize - Source::Dma0 as usize;
+                self.dma.copy(s, &mut self.mem, pair);
+            }
+            Source::Spi2 => self.spi.fire(s, &mut self.pins, &mut self.dma, &mut self.mem),
             Source::Sha => self.sha.fire(s),
+            Source::Ledc => self.ledc.fire(s, &mut self.pins),
+            Source::Rmt0Tx => self.rmt.tx_due(s, &mut self.pins, 0),
+            Source::Rmt1Tx => self.rmt.tx_due(s, &mut self.pins, 1),
+            Source::Rmt0Rx => self.rmt.idle(s, 0),
+            Source::Rmt1Rx => self.rmt.idle(s, 1),
+            Source::Adc => {
+                if let Some(sample) = self.adc.fire(s, &self.pins, &self.analog) {
+                    self.adc_to_dma(sample);
+                }
+            }
+            Source::Aes => self.aes.fire(s),
+            Source::Rsa => self.rsa.fire(s),
             Source::Brownout => {
                 self.report_brownout();
                 self.low.domain().fire_bod(&mut self.s, &self.analog);
@@ -405,6 +493,24 @@ impl Soc {
         }
         if !self.pins.edges.is_empty() {
             self.route();
+        }
+    }
+
+    /// The digital ADC controller hands a result over, four bytes each.
+    fn adc_to_dma(&mut self, sample: DmaSample) {
+        let bytes = sample.word.to_le_bytes();
+        let end = sample.end_of_frame;
+        self.dma.give(&mut self.s, &mut self.mem, Peripheral::Adc, &bytes, end);
+    }
+
+    pub fn write_dma(&mut self, offset: u32, value: u32) {
+        self.dma.write(&mut self.s, &self.mem, offset, value);
+        // An engine that was started before its list waits for it.
+        let Some(kicked) = self.dma.kicked.take() else { return };
+        if kicked == Peripheral::Sha as u8 {
+            self.sha.feed(&mut self.s, &mut self.mem, &mut self.dma);
+        } else if kicked == Peripheral::Aes as u8 {
+            self.aes.feed(&mut self.s, &mut self.mem, &mut self.dma);
         }
     }
 
