@@ -4,9 +4,12 @@
 //! way `esptool elf2image` does and placed behind a stock second-stage
 //! bootloader and partition table.
 
+use crate::flash::Flash;
 use crate::sha::sha256;
+use crate::soc::FLASH_AT;
 use crate::sys::Model;
 use silicon::elf::Image;
+use silicon::mem::Mem;
 
 pub const APP_AT: u32 = 0x1_0000;
 /// Pages of the flash window that the chips can have. The C3 has the largest only.
@@ -19,11 +22,47 @@ pub fn is_application(bytes: &[u8]) -> bool {
     bytes.len() > 0x24 && bytes[0] == 0xe9 && bytes[0x20..0x24] == DESCRIPTION
 }
 
+/// Puts an ELF file, an application image, or an image of the whole flash from address 0 into the
+/// flash chip. `boot`: the second-stage bootloader for a program that comes without one.
+pub fn install(image: &Image, model: Model, boot: &[u8], flash: &mut Flash, mem: &mut Mem) -> Result<(), String> {
+    let size = flash.size;
+    let too_large = |bytes: usize| format!("the program needs {bytes} bytes of flash, the chip has {size}");
+    let raw = match &image.segments[..] {
+        [only] if only.load < size && image.symbols.is_empty() => Some(only),
+        _ => None,
+    };
+    let app = match raw {
+        Some(raw) if raw.load != 0 || !is_application(&raw.bytes) => {
+            if raw.load as usize + raw.bytes.len() > size as usize {
+                return Err(too_large(raw.load as usize + raw.bytes.len()));
+            }
+            flash.erase_all(mem);
+            mem.load(FLASH_AT + raw.load, &raw.bytes).expect("the size was checked");
+            return Ok(());
+        }
+        Some(raw) => raw.bytes.clone(),
+        None => from_elf(image, model, size >> 20)?,
+    };
+    if app.len() + APP_AT as usize > size as usize {
+        return Err(too_large(app.len() + APP_AT as usize));
+    }
+    flash.erase_all(mem);
+    let mut program = |at: u32, bytes: &[u8]| mem.load(FLASH_AT + at, bytes).expect("the size was checked");
+    // Where the mask ROM looks for the bootloader.
+    let boot_at = if model == Model::Esp32 { 0x1000 } else { 0 };
+    program(boot_at, &bootloader(boot, size >> 20));
+    program(0x8000, &partitions(size));
+    program(APP_AT, &app);
+    Ok(())
+}
+
 /// ESP application image from the loadable segments of an ELF file.
 pub fn from_elf(fw: &Image, model: Model, flash_mb: u32) -> Result<Vec<u8>, String> {
     let mapped = |a: u32| match model {
         Model::C3 => (0x4200_0000..0x4300_0000).contains(&a) || (0x3c00_0000..0x3c80_0000).contains(&a),
         Model::C6 => (0x4200_0000..0x4300_0000).contains(&a),
+        Model::S3 => (0x4200_0000..0x4400_0000).contains(&a) || (0x3c00_0000..0x3e00_0000).contains(&a),
+        Model::Esp32 => (0x400d_0000..0x4040_0000).contains(&a) || (0x3f40_0000..0x3f80_0000).contains(&a),
     };
     let mut segs: Vec<(u32, Vec<u8>)> = vec![];
     let mut all: Vec<_> = fw.segments.iter().filter(|s| !s.bytes.is_empty()).collect();
@@ -48,6 +87,8 @@ pub fn from_elf(fw: &Image, model: Model, flash_mb: u32) -> Result<Vec<u8>, Stri
     img.extend(match model {
         Model::C3 => [5u8, 0],
         Model::C6 => [13, 0],
+        Model::S3 => [9, 0],
+        Model::Esp32 => [0, 0],
     });
     img.extend([0, 0, 0, 0x63, 0, 0, 0, 0, 0, 1]);
     let (mut count, mut sum) = (0u8, 0xefu8);

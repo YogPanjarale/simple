@@ -8,7 +8,7 @@ use crate::regs::*;
 use crate::sys::{Model, Sys};
 use silicon::chip::{Event, Pad, Source as Volts};
 
-const SIGNALS: usize = 129;
+const SIGNALS: usize = 257;
 
 /// Drive strengths in amps, and the voltage left across the driver there: the output is at
 /// least 0.8 VDD. ESP32-C3 data sheet, "DC Characteristics".
@@ -25,6 +25,13 @@ struct Layout {
     count: usize,
     /// IO MUX function that hands the pad to the matrix.
     matrix: u32,
+    /// The value of `out_select` that lets the pad follow GPIO_OUT, `SIG_GPIO_OUT_IDX`.
+    plain: u32,
+    out_select: Field,
+    out_inverted: Field,
+    /// GPIO_ENABLE decides instead of the peripheral.
+    enable_select: Field,
+    enable_inverted: Field,
     in_select: Field,
     in_inverted: Field,
     /// The input signal comes through the matrix.
@@ -34,13 +41,30 @@ struct Layout {
     zero: u32,
     direct: &'static [Direct],
     reset: &'static [(usize, bool, bool)],
+    /// Pads with their pull-down on after reset.
+    pulled_down: &'static [usize],
+    /// Signals that are high while their block does nothing.
+    idle_high: &'static [u8],
     /// D- and D+ of the USB serial port.
-    usb: [usize; 2],
+    usb: Option<[usize; 2]>,
+    /// The first pad without an output stage.
+    outputs: usize,
+    /// First register of each array: settings of the pads, input signals, outputs of the pads.
+    pads_at: u32,
+    inputs_at: u32,
+    outputs_at: u32,
+    /// The pending pads of each interrupt output: registers for the first 32 pads and for the rest.
+    interrupts: &'static [(u32, u32)],
 }
 
 const C3: Layout = Layout {
     count: 22,
     matrix: 1,
+    out_select: c3::GPIO_FUNC0_OUT_SEL,
+    out_inverted: c3::GPIO_FUNC0_OUT_INV_SEL,
+    enable_select: c3::GPIO_FUNC0_OEN_SEL,
+    enable_inverted: c3::GPIO_FUNC0_OEN_INV_SEL,
+    plain: SIG_GPIO_OUT_IDX as u32,
     in_select: c3::GPIO_FUNC0_IN_SEL,
     in_inverted: c3::GPIO_FUNC0_IN_INV_SEL,
     in_matrix: Field(6, 1),
@@ -48,11 +72,20 @@ const C3: Layout = Layout {
     zero: 0x1f,
     direct: C3_DIRECT,
     reset: C3_RESET,
-    usb: [18, 19],
+    pulled_down: &[],
+    usb: Some([18, 19]),
+    outputs: 22,
+    pads_at: GPIO_PIN0_REG,
+    inputs_at: GPIO_FUNC0_IN_SEL_CFG_REG,
+    outputs_at: GPIO_FUNC0_OUT_SEL_CFG_REG,
+    interrupts: &[
+        (GPIO_PCPU_INT_REG, s3::GPIO_PCPU_INT1_REG),
+        (GPIO_PCPU_NMI_INT_REG, s3::GPIO_PCPU_NMI_INT1_REG),
+    ],
+    idle_high: &[U0TXD_OUT_IDX, U1TXD_OUT_IDX],
 };
 const C6: Layout = Layout {
     count: 31,
-    matrix: 1,
     in_select: c6::GPIO_FUNC0_IN_SEL,
     in_inverted: c6::GPIO_FUNC0_IN_INV_SEL,
     in_matrix: Field(7, 1),
@@ -60,7 +93,61 @@ const C6: Layout = Layout {
     zero: 0x3c,
     direct: C6_DIRECT,
     reset: C6_RESET,
-    usb: [12, 13],
+    usb: Some([12, 13]),
+    outputs: 31,
+    ..C3
+};
+/// The pads 22 to 25 do not exist.
+const S3: Layout = Layout {
+    count: 49,
+    matrix: 1,
+    out_select: s3::GPIO_FUNC0_OUT_SEL,
+    out_inverted: s3::GPIO_FUNC0_OUT_INV_SEL,
+    enable_select: s3::GPIO_FUNC0_OEN_SEL,
+    enable_inverted: s3::GPIO_FUNC0_OEN_INV_SEL,
+    plain: 256,
+    in_select: s3::GPIO_FUNC0_IN_SEL,
+    in_inverted: s3::GPIO_FUNC0_IN_INV_SEL,
+    in_matrix: Field(7, 1),
+    one: 0x38,
+    zero: 0x3c,
+    direct: S3_DIRECT,
+    reset: S3_RESET,
+    pulled_down: &[45, 46],
+    idle_high: &[s3::U0TXD_OUT_IDX, s3::U1TXD_OUT_IDX, s3::U2TXD_OUT_IDX],
+    usb: Some([19, 20]),
+    outputs: 49,
+    ..C3
+};
+const ESP32: Layout = Layout {
+    count: 40,
+    matrix: 2,
+    plain: 256,
+    out_select: esp32::GPIO_FUNC0_OUT_SEL,
+    out_inverted: esp32::GPIO_FUNC0_OUT_INV_SEL,
+    enable_select: esp32::GPIO_FUNC0_OEN_SEL,
+    enable_inverted: esp32::GPIO_FUNC0_OEN_INV_SEL,
+    in_select: esp32::GPIO_FUNC0_IN_SEL,
+    in_inverted: esp32::GPIO_FUNC0_IN_INV_SEL,
+    in_matrix: Field(7, 1),
+    one: 0x38,
+    zero: 0x30,
+    direct: ESP32_DIRECT,
+    reset: ESP32_RESET,
+    pulled_down: &[],
+    usb: None,
+    outputs: 34,
+    pads_at: esp32::GPIO_PIN0_REG,
+    inputs_at: esp32::GPIO_FUNC0_IN_SEL_CFG_REG,
+    outputs_at: esp32::GPIO_FUNC0_OUT_SEL_CFG_REG,
+    // Each core has its own.
+    interrupts: &[
+        (esp32::GPIO_ACPU_INT_REG, esp32::GPIO_ACPU_INT1_REG),
+        (esp32::GPIO_ACPU_NMI_INT_REG, esp32::GPIO_ACPU_NMI_INT1_REG),
+        (esp32::GPIO_PCPU_INT_REG, esp32::GPIO_PCPU_INT1_REG),
+        (esp32::GPIO_PCPU_NMI_INT_REG, esp32::GPIO_PCPU_NMI_INT1_REG),
+    ],
+    idle_high: &[esp32::U0TXD_OUT_IDX, esp32::U1TXD_OUT_IDX, esp32::U2TXD_OUT_IDX],
 };
 
 /// Fixed IO MUX functions: pad, function, output signal, input signal.
@@ -92,8 +179,54 @@ const C6_DIRECT: &[Direct] = &[
     (21, 2, Some(c6::FSPICS5_OUT_IDX), None),
 ];
 
+/// `soc/io_mux_reg.h` of the S3. The bus of the flash, GPIO26 to 32, is not listed: it shows no
+/// levels here.
+const S3_DIRECT: &[Direct] = &[
+    (9, 4, Some(s3::FSPIHD_OUT_IDX), Some(s3::FSPIHD_IN_IDX)),
+    (10, 4, Some(s3::FSPICS0_OUT_IDX), Some(s3::FSPICS0_IN_IDX)),
+    (11, 4, Some(s3::FSPID_OUT_IDX), Some(s3::FSPID_IN_IDX)),
+    (12, 4, Some(s3::FSPICLK_OUT_IDX), Some(s3::FSPICLK_IN_IDX)),
+    (13, 4, Some(s3::FSPIQ_OUT_IDX), Some(s3::FSPIQ_IN_IDX)),
+    (14, 4, Some(s3::FSPIWP_OUT_IDX), Some(s3::FSPIWP_IN_IDX)),
+    (33, 2, Some(s3::FSPIHD_OUT_IDX), Some(s3::FSPIHD_IN_IDX)),
+    (34, 2, Some(s3::FSPICS0_OUT_IDX), Some(s3::FSPICS0_IN_IDX)),
+    (35, 2, Some(s3::FSPID_OUT_IDX), Some(s3::FSPID_IN_IDX)),
+    (36, 2, Some(s3::FSPICLK_OUT_IDX), Some(s3::FSPICLK_IN_IDX)),
+    (37, 2, Some(s3::FSPIQ_OUT_IDX), Some(s3::FSPIQ_IN_IDX)),
+    (38, 2, Some(s3::FSPIWP_OUT_IDX), Some(s3::FSPIWP_IN_IDX)),
+    (17, 2, Some(s3::U1TXD_OUT_IDX), None),
+    (18, 2, None, Some(s3::U1RXD_IN_IDX)),
+    (19, 2, Some(s3::U1RTS_OUT_IDX), None),
+    (20, 2, None, Some(s3::U1CTS_IN_IDX)),
+    (43, 0, Some(s3::U0TXD_OUT_IDX), None),
+    (44, 0, None, Some(s3::U0RXD_IN_IDX)),
+];
+
+/// From the IO MUX table of the ESP32 data sheet. The flash bus (GPIO6 to 11) is not listed: its
+/// controllers do not go through here.
+const ESP32_DIRECT: &[Direct] = &[
+    (1, 0, Some(esp32::U0TXD_OUT_IDX), None),
+    (3, 0, None, Some(esp32::U0RXD_IN_IDX)),
+    (2, 1, Some(esp32::HSPIWP_OUT_IDX), Some(esp32::HSPIWP_IN_IDX)),
+    (4, 1, Some(esp32::HSPIHD_OUT_IDX), Some(esp32::HSPIHD_IN_IDX)),
+    (12, 1, Some(esp32::HSPIQ_OUT_IDX), Some(esp32::HSPIQ_IN_IDX)),
+    (13, 1, Some(esp32::HSPID_OUT_IDX), Some(esp32::HSPID_IN_IDX)),
+    (14, 1, Some(esp32::HSPICLK_OUT_IDX), Some(esp32::HSPICLK_IN_IDX)),
+    (15, 1, Some(esp32::HSPICS0_OUT_IDX), Some(esp32::HSPICS0_IN_IDX)),
+    (5, 1, Some(esp32::VSPICS0_OUT_IDX), Some(esp32::VSPICS0_IN_IDX)),
+    (18, 1, Some(esp32::VSPICLK_OUT_IDX), Some(esp32::VSPICLK_IN_IDX)),
+    (19, 1, Some(esp32::VSPIQ_OUT_IDX), Some(esp32::VSPIQ_IN_IDX)),
+    (21, 1, Some(esp32::VSPIHD_OUT_IDX), Some(esp32::VSPIHD_IN_IDX)),
+    (22, 1, Some(esp32::VSPIWP_OUT_IDX), Some(esp32::VSPIWP_IN_IDX)),
+    (23, 1, Some(esp32::VSPID_OUT_IDX), Some(esp32::VSPID_IN_IDX)),
+    (9, 4, None, Some(esp32::U1RXD_IN_IDX)),
+    (10, 4, Some(esp32::U1TXD_OUT_IDX), None),
+    (16, 4, None, Some(esp32::U2RXD_IN_IDX)),
+    (17, 4, Some(esp32::U2TXD_OUT_IDX), None),
+];
+
 /// Pads with their input or pull-up on after reset: pad, input, pull-up. From the pin tables of
-/// the two data sheets.
+/// the data sheets (S3: version 2.2, table 2-1, without the bus of the flash).
 #[rustfmt::skip]
 const C3_RESET: &[(usize, bool, bool)] = &[
     (2, true, false), (3, true, false), (4, true, false), (5, true, false), (6, true, false), (7, true, false),
@@ -105,6 +238,31 @@ const C6_RESET: &[(usize, bool, bool)] = &[
     (15, true, false), (16, false, true), (17, true, true), (18, true, true), (19, true, true), (20, true, true),
     (21, true, true), (22, true, true), (23, true, true),
 ];
+#[rustfmt::skip]
+const S3_RESET: &[(usize, bool, bool)] = &[
+    (0, true, true), (1, true, false), (2, true, false), (3, true, false), (9, true, false), (10, true, false),
+    (11, true, false), (12, true, false), (13, true, false), (14, true, false), (17, true, false), (18, true, false),
+    (33, true, false), (34, true, false), (35, true, false), (36, true, false), (37, true, false), (38, true, false),
+    (39, true, false), (40, true, false), (41, true, false), (42, true, false), (43, true, true), (44, true, true),
+    (45, true, false), (46, true, false), (47, true, false), (48, true, false),
+];
+
+/// The pulls of pads that the RTC domain can reach are its business, see `Pins::rtc`.
+#[rustfmt::skip]
+const ESP32_RESET: &[(usize, bool, bool)] = &[
+    (0, true, false), (1, true, true), (2, true, false), (3, true, true), (4, true, false), (5, true, true),
+    (12, true, false), (13, true, false), (14, true, false), (15, true, false), (16, true, false), (17, true, false),
+    (18, true, false), (19, true, false), (21, true, false), (22, true, false), (23, true, false),
+];
+
+/// What the RTC domain of the S3 or the ESP32 does with one of its pads.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct RtcPad {
+    /// It has taken the pad over from the digital side: the level it drives, if it does.
+    pub taken: Option<Option<bool>>,
+    /// The pulls, up and down, which it sets whoever has the pad.
+    pub pulls: (bool, bool),
+}
 
 pub struct Pins {
     pub count: usize,
@@ -131,6 +289,10 @@ pub struct Pins {
     pub supply: f64,
     /// Pads whose output is frozen for sleep.
     pub hold: u64,
+    /// The pads that the RTC domain of the S3 or the ESP32 has a say in.
+    pub rtc: Vec<Option<RtcPad>>,
+    /// ESP32: the voltage that a converter puts on a pad.
+    pub dac: Vec<Option<f64>>,
     /// The USB pads belong to the USB transceiver.
     usb: bool,
     /// Level changes that other blocks have not looked at yet.
@@ -145,6 +307,8 @@ impl Pins {
         let layout = match sys.model {
             Model::C3 => &C3,
             Model::C6 => &C6,
+            Model::S3 => &S3,
+            Model::Esp32 => &ESP32,
         };
         let mut pins = Pins {
             count: layout.count,
@@ -163,6 +327,8 @@ impl Pins {
             applied: vec![0.0; layout.count],
             supply: 3.3,
             hold: 0,
+            rtc: vec![None; layout.count],
+            dac: vec![None; layout.count],
             usb: true,
             edges: Vec::new(),
             inputs_changed: true,
@@ -176,6 +342,9 @@ impl Pins {
         for &(pad, input, up) in self.layout.reset {
             self.mux[pad] |= FUN_IE.put(input as u32) | FUN_PU.put(up as u32);
         }
+        for &pad in self.layout.pulled_down {
+            self.mux[pad] |= FUN_PD.mask();
+        }
         // The boot mode is sampled at power-up only.
         let straps = self.gpio[GPIO_STRAP_REG];
         self.gpio.reset();
@@ -183,7 +352,7 @@ impl Pins {
         (self.out, self.enable, self.status) = (0, 0, 0);
         self.signals = [false; SIGNALS];
         self.released = [false; SIGNALS];
-        for idle in [U0TXD_OUT_IDX, U1TXD_OUT_IDX] {
+        for &idle in self.layout.idle_high {
             self.signals[idle as usize] = true;
         }
         self.usb = true;
@@ -220,7 +389,8 @@ impl Pins {
         for pad in 0..self.count {
             if self.hold >> pad & 1 == 0 {
                 self.mux[pad] = 0;
-                self.gpio[out_select(pad)] = SIG_GPIO_OUT_IDX as u32;
+                let select = self.out_register(pad);
+                self.gpio[select] = self.layout.plain;
             }
         }
         self.enable = 0;
@@ -249,8 +419,8 @@ impl Pins {
     fn driver(&self, pad: usize) -> Option<usize> {
         let function = self.function(pad);
         if function == self.layout.matrix {
-            let selected = c3::GPIO_FUNC0_OUT_SEL.get(self.gpio[out_select(pad)]);
-            return Some(selected.min(SIG_GPIO_OUT_IDX as u32) as usize);
+            let selected = self.layout.out_select.get(self.gpio[self.out_register(pad)]);
+            return Some(selected.min(self.layout.plain) as usize);
         }
         let direct = self
             .layout
@@ -262,20 +432,24 @@ impl Pins {
 
     /// Level and enable of the output stage.
     fn output(&self, pad: usize) -> Option<bool> {
+        let layout = self.layout;
+        if pad >= layout.outputs {
+            return None;
+        }
         let (signal, enabled) = (self.driver(pad)?, self.enable >> pad & 1 != 0);
-        let (mut level, mut enable) = match signal == SIG_GPIO_OUT_IDX as usize {
+        let (mut level, mut enable) = match signal == layout.plain as usize {
             true => (self.out >> pad & 1 != 0, enabled),
             false => (self.signals[signal], !self.released[signal]),
         };
         if self.function(pad) == self.layout.matrix {
-            let select = self.gpio[out_select(pad)];
-            level ^= c3::GPIO_FUNC0_OUT_INV_SEL.on(select);
-            if c3::GPIO_FUNC0_OEN_SEL.on(select) {
+            let select = self.gpio[self.out_register(pad)];
+            level ^= layout.out_inverted.on(select);
+            if layout.enable_select.on(select) {
                 enable = enabled;
             }
-            enable ^= c3::GPIO_FUNC0_OEN_INV_SEL.on(select);
+            enable ^= layout.enable_inverted.on(select);
         }
-        let open_drain = GPIO_PIN0_PAD_DRIVER.on(self.gpio[GPIO_PIN0_REG + 4 * pad as u32]);
+        let open_drain = GPIO_PIN0_PAD_DRIVER.on(self.settings(pad));
         (enable && !(open_drain && level)).then_some(level)
     }
 
@@ -287,18 +461,21 @@ impl Pins {
                 ohms: PULL_OHMS,
             })
         };
-        if self.usb && self.layout.usb.contains(&pad) {
+        if let Some(usb) = self.layout.usb.filter(|usb| self.usb && usb.contains(&pad)) {
             // The pull-up on D+ tells the computer that a device is there.
-            let pull = if pad == self.layout.usb[1] { pulled(true) } else { None };
+            let pull = if pad == usb[1] { pulled(true) } else { None };
             return Pad { drive: None, pull };
         }
-        let mux = self.mux[pad];
+        let (mux, rtc) = (self.mux[pad], self.rtc[pad]);
+        let pulls = rtc.map_or((FUN_PU.on(mux), FUN_PD.on(mux)), |rtc| rtc.pulls);
+        let output = rtc.and_then(|rtc| rtc.taken).unwrap_or_else(|| self.output(pad));
+        let ohms = DRIVER_VOLTS / DRIVER_AMPS[FUN_DRV.get(mux) as usize];
+        let digital = output.map(|high| Volts { volts: to(high), ohms });
+        // The resistance of a converter's output is not published.
+        let converter = self.dac[pad].map(|volts| Volts { volts, ohms });
         Pad {
-            drive: self.output(pad).map(|high| Volts {
-                volts: to(high),
-                ohms: DRIVER_VOLTS / DRIVER_AMPS[FUN_DRV.get(mux) as usize],
-            }),
-            pull: match (FUN_PU.on(mux), FUN_PD.on(mux)) {
+            drive: converter.or(digital),
+            pull: match pulls {
                 (false, false) => None,
                 (true, false) => pulled(true),
                 (false, true) => pulled(false),
@@ -309,7 +486,7 @@ impl Pins {
     }
 
     /// Works out a pad again after something behind it changed.
-    fn update(&mut self, sys: &mut Sys, pad: usize) {
+    pub fn update(&mut self, sys: &mut Sys, pad: usize) {
         let before = self.shown[pad];
         let wanted = if self.hold >> pad & 1 != 0 {
             before
@@ -399,7 +576,7 @@ impl Pins {
     }
 
     fn in_register(&self, signal: u8) -> u32 {
-        self.gpio[GPIO_FUNC0_IN_SEL_CFG_REG + 4 * signal as u32]
+        self.gpio[self.layout.inputs_at + 4 * signal as u32]
     }
 
     /// The pad an input signal listens to, or its constant level.
@@ -447,11 +624,12 @@ impl Pins {
 
     // Interrupts of the pads
 
-    /// Latched and enabled interrupts of output 0 (normal) or 1 (not maskable).
+    /// Latched and enabled interrupts of output 0 (normal) or 1 (not maskable). On the ESP32 these
+    /// two are the APP CPU's, and 2 and 3 the PRO CPU's.
     pub fn pending(&self, which: u32) -> u64 {
         (0..self.count)
             .filter(|&pad| {
-                let enable = GPIO_PIN0_INT_ENA.get(self.gpio[GPIO_PIN0_REG + 4 * pad as u32]);
+                let enable = GPIO_PIN0_INT_ENA.get(self.settings(pad));
                 self.status >> pad & 1 != 0 && enable >> which & 1 != 0
             })
             .fold(0, |pads, pad| pads | 1 << pad)
@@ -459,7 +637,7 @@ impl Pins {
 
     /// 1 rising, 2 falling, 3 both edges, 4 low, 5 high level.
     fn interrupt_type(&self, pad: usize) -> u32 {
-        GPIO_PIN0_INT_TYPE.get(self.gpio[GPIO_PIN0_REG + 4 * pad as u32])
+        GPIO_PIN0_INT_TYPE.get(self.settings(pad))
     }
 
     /// A level interrupt is latched for as long as the level lasts.
@@ -487,7 +665,7 @@ impl Pins {
     /// Whether a pad has the level that shall end a light sleep.
     pub fn wakes(&self) -> bool {
         (0..self.count).any(|pad| {
-            let config = self.gpio[GPIO_PIN0_REG + 4 * pad as u32];
+            let config = self.settings(pad);
             let kind = GPIO_PIN0_INT_TYPE.get(config);
             GPIO_PIN0_WAKEUP_ENABLE.on(config) && (4..=5).contains(&kind) && self.level(pad) == (kind == 5)
         })
@@ -501,14 +679,26 @@ impl Pins {
             .fold(0, |pads, pad| pads | 1 << pad)
     }
 
+    /// Chips with more than 32 pads have a second word of each kind, all at the same places. On the
+    /// others it is empty.
     pub fn read(&self, offset: u32) -> u32 {
+        let high = |pads: u64| (pads >> 32) as u32;
+        for (which, &(first, second)) in (0..).zip(self.layout.interrupts) {
+            if offset == first {
+                return self.pending(which) as u32;
+            } else if offset == second {
+                return high(self.pending(which));
+            }
+        }
         match offset {
             GPIO_IN_REG => self.inputs() as u32,
+            esp32::GPIO_IN1_REG => high(self.inputs()),
             GPIO_OUT_REG => self.out as u32,
+            esp32::GPIO_OUT1_REG => high(self.out),
             GPIO_ENABLE_REG => self.enable as u32,
+            esp32::GPIO_ENABLE1_REG => high(self.enable),
             GPIO_STATUS_REG => self.status as u32,
-            GPIO_PCPU_INT_REG => self.pending(0) as u32,
-            GPIO_PCPU_NMI_INT_REG => self.pending(1) as u32,
+            esp32::GPIO_STATUS1_REG => high(self.status),
             GPIO_OUT_W1TS_REG | GPIO_OUT_W1TC_REG | GPIO_ENABLE_W1TS_REG | GPIO_ENABLE_W1TC_REG
             | GPIO_STATUS_W1TS_REG | GPIO_STATUS_W1TC_REG => 0,
             _ => self.gpio[offset],
@@ -516,23 +706,38 @@ impl Pins {
     }
 
     pub fn write(&mut self, sys: &mut Sys, offset: u32, value: u32) {
-        let (bits, all) = (value as u64, (1u64 << self.count) - 1);
+        const LOW: u64 = u32::MAX as u64;
+        let all = (1u64 << self.count) - 1;
+        // The value for the first word and for the second one.
+        let (first, second) = (value as u64, (value as u64) << 32 & all);
+        let (out, enable) = (self.out, self.enable);
         match offset {
-            GPIO_OUT_REG => self.drive(sys, bits, self.enable),
-            GPIO_OUT_W1TS_REG => self.drive(sys, self.out | bits, self.enable),
-            GPIO_OUT_W1TC_REG => self.drive(sys, self.out & !bits, self.enable),
-            GPIO_ENABLE_REG => self.drive(sys, self.out, bits),
-            GPIO_ENABLE_W1TS_REG => self.drive(sys, self.out, self.enable | bits),
-            GPIO_ENABLE_W1TC_REG => self.drive(sys, self.out, self.enable & !bits),
-            GPIO_STATUS_REG => self.status = bits & all,
-            GPIO_STATUS_W1TS_REG => self.status |= bits & all,
-            GPIO_STATUS_W1TC_REG => {
-                self.status &= !bits;
-                self.sense_levels();
-            }
+            GPIO_OUT_REG => self.drive(sys, out & !LOW | first, enable),
+            GPIO_OUT_W1TS_REG => self.drive(sys, out | first, enable),
+            GPIO_OUT_W1TC_REG => self.drive(sys, out & !first, enable),
+            esp32::GPIO_OUT1_REG => self.drive(sys, out & LOW | second, enable),
+            esp32::GPIO_OUT1_W1TS_REG => self.drive(sys, out | second, enable),
+            esp32::GPIO_OUT1_W1TC_REG => self.drive(sys, out & !second, enable),
+            GPIO_ENABLE_REG => self.drive(sys, out, enable & !LOW | first),
+            GPIO_ENABLE_W1TS_REG => self.drive(sys, out, enable | first),
+            GPIO_ENABLE_W1TC_REG => self.drive(sys, out, enable & !first),
+            esp32::GPIO_ENABLE1_REG => self.drive(sys, out, enable & LOW | second),
+            esp32::GPIO_ENABLE1_W1TS_REG => self.drive(sys, out, enable | second),
+            esp32::GPIO_ENABLE1_W1TC_REG => self.drive(sys, out, enable & !second),
+            GPIO_STATUS_REG => self.status = self.status & !LOW | first & all,
+            GPIO_STATUS_W1TS_REG => self.status |= first & all,
+            GPIO_STATUS_W1TC_REG => self.acknowledge(first),
+            esp32::GPIO_STATUS1_REG => self.status = self.status & LOW | second,
+            esp32::GPIO_STATUS1_W1TS_REG => self.status |= second,
+            esp32::GPIO_STATUS1_W1TC_REG => self.acknowledge(second),
             GPIO_STRAP_REG => {}
             _ => self.set_up(sys, offset, value),
         }
+    }
+
+    fn acknowledge(&mut self, pads: u64) {
+        self.status &= !pads;
+        self.sense_levels();
     }
 
     /// Registers of single pads and signals.
@@ -541,8 +746,8 @@ impl Pins {
             let pad = offset.checked_sub(first)? as usize / 4;
             (pad < self.count).then_some(pad)
         };
-        let (settings, output) = (pad_of(GPIO_PIN0_REG), pad_of(GPIO_FUNC0_OUT_SEL_CFG_REG));
-        if (GPIO_FUNC0_IN_SEL_CFG_REG..GPIO_FUNC0_OUT_SEL_CFG_REG).contains(&offset) {
+        let (settings, output) = (pad_of(self.layout.pads_at), pad_of(self.layout.outputs_at));
+        if (self.layout.inputs_at..self.layout.outputs_at).contains(&offset) {
             self.gpio[offset] = value & 0xff;
             self.inputs_changed = true;
             return;
@@ -581,8 +786,13 @@ impl Pins {
             self.sense_levels();
         }
     }
-}
 
-fn out_select(pad: usize) -> u32 {
-    GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * pad as u32
+    /// GPIO_PINn: interrupt, open drain.
+    fn settings(&self, pad: usize) -> u32 {
+        self.gpio[self.layout.pads_at + 4 * pad as u32]
+    }
+
+    fn out_register(&self, pad: usize) -> u32 {
+        self.layout.outputs_at + 4 * pad as u32
+    }
 }

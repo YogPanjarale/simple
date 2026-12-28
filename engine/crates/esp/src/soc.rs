@@ -16,10 +16,11 @@ use crate::low::Domain;
 use crate::misc::{rtc_crc, Analog, Efuse, Rng, BOD};
 use crate::mspi::Mspi;
 use crate::pins::Pins;
-use crate::power::{Level, Mode};
+use crate::power::{Level, Mode, RadioState};
+use crate::radio::Radio;
 use crate::reg::Regs;
 use crate::regs::*;
-use crate::rmt::{self, Rmt};
+use crate::rmt::Rmt;
 use crate::rsa::Rsa;
 use crate::sha::Sha;
 use crate::sleep::{Sleep, Wake};
@@ -93,6 +94,7 @@ pub struct Soc {
     pub efuse: Efuse,
     pub analog: Analog,
     pub rng: Rng,
+    pub radio: Radio,
     pub low: Low,
     /// Blocks without a model: what was written reads back.
     other: HashMap<u32, Regs>,
@@ -107,6 +109,8 @@ pub struct Soc {
     clocks_dirty: bool,
 }
 
+/// The ESP32 has a bus of its own, in `esp32`.
+const NOT_HERE: &str = "only chips with one core have this bus";
 const UNSHARED: &str = "the address map has no overlaps";
 
 impl Soc {
@@ -128,6 +132,7 @@ impl Soc {
                 bank(BankKind::Ram, 0x4080_0000, 512 << 10),
                 bank(BankKind::Ram, LOW_RAM_AT, 16 << 10),
             ),
+            Model::S3 | Model::Esp32 => unreachable!("{NOT_HERE}"),
         };
         mem.poke(rom_bank, 0, rom).expect("as large as the bank");
         if model == Model::C3 {
@@ -146,13 +151,13 @@ impl Soc {
             timg: [Timg::new(&s, 0), Timg::new(&s, 1)],
             uart: [Uart::new(&s, 0), Uart::new(&s, 1)],
             usb: Usb::new(&s),
-            i2c: I2c::new(&s),
+            i2c: I2c::new(&s, 0),
             twai: [Twai::new(&s, 0), Twai::new(&s, 1)],
             ledc: Ledc::new(&s),
             rmt: Rmt::new(&s),
             adc: SarAdc::new(&s),
             dma: Gdma::new(&s),
-            spi: Spi::new(&s),
+            spi: Spi::new(&s, 0),
             sha: Sha::new(&s),
             aes: Aes::new(&s),
             rsa: Rsa::new(&s),
@@ -161,11 +166,13 @@ impl Soc {
             flash: Flash::new(&mut mem, flash),
             assist: Assist::new(&s),
             efuse: Efuse::new(&s),
-            analog: Analog::new(),
+            analog: Analog::new(&s),
             rng: Rng::new(),
+            radio: Radio::new(),
             low: match model {
                 Model::C3 => Low::C3(Box::new(C3::new(&s))),
                 Model::C6 => Low::C6(Box::new(C6::new(&s))),
+                Model::S3 | Model::Esp32 => unreachable!("{NOT_HERE}"),
             },
             other: HashMap::new(),
             ram,
@@ -209,6 +216,7 @@ impl Soc {
             self.hmac = Hmac::default();
             self.mspi.reset();
             self.efuse.latch();
+            self.radio.reset(s);
             self.other.clear();
         }
         if scope >= Scope::System {
@@ -278,7 +286,18 @@ impl Soc {
     fn report_brownout(&mut self) {
         if self.low.domain().bod().low() {
             let (volts, limit) = (self.supply, self.analog.bod_level());
-            let message = format!("the supply sank to {volts:.2} V; the brownout detector is set to {limit:.2} V");
+            let mut message = format!("the supply sank to {volts:.2} V; the brownout detector is set to {limit:.2} V");
+            let milliamps = self.level().idle;
+            match self.radio.state() {
+                RadioState::Off => {}
+                RadioState::Listening => {
+                    message += &format!("; this happened while the radio listens (about {milliamps:.0} mA)");
+                }
+                RadioState::Sending(_) => {
+                    message +=
+                        &format!("; this happened while the radio transmits, which takes about {milliamps:.0} mA");
+                }
+            }
             self.s.report(Severity::Error, "brownout", message);
         }
     }
@@ -288,7 +307,10 @@ impl Soc {
         let mode = match self.sleeping {
             Some(sleep) if sleep.deep => Mode::DeepSleep,
             Some(_) => Mode::LightSleep,
-            None => Mode::On { hz: self.s.hz.cpu },
+            None => Mode::On {
+                hz: self.s.hz.cpu,
+                radio: self.radio.state(),
+            },
         };
         Level::of(self.s.model, mode)
     }
@@ -313,7 +335,7 @@ impl Soc {
                         twai.changed(&mut self.s, &mut self.pins);
                     }
                 }
-                for n in 0..rmt::CHANNELS {
+                for n in 0..self.rmt.channels {
                     let signal = self.rmt.signal(n);
                     if self.pins.in_pad(signal) == Ok(pad) {
                         self.rmt.edge(&mut self.s, n, self.pins.input(signal));
@@ -460,7 +482,7 @@ impl Soc {
             Source::Uart1Rx => self.uart[1].rx_due(s, &mut self.pins),
             Source::Uart0Tout => self.uart[0].timeout_due(s),
             Source::Uart1Tout => self.uart[1].timeout_due(s),
-            Source::I2c => self.i2c.fire(s, &mut self.pins),
+            Source::I2c0 => self.i2c.fire(s, &mut self.pins),
             Source::Twai0 => self.twai[0].fire(s, &mut self.pins),
             Source::Twai1 => self.twai[1].fire(s, &mut self.pins),
             Source::UsbTx => self.usb.fire_tx(s),
@@ -484,12 +506,14 @@ impl Soc {
             }
             Source::Aes => self.aes.fire(s),
             Source::Rsa => self.rsa.fire(s),
+            Source::Radio => self.radio.fire(s),
             Source::Brownout => {
                 self.report_brownout();
                 self.low.domain().fire_bod(&mut self.s, &self.analog);
                 self.check_wake(false);
             }
             Source::Wake => self.wake(),
+            _ => unreachable!("{NOT_HERE}"),
         }
         if !self.pins.edges.is_empty() {
             self.route();
@@ -540,18 +564,39 @@ impl Soc {
                 matches!(address >> 12, 0x60098 | 0x60099 | 0x600a9 | 0x600b3)
                     || matches!(address, 0x600a_f000..=0x600a_f7ff | 0x2000_17fc)
             }
+            Model::S3 | Model::Esp32 => unreachable!("{NOT_HERE}"),
         }
     }
 
+    /// MAC, baseband and synthesizer of the radio: Espressif's binary driver is at work itself.
+    fn radio_hardware(&mut self, address: u32) -> bool {
+        let there = match self.s.model {
+            Model::C3 => matches!(
+                address >> 12,
+                0x60005 | 0x60006 | 0x6001c | 0x6001d | 0x60026 | 0x60033..=0x60035
+            ),
+            Model::C6 => matches!(address >> 12, 0x600a0..=0x600a8 | 0x600ad),
+            Model::S3 | Model::Esp32 => unreachable!("{NOT_HERE}"),
+        };
+        if there {
+            self.s.find(Severity::Warning, "radio-needs-elf", 0, || {
+                "the program starts the radio, which works here only at the level of the driver's functions: load the ELF \
+                 file, so that they can be found. The driver will now wait for its hardware for ever"
+                    .into()
+            });
+        }
+        there
+    }
+
     pub fn other_read(&mut self, address: u32) -> u32 {
-        if !self.quiet(address) {
+        if !self.quiet(address) && !self.radio_hardware(address) {
             self.s.unmodelled(address, None);
         }
         self.store(address)[address & 0xffc]
     }
 
     pub fn other_write(&mut self, address: u32, value: u32) {
-        if !self.quiet(address) {
+        if !self.quiet(address) && !self.radio_hardware(address) {
             self.s.unmodelled(address, Some(value));
         }
         self.store(address).store(address & 0xffc, value);
@@ -612,6 +657,7 @@ impl Soc {
         match self.s.model {
             Model::C3 => self.read_c3(address),
             Model::C6 => self.read_c6(address),
+            Model::S3 | Model::Esp32 => unreachable!("{NOT_HERE}"),
         }
     }
 
@@ -672,6 +718,7 @@ impl Bus for Soc {
         match self.s.model {
             Model::C3 => self.write_c3(word, value),
             Model::C6 => self.write_c6(word, value),
+            Model::S3 | Model::Esp32 => unreachable!("{NOT_HERE}"),
         }
         if !self.pins.edges.is_empty() {
             self.route();

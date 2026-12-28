@@ -73,6 +73,14 @@ impl Table {
         static T: OnceLock<Table> = OnceLock::new();
         T.get_or_init(|| Table::parse(include_str!("regs/c6.txt")))
     }
+    pub fn esp32() -> &'static Table {
+        static T: OnceLock<Table> = OnceLock::new();
+        T.get_or_init(|| Table::parse(include_str!("regs/esp32.txt")))
+    }
+    pub fn s3() -> &'static Table {
+        static T: OnceLock<Table> = OnceLock::new();
+        T.get_or_init(|| Table::parse(include_str!("regs/s3.txt")))
+    }
 
     /// Name of the register at an absolute address.
     pub fn name(&self, addr: u32) -> Option<&'static str> {

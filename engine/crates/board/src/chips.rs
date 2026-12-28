@@ -10,7 +10,10 @@ pub fn registry(name: &str) -> Option<Box<dyn Chip>> {
             let rom = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../rp2/rom/rp2040-b2.elf")).ok()?;
             Some(Box::new(rp2::Rp2040::new(&rom, rp2::Parts::PICO).ok()?))
         }
+        "esp32" => Some(Box::new(esp::Esp32::new(3, esp::Parts::default()).ok()?)),
+        "esp32s3" => Some(Box::new(esp::Esp32S3::new(esp::Parts::default()).ok()?)),
         "esp32c3" => Some(Box::new(esp::Esp::new(esp::Model::C3, esp::Parts::default()).ok()?)),
+        "esp32c6" => Some(Box::new(esp::Esp::new(esp::Model::C6, esp::Parts::default()).ok()?)),
         _ => None,
     }
 }

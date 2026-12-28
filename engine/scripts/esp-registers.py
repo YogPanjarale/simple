@@ -9,7 +9,8 @@ Writes
 Names keep their header spelling. `X_REG` is the offset inside its block, a
 field `X` is a (shift, width) pair, `X_IDX` a GPIO matrix signal and `ETS_X` an
 interrupt source. A bare name must mean the same on C3 and C6; where they
-differ the source says `c3::X` or `c6::X`.
+differ the source says `c3::X` or `c6::X`. Names of the ESP32 and
+the ESP32-S3 are always `esp32::X` and `s3::X`.
 
 usage: esp-registers.py [path to ESP-IDF]
 """
@@ -17,7 +18,7 @@ import os, re, subprocess, sys
 
 IDF = sys.argv[1] if len(sys.argv) > 1 else "/opt/esp/idf"
 CRATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../crates/esp/src")
-CHIPS = {"c3": "esp32c3", "c6": "esp32c6"}
+CHIPS = {"c3": "esp32c3", "c6": "esp32c6", "esp32": "esp32", "s3": "esp32s3"}
 SKIP = {"slc_reg.h", "host_reg.h", "hinf_reg.h", "rtc_i2c_reg.h"}
 
 
@@ -32,7 +33,7 @@ class Chip:
         self.macros, self.args, self.enums = {}, {}, {}
         self.attrs = {}  # register -> [(field, access, hi, lo, default)]
         order = []
-        files = sorted(f for f in os.listdir(soc) if f.endswith(".h") and not f.endswith("_struct.h") and f not in SKIP and f != "rtc_io_reg.h")
+        files = sorted(f for f in os.listdir(soc) if f.endswith(".h") and not f.endswith("_struct.h") and f not in SKIP and (f != "rtc_io_reg.h" or target in ("esp32", "esp32s3")))
         for f in files:
             text = open(f"{soc}/{f}", errors="replace").read().replace("\\\n", " ")
             reg = None
@@ -52,6 +53,9 @@ class Chip:
                         order.append(name)
                 elif m[4]:
                     self.attrs.setdefault(reg, []).append((m[4], m[5], int(m[6]), int(m[7] or m[6]), m[8]))
+        # The S3's i2c_reg.h names a base that no header defines.
+        if target == "esp32s3":
+            self.macros.setdefault("DR_REG_I2C_BASE", "DR_REG_I2C_EXT0_BASE" if "DR_REG_I2C_EXT0_BASE" in self.macros else "DR_REG_I2C_EXT_BASE")
         self.regs = order
         intr = open(f"{soc}/interrupts.h").read()
         n = 0
@@ -180,6 +184,9 @@ def main():
                 return ("u32", at[2] - at[1]) if at else ("u32", c.eval(c.macros[n]))
             if n.endswith("_IDX") and n in c.macros:
                 return ("u8", c.eval(c.macros[n]))
+            # Some single bits of the ESP32 come without mask and shift.
+            if m := re.fullmatch(r"\(?\s*BIT\(\s*(\d+)\s*\)\s*\)?", c.macros.get(n, "")):
+                return ("F", (int(m[1]), 1))
             if n + "_S" in c.macros:
                 w = c.eval(c.macros[n + "_V"]).bit_length()
                 return ("F", (c.eval(c.macros[n + "_S"]), w))
@@ -192,12 +199,12 @@ def main():
         for f in files:
             if not f.endswith(".rs") or root.endswith("regs"):
                 continue
-            text = re.sub(r"//.*", "", open(f"{root}/{f}").read())
-            text = re.sub(r'"(\\.|[^"\\])*"', '""', text)
+            # Comments and strings in one pass: a string may contain "//", a comment a quotation mark.
+            text = re.sub(r'''//.*|'"'|"(\\[\s\S]|[^"\\])*"''', '""', open(f"{root}/{f}").read())
             # A file that imports one chip's names means them when unqualified.
-            own = re.search(r"use crate::regs::(c3|c6)::\*", text)
-            for m in re.finditer(r"(?:\b(c3|c6)::)?\b([A-Z][A-Z0-9]+_[A-Za-z0-9_]*[A-Z0-9])\b", text):
-                if m[1] is None and own:
+            own = re.search(r"use crate::regs::(c3|c6|esp32|s3)::\*", text)
+            for m in re.finditer(r"(?:(?<!crate::)\b(c3|c6|esp32|s3)::)?\b([A-Z][A-Z0-9]+_[A-Za-z0-9_]*[A-Z0-9])\b", text):
+                if m[1] is None and own and not text.endswith("regs::", 0, m.start()):
                     if value(chips[own[1]], m[2]):
                         used[own[1]].add(m[2])
                     continue

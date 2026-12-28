@@ -61,6 +61,7 @@ fn bench(model: Model) -> Bench {
     let (gpio, mux) = match model {
         Model::C3 => (0x6000_4000, 0x6000_9000),
         Model::C6 => (0x6009_1000, 0x6009_0000),
+        Model::S3 | Model::Esp32 => unreachable!("these tests are for the RISC-V chips"),
     };
     let through = if model == Model::C3 { 1 << 6 } else { 1 << 7 };
     for (pad, signal) in [(D, 0x41), (Q, 0x40), (WP, 0x43), (HD, 0x42), (CLK, 0x3f), (CS, 0x44)] {
@@ -555,7 +556,7 @@ fn a_slave_uses_dma() {
 /// `fixtures/spi`: polling, DMA, and the phases of a memory through the driver of ESP-IDF. The
 /// first device sends the opposite of what it gets, the second one counts from 0x11 on after a
 /// command, an address and eight dummy bits.
-fn master(mut rig: Rig) {
+fn master<C: Chip>(mut rig: Rig<C>) {
     const MISO: u8 = 2;
     const CLK: u8 = 6;
     const MOSI: u8 = 7;
@@ -563,12 +564,12 @@ fn master(mut rig: Rig) {
     const HALF: usize = 3;
     rig.chip
         .stop_on(1 << CLK | 1 << MOSI | 1 << FULL as u128 | 1 << HALF as u128);
-    let mut levels = [true; 32];
+    let mut levels = [true; 64];
     let (mut heard, mut rises, mut periods) = (0u64, 0, Vec::new());
     let (mut full_clocks, mut last) = (0, 0);
     rig.expect_with("done", 2 * SEC, |chip, event| {
         let Some((pad, Some(level))) = high(event) else { return };
-        let set = |chip: &mut Esp, high: bool| chip.set_pad(event.t, MISO, if high { 3.3 } else { 0.0 });
+        let set = |chip: &mut C, high: bool| chip.set_pad(event.t, MISO, if high { 3.3 } else { 0.0 });
         let before = std::mem::replace(&mut levels[pad as usize], level);
         if !levels[FULL] {
             if pad == MOSI || pad as usize == FULL {
@@ -619,4 +620,9 @@ fn spi_master_c3() {
 #[test]
 fn spi_master_c6() {
     master(Rig::new(Model::C6, "spi-c6.bin"));
+}
+
+#[test]
+fn spi_master_s3() {
+    master(Rig::s3("spi-s3.bin"));
 }

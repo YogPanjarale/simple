@@ -8,7 +8,7 @@ use crate::sys::{periods, Source, Sys};
 use silicon::time::Ps;
 
 /// The product of two numbers of 32-bit digits, the lowest first.
-fn multiply(a: &[u32], b: &[u32]) -> Vec<u32> {
+pub(crate) fn multiply(a: &[u32], b: &[u32]) -> Vec<u32> {
     let mut product = vec![0; a.len() + b.len()];
     for (i, x) in a.iter().enumerate() {
         let mut carry = 0;
@@ -135,7 +135,11 @@ pub struct Rsa {
 impl Rsa {
     pub fn new(s: &Sys) -> Rsa {
         Rsa {
-            irq: s.of(c3::ETS_RSA_INTR_SOURCE, c6::ETS_RSA_INTR_SOURCE),
+            irq: s.each(
+                c3::ETS_RSA_INTR_SOURCE,
+                c6::ETS_RSA_INTR_SOURCE,
+                s3::ETS_RSA_INTR_SOURCE,
+            ),
             memory: vec![0; MEMORY as usize / 4],
             m_prime: 0,
             length: 0,

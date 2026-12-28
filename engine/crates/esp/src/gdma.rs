@@ -1,19 +1,20 @@
-//! General DMA: three receive and three transmit channels that walk linked lists of descriptors.
+//! General DMA: three receive and three transmit channels (five on the S3) that walk linked lists of descriptors.
 //! Peripherals take and give bytes when their own timing says so; the lists are read from memory
 //! at that moment.
 
-use crate::reg::Regs;
+use crate::reg::{Regs, Table};
 use crate::regs::*;
 use crate::sys::{periods, Source, Sys};
 use silicon::chip::Severity;
 use silicon::mem::Mem;
 use std::ops::Range;
 
-/// Trigger numbers of `soc/gdma_channel.h`, the same on both chips.
+/// Trigger numbers of `soc/gdma_channel.h`, the same on every chip.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Peripheral {
     Spi2 = 0,
+    Spi3 = 1,
     Aes = 6,
     Sha = 7,
     Adc = 8,
@@ -35,10 +36,13 @@ const C3_BITS: [&[u8]; 2] = [&[0, 1, 2, 5, 7, 9, 10], &[3, 4, 6, 8, 11, 12]];
 const OWNED_BY_DMA: u32 = 1 << 31;
 const END_OF_FRAME: u32 = 1 << 30;
 
-const PAIRS: usize = 3;
+/// Pairs of channels at most.
+const PAIRS: usize = 5;
 /// Registers of one pair of channels, from the first pair's `GDMA_IN_CONF0`.
 const FIRST: u32 = GDMA_IN_CONF0_CH0_REG;
 const SPAN: u32 = 0xc0;
+/// From a receive channel to the transmit channel of the pair.
+const SIDE: u32 = 0x60;
 /// A list of nothing but empty buffers would go round for ever.
 const MOST_EMPTY: u32 = 1024;
 
@@ -63,6 +67,8 @@ struct Descriptor {
 
 pub struct Gdma {
     c6: bool,
+    s3: bool,
+    pairs: usize,
     r: Regs,
     raw: [[u32; PAIRS]; 2],
     enabled: [[u32; PAIRS]; 2],
@@ -83,7 +89,13 @@ impl Gdma {
     pub fn new(s: &Sys) -> Gdma {
         Gdma {
             c6: s.c6(),
-            r: Regs::new(s.table, "GDMA", 0x400),
+            s3: s.s3(),
+            pairs: s.of_s3(3, PAIRS),
+            // The S3 has the registers of the C3 in another order: `s3_register`.
+            r: match s.s3() {
+                true => Regs::new(Table::c3(), "GDMA", of_pair(FIRST, PAIRS)),
+                false => Regs::new(s.table, "GDMA", 0x400),
+            },
             raw: Default::default(),
             enabled: Default::default(),
             channels: Default::default(),
@@ -93,7 +105,7 @@ impl Gdma {
 
     pub fn reset(&mut self, s: &mut Sys) {
         *self = Gdma::new(s);
-        for pair in 0..PAIRS {
+        for pair in 0..self.pairs {
             s.cancel(moves(pair));
             self.irq(s, pair);
         }
@@ -101,9 +113,10 @@ impl Gdma {
 
     /// The RAM that DMA reaches: `SOC_DMA_LOW` and `SOC_DMA_HIGH` of `soc_caps.h`.
     fn reach(&self) -> Range<u32> {
-        match self.c6 {
-            false => 0x3fc8_0000..0x3fce_0000,
-            true => 0x4080_0000..0x4088_0000,
+        match (self.c6, self.s3) {
+            (true, _) => 0x4080_0000..0x4088_0000,
+            (_, true) => 0x3fc8_8000..0x3fd0_0000,
+            _ => 0x3fc8_0000..0x3fce_0000,
         }
     }
 
@@ -117,6 +130,9 @@ impl Gdma {
         if self.c6 {
             s.set_irq(c6::ETS_DMA_IN_CH0_INTR_SOURCE + pair as u8, on(RX));
             s.set_irq(c6::ETS_DMA_OUT_CH0_INTR_SOURCE + pair as u8, on(TX));
+        } else if self.s3 {
+            s.set_irq(s3::ETS_DMA_IN_CH0_INTR_SOURCE + pair as u8, on(RX));
+            s.set_irq(s3::ETS_DMA_OUT_CH0_INTR_SOURCE + pair as u8, on(TX));
         } else {
             s.set_irq(c3::ETS_DMA_CH0_INTR_SOURCE + pair as u8, on(RX) || on(TX));
         }
@@ -130,7 +146,7 @@ impl Gdma {
     /// The channel connected to a peripheral, if its list is running.
     fn running(&self, side: usize, peripheral: Peripheral) -> Option<usize> {
         let select = [GDMA_IN_PERI_SEL_CH0_REG, GDMA_OUT_PERI_SEL_CH0_REG][side];
-        (0..PAIRS).find(|&pair| {
+        (0..self.pairs).find(|&pair| {
             self.channels[side][pair].on
                 && !self.within_memory(pair)
                 && self.r[of_pair(select, pair)] & 0x3f == peripheral as u32
@@ -345,6 +361,30 @@ impl Gdma {
         (offset < 0x60).then_some((side, (offset % 0x30 / 0x10) as usize, offset & 12))
     }
 
+    /// The same for the S3, where each side of a pair has its own registers.
+    fn s3_interrupt(offset: u32) -> Option<(usize, usize, u32)> {
+        let (pair, side, register) = Self::s3_split(offset)?;
+        (8..0x18).contains(&register).then(|| (side, pair, register - 8))
+    }
+
+    /// Pair, side and register of an offset on the S3.
+    fn s3_split(offset: u32) -> Option<(usize, usize, u32)> {
+        let (pair, rest) = ((offset / SPAN) as usize, offset % SPAN);
+        (pair < PAIRS).then_some((pair, (rest >= SIDE) as usize, rest % SIDE))
+    }
+
+    /// Where the C3 has a register of the S3.
+    fn s3_register(offset: u32) -> Option<u32> {
+        let (pair, side, register) = Self::s3_split(offset)?;
+        let register = match register {
+            0..=7 => register + 0x70,
+            0x18..=0x3b => register + 0x60,
+            0x44 | 0x48 => register + 0x58,
+            _ => return None,
+        };
+        Some(of_pair(register + SIDE * side as u32, pair))
+    }
+
     fn pack(values: [u32; 2]) -> u32 {
         let bits = |side: usize| C3_BITS[side].iter().enumerate();
         [RX, TX].into_iter().fold(0, |all, side| {
@@ -386,6 +426,12 @@ impl Gdma {
     }
 
     pub fn read(&self, offset: u32) -> u32 {
+        if self.s3 {
+            if let Some((side, pair, register)) = Self::s3_interrupt(offset) {
+                return self.interrupt_value(side, pair, register);
+            }
+            return Self::s3_register(offset).map_or(0, |offset| self.read_common(offset));
+        }
         if self.c6 {
             if let Some((side, pair, register)) = Self::c6_interrupt(offset) {
                 return self.interrupt_value(side, pair, register);
@@ -394,6 +440,10 @@ impl Gdma {
             let pair = (offset / 0x10) as usize;
             return Self::pack([RX, TX].map(|side| self.interrupt_value(side, pair, offset & 12)));
         }
+        self.read_common(offset)
+    }
+
+    fn read_common(&self, offset: u32) -> u32 {
         let Some((pair, register)) = Self::pair_register(offset) else {
             return self.r[offset];
         };
@@ -416,6 +466,15 @@ impl Gdma {
     }
 
     pub fn write(&mut self, s: &mut Sys, mem: &Mem, offset: u32, value: u32) {
+        if self.s3 {
+            if let Some((side, pair, register)) = Self::s3_interrupt(offset) {
+                return self.write_interrupt(s, side, pair, register, value);
+            }
+            if let Some(offset) = Self::s3_register(offset) {
+                self.write_common(s, mem, offset, value);
+            }
+            return;
+        }
         if self.c6 {
             if let Some((side, pair, register)) = Self::c6_interrupt(offset) {
                 return self.write_interrupt(s, side, pair, register, value);
@@ -426,6 +485,10 @@ impl Gdma {
                 .into_iter()
                 .for_each(|side| self.write_interrupt(s, side, pair, offset & 12, values[side]));
         }
+        self.write_common(s, mem, offset, value);
+    }
+
+    fn write_common(&mut self, s: &mut Sys, mem: &Mem, offset: u32, value: u32) {
         let old = self.r.store(offset, value);
         let Some((pair, register)) = Self::pair_register(offset) else {
             return;

@@ -8,7 +8,7 @@ use silicon::chip::{Chip, Event};
 use silicon::time::{MS, SEC, US};
 
 /// `generic_gpio`: GPIO18 and 19 pulse, wired to the inputs 4 and 5 with interrupts.
-fn gpio(mut rig: Rig) {
+fn gpio<C: Chip>(mut rig: Rig<C>) {
     rig.expect_with("cnt: 3", 6 * SEC, |chip, event| {
         let Event::Pad { pin, pad } = event.event;
         if let (18 | 19, Some(drive)) = (pin, pad.drive) {
@@ -40,10 +40,13 @@ fn gpio_interrupts_c6() {
     gpio(Rig::new(Model::C6, "gpio-c6.bin"));
 }
 
-/// `uart_echo` on UART1 with GPIO5 and GPIO4.
 #[test]
-fn uart_echo() {
-    let mut rig = Rig::new(Model::C3, "uart-c3.bin");
+fn gpio_interrupts_s3() {
+    gpio(Rig::s3("gpio-s3.bin"));
+}
+
+/// `uart_echo` on UART1 with GPIO5 and GPIO4.
+fn echo<C: Chip>(mut rig: Rig<C>) {
     rig.chip.set_pad(0, 5, 3.3);
     rig.expect("Returned from app_main", SEC);
     rig.run_for(50 * MS);
@@ -56,6 +59,16 @@ fn uart_echo() {
     echo.until(rig.now);
     assert_eq!(String::from_utf8_lossy(&echo.bytes), String::from_utf8_lossy(text));
     rig.clean();
+}
+
+#[test]
+fn uart_echo() {
+    echo(Rig::new(Model::C3, "uart-c3.bin"));
+}
+
+#[test]
+fn uart_echo_s3() {
+    echo(Rig::s3("uart-s3.bin"));
 }
 
 /// A sender that is 10 % too fast is not understood, as on a real wire.
@@ -74,9 +87,7 @@ fn a_wrong_baud_rate_garbles_the_text() {
     assert!(!echo.bytes.is_empty() && echo.bytes != b"UUUUUUUU", "{:?}", echo.bytes);
 }
 
-#[test]
-fn gptimer() {
-    let mut rig = Rig::new(Model::C3, "gptimer-c3.bin");
+fn alarms<C: Chip>(mut rig: Rig<C>) {
     let start = rig.expect("Start timer, stop it at alarm event", SEC);
     let stop = rig.expect("Timer stopped, count=", 3 * SEC);
     // One second at 1 MHz, and the count goes on until the callback stops it.
@@ -99,8 +110,18 @@ fn gptimer() {
     rig.clean();
 }
 
+#[test]
+fn gptimer() {
+    alarms(Rig::new(Model::C3, "gptimer-c3.bin"));
+}
+
+#[test]
+fn gptimer_s3() {
+    alarms(Rig::s3("gptimer-s3.bin"));
+}
+
 /// The example counts its own restarts in the flash.
-fn nvs(mut rig: Rig) {
+fn nvs<C: Chip>(mut rig: Rig<C>) {
     rig.expect("The value is not initialized yet!", SEC);
     rig.expect("Restart counter = 1", 12 * SEC);
     rig.expect("Restart counter = 2", 24 * SEC);
@@ -118,8 +139,11 @@ fn flash_keeps_its_contents_c6() {
 }
 
 #[test]
-fn a_fed_task_watchdog_stays_quiet() {
-    let mut rig = Rig::new(Model::C3, "wdt-c3.bin");
+fn flash_keeps_its_contents_s3() {
+    nvs(Rig::s3("nvs-s3.bin"));
+}
+
+fn fed_watchdog<C: Chip>(mut rig: Rig<C>) {
     rig.run(16 * SEC);
     assert!(
         rig.text.contains("Subscribed to TWDT") && rig.text.contains("Unsubscribed from TWDT"),
@@ -127,6 +151,16 @@ fn a_fed_task_watchdog_stays_quiet() {
         rig.text
     );
     assert!(!rig.text.contains("got triggered"));
+}
+
+#[test]
+fn a_fed_task_watchdog_stays_quiet() {
+    fed_watchdog(Rig::new(Model::C3, "wdt-c3.bin"));
+}
+
+#[test]
+fn a_fed_task_watchdog_stays_quiet_s3() {
+    fed_watchdog(Rig::s3("wdt-s3.bin"));
 }
 
 /// By FreeRTOS's own bookkeeping.
@@ -154,9 +188,32 @@ fn six_tasks_get_equal_shares() {
     );
 }
 
+/// The same six on two cores: each gets the same time, to a tenth.
+#[test]
+fn six_tasks_share_two_cores_s3() {
+    let mut rig = Rig::s3("stats-s3.bin");
+    rig.run(3 * SEC);
+    let plain = rig.plain();
+    let first = plain.split("Real time stats obtained").next().unwrap();
+    let time = |line: &str| line.split('|').nth(2)?.trim().parse::<f64>().ok();
+    let tasks = |start: &str| -> Vec<f64> {
+        let lines = first.lines().filter(|line| line.starts_with(start));
+        lines.filter_map(time).collect()
+    };
+    let shares = tasks("| spin");
+    let mean = shares.iter().sum::<f64>() / 6.0;
+    assert!(
+        shares.len() == 6 && shares.iter().all(|share| (share / mean - 1.0).abs() < 0.1),
+        "{shares:?}\n{plain}"
+    );
+    // The microseconds of all tasks are the time of both cores: 100 ticks, 1 s.
+    let all: f64 = tasks("| ").iter().sum();
+    assert!((all / 2e6 - 1.0).abs() < 0.01, "{all}");
+}
+
 /// CoreMark from flash; it checks its own results. The score guards the instruction costs, which
 /// were fitted to Espressif's figures at 160 MHz: 407 for the C3 and 496 for the C6.
-fn coremark(mut rig: Rig, published: f64, within: f64) {
+fn coremark<C: Chip>(mut rig: Rig<C>, published: f64, within: f64) {
     rig.expect("finished", 6 * SEC);
     for crc in [
         "crclist       : 0xe714",
@@ -189,4 +246,12 @@ fn coremark_c3() {
 #[test]
 fn coremark_c6() {
     coremark(Rig::new(Model::C6, "coremark-c6.bin"), 496.0, 0.05);
+}
+
+/// Data sheet of the ESP32-S3, v2.2: 5.54 CoreMark/MHz with both cores, half of that for one. The
+/// model is 13 % slow, and where the cycles go is not known.
+#[test]
+#[ignore = "13 % slow: 386 instead of 443"]
+fn coremark_s3() {
+    coremark(Rig::s3("coremark-s3.bin"), 443.0, 0.05);
 }

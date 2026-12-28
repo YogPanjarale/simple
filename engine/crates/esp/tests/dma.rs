@@ -15,6 +15,7 @@ fn sources(model: Model) -> [u32; 2] {
     match model {
         Model::C3 => [44, 44],
         Model::C6 => [66, 69],
+        Model::S3 | Model::Esp32 => unreachable!("these tests are for the RISC-V chips"),
     }
 }
 
@@ -78,6 +79,7 @@ fn interrupts_are_raised_masked_and_cleared() {
         let [(rx_enable, rx_bit), (tx_enable, tx_bit)] = match model {
             Model::C3 => [(8, 1 << 1), (8, 1 << 4)],
             Model::C6 => [(8, 1 << 1), (0x38, 1 << 1)],
+            Model::S3 | Model::Esp32 => unreachable!("these tests are for the RISC-V chips"),
         };
         let dma = bench.dma;
         for (source, enable, bit) in [(rx, rx_enable, rx_bit), (tx, tx_enable, tx_bit)] {

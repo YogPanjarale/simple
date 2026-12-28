@@ -1,4 +1,4 @@
-//! Timer groups: one general timer, the main watchdog and, in group 0, the
+//! Timer groups: one general timer (two on the S3), the main watchdog and, in group 0, the
 //! counter that measures the slow clocks against the crystal.
 
 use crate::reg::Regs;
@@ -40,8 +40,19 @@ impl Timg {
         let irq = match (s.model, n) {
             (Model::C6, 0) => vec![c6::ETS_TG0_T0_LEVEL_INTR_SOURCE, c6::ETS_TG0_WDT_LEVEL_INTR_SOURCE],
             (Model::C6, _) => vec![c6::ETS_TG1_T0_LEVEL_INTR_SOURCE, c6::ETS_TG1_WDT_LEVEL_INTR_SOURCE],
-            (_, 0) => vec![c3::ETS_TG0_T0_LEVEL_INTR_SOURCE, c3::ETS_TG0_WDT_LEVEL_INTR_SOURCE],
-            (_, _) => vec![c3::ETS_TG1_T0_LEVEL_INTR_SOURCE, c3::ETS_TG1_WDT_LEVEL_INTR_SOURCE],
+            (Model::S3, 0) => vec![
+                s3::ETS_TG0_T0_LEVEL_INTR_SOURCE,
+                s3::ETS_TG0_T1_LEVEL_INTR_SOURCE,
+                s3::ETS_TG0_WDT_LEVEL_INTR_SOURCE,
+            ],
+            (Model::S3, _) => vec![
+                s3::ETS_TG1_T0_LEVEL_INTR_SOURCE,
+                s3::ETS_TG1_T1_LEVEL_INTR_SOURCE,
+                s3::ETS_TG1_WDT_LEVEL_INTR_SOURCE,
+            ],
+            (Model::C3, 0) => vec![c3::ETS_TG0_T0_LEVEL_INTR_SOURCE, c3::ETS_TG0_WDT_LEVEL_INTR_SOURCE],
+            (Model::C3, _) => vec![c3::ETS_TG1_T0_LEVEL_INTR_SOURCE, c3::ETS_TG1_WDT_LEVEL_INTR_SOURCE],
+            (Model::Esp32, _) => unreachable!("it has timers of its own"),
         };
         let t = vec![
             Timer {
@@ -68,7 +79,9 @@ impl Timg {
 
     pub fn reset(&mut self, s: &mut Sys, flash_boot: bool) {
         *self = Timg::new(s, self.n);
-        s.cancel(self.slot());
+        for i in 0..self.t.len() {
+            s.cancel(self.slot(i));
+        }
         // The main watchdog of group 0 guards flash boot until the bootloader
         // turns that off.
         if !(flash_boot && self.n == 0) {
@@ -82,9 +95,9 @@ impl Timg {
 
     // Timer
 
-    /// Deadline of the timer.
-    fn slot(&self) -> Source {
-        Source::Tg0T0.plus(self.n)
+    /// Deadline of a timer.
+    fn slot(&self, i: usize) -> Source {
+        [Source::Tg0T0, Source::Tg1T0][self.n].plus(i)
     }
     fn conf(&self, i: usize) -> u32 {
         self.r[TIMG_T0CONFIG_REG + STEP * i as u32]
@@ -147,7 +160,7 @@ impl Timg {
 
     fn arm_timer(&mut self, s: &mut Sys, i: usize) {
         let c = self.conf(i);
-        let d = self.slot();
+        let d = self.slot(i);
         if !TIMG_T0_EN.on(c) || !TIMG_T0_ALARM_EN.on(c) || self.asleep {
             return s.cancel(d);
         }

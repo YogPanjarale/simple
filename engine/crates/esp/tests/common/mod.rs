@@ -4,7 +4,7 @@
 pub mod bench;
 pub mod code;
 
-use esp::{Esp, Model, Parts};
+use esp::{Esp, Esp32, Esp32S3, Model, Parts};
 use silicon::chip::{Chip, Event, Finding, Severity, Stamped};
 use silicon::core::Processor;
 use silicon::elf;
@@ -31,6 +31,7 @@ pub fn chip(program: &[u32]) -> Esp {
 /// Reads bytes from a serial line, sampling the voltage in the middle of each bit.
 pub struct Listener {
     pub pin: u8,
+    pub baud: u64,
     high: bool,
     /// Start of the byte under way, and the bits seen of it.
     frame: Option<(Ps, u32, u32)>,
@@ -41,6 +42,7 @@ impl Listener {
     pub fn new(pin: u8) -> Listener {
         Listener {
             pin,
+            baud: BAUD,
             high: true,
             frame: None,
             bytes: Vec::new(),
@@ -49,7 +51,7 @@ impl Listener {
 
     /// Samples everything up to a time at which the level is still the old one.
     pub fn until(&mut self, t: Ps) {
-        let bit = SEC / BAUD;
+        let bit = SEC / self.baud;
         while let Some((start, count, bits)) = self.frame {
             if start + bit * count as u64 + bit / 2 >= t {
                 return;
@@ -78,10 +80,10 @@ impl Listener {
     }
 }
 
-pub struct Rig {
-    pub chip: Esp,
+pub struct Rig<C: Chip = Esp> {
+    pub chip: C,
     pub now: Ps,
-    console: Listener,
+    pub console: Listener,
     pub text: String,
     /// The same as bytes.
     pub heard: Vec<u8>,
@@ -90,15 +92,36 @@ pub struct Rig {
     pub findings: Vec<Finding>,
 }
 
-impl Rig {
+impl Rig<Esp> {
     pub fn new(model: Model, image: &str) -> Rig {
         let mut chip = Esp::new(model, Parts::default()).unwrap();
         chip.load(&elf::raw(&fixture(image), 0)).unwrap();
-        let console = Listener::new(if model == Model::C6 { 16 } else { 21 });
+        Rig::around(chip, if model == Model::C6 { 16 } else { 21 })
+    }
+}
+
+impl Rig<Esp32S3> {
+    pub fn s3(image: &str) -> Rig<Esp32S3> {
+        let mut chip = Esp32S3::new(Parts::default()).unwrap();
+        chip.load(&elf::raw(&fixture(image), 0)).unwrap();
+        Rig::around(chip, 43)
+    }
+}
+
+impl Rig<Esp32> {
+    pub fn esp32(revision: u8, image: &str) -> Rig<Esp32> {
+        let mut chip = Esp32::new(revision, Parts::default()).unwrap();
+        chip.load(&elf::raw(&fixture(image), 0)).unwrap();
+        Rig::around(chip, 1)
+    }
+}
+
+impl<C: Chip> Rig<C> {
+    fn around(chip: C, console: u8) -> Rig<C> {
         Rig {
             chip,
             now: 0,
-            console,
+            console: Listener::new(console),
             text: String::new(),
             heard: Vec::new(),
             events: Vec::new(),
@@ -107,7 +130,7 @@ impl Rig {
     }
 
     /// Runs up to a time and shows every event to `board`, which may answer.
-    pub fn run_with(&mut self, until: Ps, mut board: impl FnMut(&mut Esp, &Stamped)) {
+    pub fn run_with(&mut self, until: Ps, mut board: impl FnMut(&mut C, &Stamped)) {
         while self.now < until {
             self.now = self.chip.run((self.now + MS).min(until)).at.max(self.now);
             self.collect_with(&mut board);
@@ -119,7 +142,7 @@ impl Rig {
         self.collect_with(&mut |_, _| {});
     }
 
-    fn collect_with(&mut self, board: &mut impl FnMut(&mut Esp, &Stamped)) {
+    fn collect_with(&mut self, board: &mut impl FnMut(&mut C, &Stamped)) {
         for event in self.chip.drain_events() {
             board(&mut self.chip, &event);
             self.console.hear(&event);
@@ -161,7 +184,7 @@ impl Rig {
         self.expect_with(what, limit, |_, _| {})
     }
 
-    pub fn expect_with(&mut self, what: &str, limit: Ps, mut board: impl FnMut(&mut Esp, &Stamped)) -> Ps {
+    pub fn expect_with(&mut self, what: &str, limit: Ps, mut board: impl FnMut(&mut C, &Stamped)) -> Ps {
         while !self.text.contains(what) {
             let (text, findings) = (&self.text, &self.findings);
             assert!(

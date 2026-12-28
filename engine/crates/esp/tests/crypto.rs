@@ -16,6 +16,7 @@ fn sources(model: Model) -> [u32; 3] {
     match model {
         Model::C3 => [48, 49, 47],
         Model::C6 => [73, 74, 75],
+        Model::S3 | Model::Esp32 => unreachable!("these tests are for the RISC-V chips"),
     }
 }
 

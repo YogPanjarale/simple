@@ -238,8 +238,10 @@ impl Twai {
     pub fn new(s: &Sys, n: usize) -> Twai {
         let (source, tx, rx, block) = match (s.model, n) {
             (Model::C3, _) => (c3::ETS_TWAI_INTR_SOURCE, c3::TWAI_TX_IDX, c3::TWAI_RX_IDX, ""),
+            (Model::S3, _) => (s3::ETS_TWAI_INTR_SOURCE, s3::TWAI_TX_IDX, s3::TWAI_RX_IDX, ""),
             (Model::C6, 0) => (c6::ETS_TWAI0_INTR_SOURCE, c6::TWAI0_TX_IDX, c6::TWAI0_RX_IDX, "TWAI0"),
             (Model::C6, _) => (c6::ETS_TWAI1_INTR_SOURCE, c6::TWAI1_TX_IDX, c6::TWAI1_RX_IDX, "TWAI0"),
+            (Model::Esp32, _) => unreachable!("not joined to this chip yet"),
         };
         let mut registers = Regs::new(s.table, block, 0x100);
         // The headers of the C3 have no register list: reset values as on the C6.

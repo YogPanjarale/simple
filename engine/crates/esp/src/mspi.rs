@@ -14,8 +14,21 @@ use silicon::time::Ps;
 
 const USR: u32 = 1 << 18;
 
+/// Entries of the table for the S3, and bits of one: `soc/ext_mem_defs.h`.
+const S3_ENTRIES: usize = 512;
+const S3_INVALID: u32 = 1 << 14;
+const S3_EXTERNAL_RAM: u32 = 1 << 15;
+
+/// The two caches of the S3.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cache {
+    Instruction,
+    Data,
+}
+
 pub struct Mspi {
     c6: bool,
+    s3: bool,
     invalid: u32,
     pub spi: [Regs; 2],
     done: Ps,
@@ -23,6 +36,8 @@ pub struct Mspi {
     entries: Vec<u32>,
     /// The cache is on.
     open: bool,
+    /// Whether each core of the S3 gets through each cache.
+    ways: [[bool; 2]; 2],
     page: u32,
     index: u32,
 }
@@ -31,16 +46,18 @@ impl Mspi {
     pub fn new(s: &Sys) -> Mspi {
         let c6 = s.c6();
         let r = Regs::new(s.table, "SPI0", 0x400);
-        let n = s.of(128, 256);
-        let invalid = s.of(1 << 8, 0);
+        let n = s.each(128, 256, S3_ENTRIES);
+        let invalid = s.each(1 << 8, 0, S3_INVALID);
         Mspi {
             c6,
+            s3: s.s3(),
             invalid,
             spi: [r.clone(), r],
             done: 0,
             cache: Regs::new(s.table, "EXTMEM", 0x400),
             entries: vec![invalid; n],
             open: false,
+            ways: [[false; 2]; 2],
             page: 0x1_0000,
             index: 0,
         }
@@ -51,7 +68,7 @@ impl Mspi {
         self.cache.reset();
         self.entries.fill(self.invalid);
         self.page = 0x1_0000;
-        self.open = self.enabled();
+        self.open_up();
         self.done = 0;
     }
 
@@ -61,9 +78,39 @@ impl Mspi {
         if self.c6 {
             self.cache[c6::EXTMEM_L1_CACHE_CTRL_REG] & 3 != 3
                 && !c6::EXTMEM_L1_CACHE_FREEZE_EN.on(self.cache[c6::EXTMEM_L1_CACHE_FREEZE_CTRL_REG])
+        } else if self.s3 {
+            (self.cache[s3::EXTMEM_ICACHE_CTRL_REG] | self.cache[s3::EXTMEM_DCACHE_CTRL_REG]) & 1 != 0
         } else {
             self.cache[c3::EXTMEM_ICACHE_CTRL_REG] & 1 != 0
         }
+    }
+
+    fn open_up(&mut self) {
+        self.open = self.enabled();
+        if self.s3 {
+            // Each cache has a switch, and a bit for each core that cuts it off.
+            let caches = [
+                (s3::EXTMEM_ICACHE_CTRL_REG, s3::EXTMEM_ICACHE_CTRL1_REG),
+                (s3::EXTMEM_DCACHE_CTRL_REG, s3::EXTMEM_DCACHE_CTRL1_REG),
+            ];
+            self.ways = [0, 1]
+                .map(|core| caches.map(|(on, shut)| self.cache[on] & 1 != 0 && self.cache[shut] >> core & 1 == 0));
+        }
+    }
+
+    /// Whether a core of the S3 gets through one of its caches.
+    pub fn is_open(&self, core: usize, cache: Cache) -> bool {
+        self.ways[core][cache as usize]
+    }
+
+    /// Where in the flash the byte is that a core of the S3 sees at `at` in the window of a cache.
+    #[inline]
+    pub fn translate_s3(&self, core: usize, cache: Cache, at: u32) -> Option<u32> {
+        if !self.is_open(core, cache) {
+            return None;
+        }
+        let entry = *self.entries.get((at / self.page) as usize)?;
+        (entry & (S3_INVALID | S3_EXTERNAL_RAM) == 0).then_some((entry & 0x3fff) * self.page + at % self.page)
     }
 
     fn target(&self, e: u32) -> Option<u32> {
@@ -110,6 +157,18 @@ impl Mspi {
                 c6::EXTMEM_L1_CACHE_AUTOLOAD_CTRL_REG => v | 2,
                 _ => v,
             }
+        } else if self.s3 {
+            match off {
+                s3::EXTMEM_DCACHE_SYNC_CTRL_REG => v & !7 | 8,
+                s3::EXTMEM_ICACHE_SYNC_CTRL_REG
+                | s3::EXTMEM_DCACHE_OCCUPY_CTRL_REG
+                | s3::EXTMEM_DCACHE_PRELOAD_CTRL_REG
+                | s3::EXTMEM_ICACHE_PRELOAD_CTRL_REG => v & !1 | 2,
+                s3::EXTMEM_DCACHE_LOCK_CTRL_REG | s3::EXTMEM_ICACHE_LOCK_CTRL_REG => v & !3 | 4,
+                s3::EXTMEM_DCACHE_AUTOLOAD_CTRL_REG | s3::EXTMEM_ICACHE_AUTOLOAD_CTRL_REG => v | 8,
+                s3::EXTMEM_DCACHE_FREEZE_REG | s3::EXTMEM_ICACHE_FREEZE_REG => v & !4 | (v & 1) << 2,
+                _ => v,
+            }
         } else {
             match off {
                 c3::EXTMEM_ICACHE_SYNC_CTRL_REG => v & !1 | 2,
@@ -124,7 +183,7 @@ impl Mspi {
 
     pub fn cache_write(&mut self, s: &mut Sys, off: u32, v: u32) {
         self.cache.store(off, v);
-        self.open = self.enabled();
+        self.open_up();
         s.end = true;
     }
 
@@ -160,8 +219,9 @@ impl Mspi {
                 self.spi[0].store(off, v);
                 self.page = 0x1_0000 >> c6::SPI_MEM_MMU_PAGE_SIZE.get(v);
             }
-            SPI_MEM_INT_CLR_REG => self.spi[n][SPI_MEM_INT_RAW_REG] &= !v,
-            SPI_MEM_FLASH_SUS_CTRL_REG if n == 1 => {
+            s3::SPI_MEM_INT_CLR_REG if self.s3 => self.spi[n][s3::SPI_MEM_INT_RAW_REG] &= !v,
+            SPI_MEM_INT_CLR_REG if !self.s3 => self.spi[n][SPI_MEM_INT_RAW_REG] &= !v,
+            SPI_MEM_FLASH_SUS_CTRL_REG if n == 1 && !self.s3 => {
                 self.spi[1].store(off, v);
                 let (cmd, sus) = (
                     self.spi[1][SPI_MEM_FLASH_SUS_CMD_REG],

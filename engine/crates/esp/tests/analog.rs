@@ -5,7 +5,7 @@ mod common;
 
 use common::code::{RAM, STOP};
 use common::{chip, Rig};
-use esp::{Esp, Model, Parts};
+use esp::{Esp, Esp32S3, Model, Parts};
 use silicon::chip::{Chip, Event, Stamped};
 use silicon::core::Processor;
 use silicon::time::{Ps, MS, SEC, US};
@@ -123,6 +123,7 @@ fn ledc_timer(chip: &mut Esp, model: Model) {
             10 | 10_000 << 4 | 1 << 25
         }
         Model::C6 => 10 | 10_000 << 5 | 1 << 26,
+        Model::S3 | Model::Esp32 => unreachable!("these tests are for the RISC-V chips"),
     };
     put(chip, map.ledc + 0xa0, config);
 }
@@ -589,9 +590,7 @@ fn temperature_sensor_reads_the_die() {
 // Examples of ESP-IDF
 
 /// `ledc_basic`: 4 kHz, half on, on GPIO5.
-#[test]
-fn ledc_basic_example() {
-    let mut rig = Rig::new(Model::C3, "ledc-c3.bin");
+fn ledc_basic<C: Chip>(mut rig: Rig<C>) {
     rig.expect("Returned from app_main", SEC);
     rig.run_for(MS);
     rig.events.clear();
@@ -605,10 +604,18 @@ fn ledc_basic_example() {
     rig.clean();
 }
 
-/// `ledc_fade`: three seconds up to 4000 of 8192 and three down, on GPIO8 and, inverted, on 4.
 #[test]
-fn ledc_fade_example() {
-    let mut rig = Rig::new(Model::C3, "fade-c3.bin");
+fn ledc_basic_example() {
+    ledc_basic(Rig::new(Model::C3, "ledc-c3.bin"));
+}
+
+#[test]
+fn ledc_basic_example_s3() {
+    ledc_basic(Rig::s3("ledc-s3.bin"));
+}
+
+/// `ledc_fade`: three seconds up to 4000 of 8192 and three down, on GPIO8 and, inverted, on 4.
+fn ledc_fade<C: Chip>(mut rig: Rig<C>) {
     let up = rig.expect("1. LEDC fade up to duty = 4000", SEC);
     let down = rig.expect("2. LEDC fade down to duty = 0", 5 * SEC);
     assert!((down - up).abs_diff(3 * SEC) < 20 * MS, "{} ms", (down - up) / MS);
@@ -626,6 +633,16 @@ fn ledc_fade_example() {
     let (inverted, _) = pulses(&edges(&rig.events, 4));
     assert!(inverted.iter().any(|high| near(*high, 250 * US - full)));
     rig.clean();
+}
+
+#[test]
+fn ledc_fade_example() {
+    ledc_fade(Rig::new(Model::C3, "fade-c3.bin"));
+}
+
+#[test]
+fn ledc_fade_example_s3() {
+    ledc_fade(Rig::s3("fade-s3.bin"));
 }
 
 /// Colours of a WS2812 chain from its data pin: a bit is one if the line stays high for more
@@ -648,8 +665,7 @@ fn ws2812(edges: &[(Ps, bool)]) -> Vec<Vec<u8>> {
 }
 
 /// `led_strip`: a rainbow chase on 24 LEDs at GPIO0.
-fn led_strip(model: Model, image: &str) {
-    let mut rig = Rig::new(model, image);
+fn led_strip<C: Chip>(mut rig: Rig<C>) {
     let start = rig.expect("Start LED rainbow chase", SEC);
     rig.run(start + 200 * MS);
     let frames = ws2812(&edges(&rig.events, 0));
@@ -683,43 +699,125 @@ fn led_strip(model: Model, image: &str) {
 
 #[test]
 fn led_strip_c3() {
-    led_strip(Model::C3, "rmt-c3.bin");
+    led_strip(Rig::new(Model::C3, "rmt-c3.bin"));
 }
 
 #[test]
 fn led_strip_c6() {
-    led_strip(Model::C6, "rmt-c6.bin");
+    led_strip(Rig::new(Model::C6, "rmt-c6.bin"));
+}
+
+#[test]
+fn led_strip_s3() {
+    led_strip(Rig::s3("rmt-s3.bin"));
+}
+
+/// `ir_nec_transceiver`: a remote control into GPIO19, as an infrared receiver passes it on (high
+/// at rest), and the example's own frame on its carrier at GPIO18.
+#[test]
+fn infrared_both_ways_s3() {
+    let mut rig = Rig::s3("ir-s3.bin");
+    rig.chip.set_pad(0, 19, 3.3);
+    rig.expect("enable RMT TX and RX channels", SEC);
+    rig.run_for(10 * MS);
+    let send = |rig: &mut Rig<Esp32S3>, marks: &[(u64, u64)]| {
+        for (low, high) in marks {
+            for (level, time) in [(0.0, low), (3.3, high)] {
+                rig.chip.set_pad(rig.now, 19, level);
+                rig.run_for(time * US);
+            }
+        }
+        // 12 ms of rest end the frame; the console needs most of the time.
+        rig.run_for(150 * MS);
+    };
+    let bit = |index: u32| (560, if 0x55aa_12edu32 >> index & 1 != 0 { 1690 } else { 560 });
+    let mut frame = vec![(9000, 4500)];
+    frame.extend((0..32).map(bit));
+    frame.push((560, 0));
+    send(&mut rig, &frame);
+    assert!(rig.text.contains("Address=12ED, Command=55AA"), "{}", rig.text);
+    // More than one block of 48 words.
+    let seen = rig.text.len();
+    let long: Vec<(u64, u64)> = (0..60).map(|index| (100 + index, 200 + index)).collect();
+    send(&mut rig, &long);
+    let low = |line: &str| line.strip_prefix("{0:")?.split('}').next()?.parse::<u64>().ok();
+    let heard: Vec<u64> = rig.text[seen..].lines().filter_map(low).collect();
+    assert!(
+        heard.len() == 60 && heard.iter().zip(&long).all(|(heard, sent)| heard.abs_diff(sent.0) <= 1),
+        "{}",
+        &rig.text[seen..]
+    );
+    // After a second without a frame it sends its own. Every mark is a burst of 38 kHz, a third of
+    // it high.
+    rig.events.clear();
+    rig.run_for(1200 * MS);
+    let (highs, rises) = pulses(&edges(&rig.events, 18));
+    let period = 1e12 / 38e3;
+    let mut marks = vec![rises[0]];
+    for (index, pair) in rises.windows(2).enumerate() {
+        let distance = (pair[1] - pair[0]) as f64;
+        if distance > 2.0 * period {
+            // The end of a mark can cut its last pulse short.
+            marks.push(pair[1]);
+            continue;
+        }
+        assert!((distance / period - 1.0).abs() < 0.01, "{distance}");
+        assert!((highs[index] as f64 / distance - 0.33).abs() < 0.01, "{}", highs[index]);
+    }
+    assert_eq!(marks.len(), 34);
+    // From mark to mark: 13.5 ms, then 1.12 ms for a zero and 2.25 ms for a one.
+    let gaps: Vec<u64> = marks.windows(2).map(|pair| (pair[1] - pair[0]) / US).collect();
+    let is_bit = |gap: &u64| gap.abs_diff(1120) <= 2 || gap.abs_diff(2250) <= 2;
+    assert!(
+        gaps[0].abs_diff(13_500) <= 2 && gaps[1..].iter().all(is_bit),
+        "{gaps:?}"
+    );
+    let bits = gaps[1..].iter().enumerate();
+    let word = bits.fold(0u32, |word, (index, gap)| word | ((*gap > 1700) as u32) << index);
+    assert_eq!(word, 0x3003_0440);
+    rig.clean();
 }
 
 /// `oneshot_read`: calibrated readings are within the converter's step of the voltage.
+fn adc_oneshot<C: Chip>(rig: &mut Rig<C>, pads: [u8; 2]) {
+    rig.chip.set_pad(0, pads[0], 1.234);
+    rig.chip.set_pad(0, pads[1], 0.4);
+    rig.run(2500 * MS);
+    for (channel, wanted) in [("ADC1 Channel[2]", 1234), ("ADC1 Channel[3]", 400)] {
+        calibrated(&rig.plain(), channel, wanted);
+    }
+}
+
+/// All readings of a channel are within the step of the converter.
+fn calibrated(text: &str, channel: &str, wanted: i32) {
+    let reading = |line: &str| {
+        let millivolts = line.split("Voltage: ").nth(1).unwrap();
+        millivolts.trim_end_matches(" mV").parse::<i32>().unwrap()
+    };
+    let readings: Vec<i32> = text
+        .lines()
+        .filter(|line| line.contains(channel) && line.contains("Cali Voltage"))
+        .map(reading)
+        .collect();
+    assert!(
+        !readings.is_empty() && readings.iter().all(|millivolts| (millivolts - wanted).abs() <= 3),
+        "{channel}: {readings:?}\n{text}"
+    );
+}
+
 #[test]
 fn adc_oneshot_example() {
-    let mut rig = Rig::new(Model::C3, "adc-c3.bin");
-    rig.chip.set_pad(0, 2, 1.234);
-    rig.chip.set_pad(0, 3, 0.4);
-    rig.run(2500 * MS);
-    let mut seen = [0; 2];
-    let text = rig.plain();
-    for line in text
-        .lines()
-        .filter(|l| l.contains("ADC1") && l.contains("Cali Voltage"))
-    {
-        let millivolts: i32 = line
-            .split("Voltage: ")
-            .nth(1)
-            .unwrap()
-            .trim_end_matches(" mV")
-            .parse()
-            .unwrap();
-        let (index, wanted) = if line.contains("Channel[2]") {
-            (0, 1234)
-        } else {
-            (1, 400)
-        };
-        assert!((millivolts - wanted).abs() <= 3, "{line}");
-        seen[index] += 1;
-    }
-    assert!(seen[0] > 0 && seen[1] > 0, "{text}");
+    adc_oneshot(&mut Rig::new(Model::C3, "adc-c3.bin"), [2, 3]);
+}
+
+/// Channels 2 and 3 are GPIO3 and GPIO4 here, and the second converter is read as well.
+#[test]
+fn adc_oneshot_example_s3() {
+    let mut rig = Rig::s3("adc-s3.bin");
+    rig.chip.set_pad(0, 11, 2.0);
+    adc_oneshot(&mut rig, [3, 4]);
+    calibrated(&rig.plain(), "ADC2 Channel[0]", 2000);
+    rig.clean();
 }
 
 /// The comparator trim that the driver writes over the analog bus: a code below the one that
@@ -741,17 +839,33 @@ fn adc_trim_code_shifts_the_reading() {
 #[test]
 fn adc_continuous_example() {
     let mut rig = Rig::new(Model::C3, "adcdma-c3.bin");
-    rig.chip.set_pad(0, 2, 0.2);
-    rig.chip.set_pad(0, 3, 0.6);
+    let means = adc_continuous(&mut rig, [(2, 0.2), (3, 0.6)]);
+    for (mean, wanted) in means.into_iter().zip([1030.0, 3090.0]) {
+        assert!((mean / wanted - 1.0).abs() < 0.03, "{mean}, wanted {wanted}");
+    }
+}
+
+/// Here the second voltage is three times the first one: its readings are more than twice as high.
+#[test]
+fn adc_continuous_example_s3() {
+    let mut rig = Rig::s3("adcdma-s3.bin");
+    let [low, high] = adc_continuous(&mut rig, [(3, 0.3), (4, 0.9)]);
+    assert!(high > 2.0 * low, "{low} {high}");
+}
+
+/// The means of the raw readings of channels 2 and 3, with these voltages on their pads.
+fn adc_continuous<C: Chip>(rig: &mut Rig<C>, pads: [(u8, f64); 2]) -> [f64; 2] {
+    for (pad, volts) in pads {
+        rig.chip.set_pad(0, pad, volts);
+    }
     rig.run(700 * MS);
     let text = rig.plain();
-    for (channel, wanted) in [("Channel: 2", 1030.0), ("Channel: 3", 3090.0)] {
+    ["Channel: 2", "Channel: 3"].map(|channel| {
         let readings: Vec<f64> = (text.lines().filter(|line| line.contains(channel)))
             .filter_map(|line| u32::from_str_radix(line.rsplit("Value: ").next()?, 16).ok())
             .map(f64::from)
             .collect();
         assert!(readings.len() > 10, "{text}");
-        let mean = readings.iter().sum::<f64>() / readings.len() as f64;
-        assert!((mean / wanted - 1.0).abs() < 0.03, "{channel}: {mean}");
-    }
+        readings.iter().sum::<f64>() / readings.len() as f64
+    })
 }

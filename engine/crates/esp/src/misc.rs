@@ -57,6 +57,8 @@ impl Efuse {
             put(b1, 114, 4, 0); // v0.0, the revision of the mask ROM used
             put(b1, 120, 3, 0);
             put(b1, 123, 3, 3);
+        } else if s.s3() {
+            put(b1, 114, 3, 2); // v0.2, the revision of the mask ROM used
         } else {
             put(b1, 114, 3, 3); // v0.3, the revision of the mask ROM used
             put(b1, 120, 3, 3);
@@ -71,6 +73,13 @@ impl Efuse {
                 32,
                 0x4c1f_7a51u32.rotate_left(7 * i as u32) ^ 0x9e37_79b9u32.wrapping_mul(i as u32 + 1),
             );
+        }
+        if s.s3() {
+            // Version of the calibration, which has zeros for the rest: the converter of
+            // `s3/sar.rs` is the ideal one that they describe.
+            put(b2, 128, 2, 1);
+            e.latch();
+            return e;
         }
         // Factory calibration of the ADC.
         let (temp, ocode, init, vol) = if c6 { (128, 137, 145, 185) } else { (131, 140, 148, 188) };
@@ -101,6 +110,11 @@ impl Efuse {
                     if hidden { 0 } else { self.blk[b][i as usize] };
             }
         }
+    }
+
+    /// The address for Wi-Fi that Espressif gives every chip.
+    pub fn mac(&self) -> [u8; 6] {
+        std::array::from_fn(|index| (self.blk[1][(5 - index) / 4] >> (8 * ((5 - index) % 4))) as u8)
     }
 
     pub fn wdt_delay(&self) -> u32 {
@@ -139,7 +153,11 @@ impl Efuse {
             EFUSE_INT_CLR_REG => self.r[EFUSE_INT_RAW_REG] &= !v,
             _ => {}
         }
-        let src = s.of(c3::ETS_EFUSE_INTR_SOURCE, c6::ETS_EFUSE_INTR_SOURCE);
+        let src = s.each(
+            c3::ETS_EFUSE_INTR_SOURCE,
+            c6::ETS_EFUSE_INTR_SOURCE,
+            s3::ETS_EFUSE_INTR_SOURCE,
+        );
         s.set_irq(src, self.r[EFUSE_INT_RAW_REG] & self.r[EFUSE_INT_ENA_REG] != 0);
     }
 }
@@ -149,6 +167,7 @@ impl Efuse {
 pub struct Analog {
     cmd: [u32; 16],
     regs: HashMap<(u8, u8), u8>,
+    s3: bool,
 }
 
 pub const BOD: u8 = 0x61;
@@ -156,8 +175,9 @@ pub const BBPLL: u8 = 0x66;
 pub const SAR_ADC: u8 = 0x69;
 
 impl Analog {
-    pub fn new() -> Analog {
+    pub fn new(s: &Sys) -> Analog {
         Analog {
+            s3: s.s3(),
             cmd: [0; 16],
             regs: HashMap::new(),
         }
@@ -206,6 +226,9 @@ impl Analog {
         let code = self.get(BOD, 5) as usize & 7;
         // `CONFIG_ESP_BROWNOUT_DET_LVL_SEL_n` texts in the IDF Kconfig files;
         // codes 0 and 1 are not offered there and continue the series.
+        if self.s3 {
+            return [3.30, 3.30, 3.19, 2.98, 2.84, 2.67, 2.56, 2.44][code];
+        }
         [3.41, 3.34, 3.27, 3.1, 2.92, 2.76, 2.64, 2.51][code]
     }
 }
