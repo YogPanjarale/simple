@@ -1,0 +1,197 @@
+//! Time: how capacitors and coils get from one moment to the next.
+//!
+//! The method is the diagonally implicit Runge-Kutta method with two stages of
+//! Alexander, SIAM Journal on Numerical Analysis 14 (1977), page 1006. It is
+//! of second order, does not ring after a jump as the trapezoidal rule does,
+//! and starts anew from the memories alone, so a change costs no history.
+
+use crate::circuit::{Circuit, GROUND, Kind, Node, Wave};
+use crate::newton::{Error, Moment};
+
+/// Both stages span this part of a step: 1 - 1/sqrt(2), from the paper above.
+const STAGE: f64 = 1.0 - std::f64::consts::FRAC_1_SQRT_2;
+
+/// Allowed error of a step, relative and in volts or amperes: defaults of the
+/// options RELTOL and VNTOL (ngspice manual).
+const STEP_RELATIVE: f64 = 1e-3;
+const STEP_ABSOLUTE: f64 = 1e-6;
+
+/// Caution and limits when a step length is changed: Hairer, Nørsett and
+/// Wanner, "Solving Ordinary Differential Equations I", section II.4.
+const CAUTION: f64 = 0.9;
+const MOST_SHRINKING: f64 = 0.2;
+const MOST_GROWTH: f64 = 5.0;
+
+/// A step without convergence is cut to an eighth, as SPICE does (UCB/ERL M520).
+const CUT: u64 = 8;
+
+/// Picoseconds. Own choice; the error estimate corrects it within a few steps.
+pub(crate) const FIRST_STEP: u64 = 1_000;
+
+/// Fewest steps in one period of a sine. Own choice: a longer step could jump
+/// over a crest that a diode is waiting for.
+const STEPS_PER_PERIOD: f64 = 20.0;
+
+const PICOSECOND: f64 = 1e-12;
+
+impl Circuit {
+    /// Goes to the state that the circuit reaches if nothing changes any more,
+    /// without letting time pass: capacitors full, coils with their final
+    /// current. Without this call they start empty.
+    pub fn settle(&mut self) -> Result<(), Error> {
+        self.prepare();
+        self.solve_far(Moment::Rest)?;
+        for element in 0..self.slots.len() {
+            if self.slots[element].kind.has_memory() {
+                self.slots[element].memory = self.stored(element);
+            }
+        }
+        self.changed = false;
+        Ok(())
+    }
+
+    /// Lets time pass until `until`, in picoseconds. On an error the circuit
+    /// stays at the last time that was solved.
+    pub fn run_to(&mut self, until: u64) -> Result<(), Error> {
+        assert!(
+            until >= self.time,
+            "time runs forward only: {until} is before {}",
+            self.time
+        );
+        if self.changed {
+            self.take_in_change()?;
+        }
+        while self.time < until {
+            let room = self.next_corner().min(until) - self.time;
+            self.step = self.step.min(self.longest_step());
+            let length = self.step.min(room);
+            self.before.clone_from(&self.solution);
+            let (error, shorter) = match self.try_step(length) {
+                Ok((miss, _)) if miss <= 1.0 => {
+                    let next = scaled(length, CAUTION / miss.sqrt());
+                    // A step cut short by `room` says nothing against the longer one.
+                    self.step = if length < self.step { self.step.max(next) } else { next };
+                    self.time += length;
+                    continue;
+                }
+                Ok((miss, node)) => (
+                    Error::StepTooSmall { time: self.time, node },
+                    scaled(length, CAUTION / miss.sqrt()),
+                ),
+                Err(error) => (error, (length / CUT).max(1)),
+            };
+            std::mem::swap(&mut self.solution, &mut self.before);
+            if length == 1 {
+                return Err(error);
+            }
+            self.step = shorter;
+        }
+        Ok(())
+    }
+
+    /// Finds the voltages right after a change. Capacitors and coils keep what
+    /// they hold, unless the change forces a jump on them, such as a voltage
+    /// source joined to a capacitor. That jump gets one picosecond.
+    fn take_in_change(&mut self) -> Result<(), Error> {
+        self.prepare();
+        let base: Vec<f64> = self.slots.iter().map(|slot| slot.memory).collect();
+        self.solve_far(Moment::Moving {
+            later: 0.0,
+            span: PICOSECOND,
+            base: &base,
+        })?;
+        for element in 0..self.slots.len() {
+            if self.slots[element].kind.has_memory() {
+                let now = self.stored(element);
+                if (now - base[element]).abs() > allowed(now, base[element]) {
+                    self.slots[element].memory = now;
+                }
+            }
+        }
+        self.changed = false;
+        Ok(())
+    }
+
+    /// Solves one step and keeps its result in the memories if it is good
+    /// enough. Returns the largest error estimate, as a multiple of what is
+    /// allowed, and its node.
+    fn try_step(&mut self, length: u64) -> Result<(f64, Node), Error> {
+        let length = length as f64;
+        let span = STAGE * length * PICOSECOND;
+        let start: Vec<f64> = self.slots.iter().map(|slot| slot.memory).collect();
+
+        self.solve(
+            Moment::Moving {
+                later: STAGE * length,
+                span,
+                base: &start,
+            },
+            0.0,
+        )?;
+        let stores = self.plan.stores.clone();
+        let mut first = vec![0.0; start.len()];
+        let mut base = start.clone();
+        for &k in &stores {
+            first[k] = self.stored(k) - start[k];
+            base[k] += (1.0 - STAGE) / STAGE * first[k];
+        }
+
+        self.solve(
+            Moment::Moving {
+                later: length,
+                span,
+                base: &base,
+            },
+            0.0,
+        )?;
+        // Both stages move by the same span. The difference of their moves is
+        // the difference to the method of first order that uses the first alone.
+        let (mut largest, mut node) = (0.0, GROUND);
+        for &k in &stores {
+            let end = self.stored(k);
+            let miss = (end - base[k] - first[k]).abs() / allowed(start[k], end);
+            if miss > largest {
+                (largest, node) = (miss, self.node_of(k));
+            }
+        }
+        if largest <= 1.0 {
+            for &k in &stores {
+                self.slots[k].memory = self.stored(k);
+            }
+        }
+        Ok((largest, node))
+    }
+
+    /// The next time at which a source bends. A step has to end there.
+    fn next_corner(&self) -> u64 {
+        let corners = self.waves().flat_map(|wave| match wave {
+            Wave::Ramp { start, end, .. } => [start, end],
+            _ => [u64::MAX; 2],
+        });
+        corners.filter(|&corner| corner > self.time).min().unwrap_or(u64::MAX)
+    }
+
+    fn longest_step(&self) -> u64 {
+        let steps = self.waves().map(|wave| match wave {
+            Wave::Sine { hertz, .. } => ((1.0 / (hertz * PICOSECOND * STEPS_PER_PERIOD)) as u64).max(1),
+            _ => u64::MAX,
+        });
+        steps.min().unwrap_or(u64::MAX)
+    }
+
+    fn waves(&self) -> impl Iterator<Item = Wave> {
+        self.slots.iter().filter_map(|slot| match slot.kind {
+            Kind::VoltageSource(wave) | Kind::CurrentSource(wave) => Some(wave),
+            _ => None,
+        })
+    }
+}
+
+fn allowed(a: f64, b: f64) -> f64 {
+    STEP_RELATIVE * a.abs().max(b.abs()) + STEP_ABSOLUTE
+}
+
+/// The next step length: `length` times `factor`, within the limits.
+fn scaled(length: u64, factor: f64) -> u64 {
+    ((length as f64 * factor.clamp(MOST_SHRINKING, MOST_GROWTH)) as u64).max(1)
+}

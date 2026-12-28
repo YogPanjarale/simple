@@ -1,0 +1,8 @@
+[package]
+name = "arm"
+version = "0.1.0"
+edition = "2021"
+description = "Interpreter for the ARM Cortex-M0+, M3 and M4F"
+
+[dependencies]
+silicon = { path = "../silicon" }

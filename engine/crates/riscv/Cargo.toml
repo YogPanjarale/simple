@@ -1,0 +1,8 @@
+[package]
+name = "riscv"
+version = "0.1.0"
+edition = "2021"
+description = "Interpreter for 32-bit RISC-V microcontroller cores"
+
+[dependencies]
+silicon = { path = "../silicon" }

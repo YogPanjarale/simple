@@ -1,0 +1,390 @@
+rc charge
+V1 in 0 PULSE(0 3.3 1u 10n 10n 40u 100u)
+R1 in out 10k
+C1 out 0 1n
+.tran 1u 100u
+* probe out tol=0.003
+.end
+rl switch-on
+V1 in 0 PULSE(0 12 1u 10n 10n 50u 200u)
+R1 in a 10
+L1 a out 100u
+R2 out 0 2
+.tran 1u 100u
+* probe a out tol=0.005
+.end
+series rlc ringing
+V1 in 0 PULSE(0 5 1u 10n 10n 100u 200u)
+R1 in a 10
+L1 a out 10u
+C1 out 0 10n
+.tran 0.1u 20u
+* probe out tol=0.01
+.end
+five stage rc ladder
+V1 in 0 PULSE(0 5 1u 1n 1n 20u 100u)
+R1 in a 1k
+C1 a 0 1n
+R2 a b 1k
+C2 b 0 1n
+R3 b c 1k
+C3 c 0 1n
+R4 c d 1k
+C4 d 0 1n
+R5 d out 1k
+C5 out 0 1n
+.tran 0.5u 50u
+* probe a c out tol=0.003
+.end
+half wave rectifier
+V1 in 0 SIN(0 10 1k)
+D1 in out DM
+C1 out 0 10u
+R1 out 0 1k
+.model DM D(IS=2.52e-9 RS=0.568 N=1.752)
+.tran 20u 4m
+* probe out tol=0.01
+.end
+bridge rectifier
+V1 a 0 SIN(0 12 1k)
+R0 a a1 0.5
+D1 a1 out DM
+D2 0 out DM
+D3 n a1 DM
+D4 n 0 DM
+C1 out n 22u
+R1 out n 500
+R2 n 0 100k
+.model DM D(IS=14.11e-9 RS=0.0339 N=1.984)
+.tran 20u 3m
+* probe out n tol=0.01
+.end
+zener shunt regulator
+V1 in 0 SIN(12 2 1k)
+R1 in out 470
+D1 0 out DZ
+C1 out 0 100n
+R2 out 0 2k
+.model DZ D(IS=1e-14 RS=8 N=1 BV=5.1 IBV=5m)
+.tran 20u 3m
+* probe out tol=0.01
+.end
+led and resistor on a pin
+V1 in 0 PULSE(0 3.3 1u 20n 20n 5u 10u)
+R0 in p 40
+R1 p out 330
+D1 out 0 DL
+.model DL D(IS=93.2e-22 RS=0.042 N=1.73)
+.tran 0.2u 20u
+* probe p out tol=0.005
+.end
+diode clamps to both rails
+V1 in 0 SIN(1.65 6 10k)
+VD vdd 0 3.3
+R1 in out 1k
+D1 out vdd DS
+D2 0 out DS
+.model DS D(IS=1e-8 RS=1 N=1.05)
+.tran 2u 200u
+* probe out tol=0.005
+.end
+common emitter amplifier
+VC vcc 0 12
+V1 in 0 SIN(0 10m 10k)
+R0 in x 100
+C1 x b 10u
+R1 vcc b 47k
+R2 b 0 10k
+R3 vcc c 4.7k
+R4 e 0 1k
+C2 e 0 100u
+Q1 c b e QN
+.model QN NPN(IS=6.734f BF=416 BR=0.7371 VAF=74 IKF=66.8m)
+.tran 2u 300u
+* probe c b e tol=0.01
+.end
+npn drives a relay coil with flyback diode
+VC vcc 0 5
+V1 in 0 PULSE(0 3.3 10u 50n 50n 4m 8m)
+R1 in b 1k
+Q1 c b 0 QN
+L1 vcc m 20m
+R2 m c 70
+D1 c vcc DM
+.model QN NPN(IS=14.34f BF=255 BR=6.092 VAF=74 IKF=0.2847)
+.model DM D(IS=7.02767n RS=0.0341512 N=1.80803)
+.tran 20u 8m
+* probe c b tol=0.01
+.end
+pnp high side switch
+VC vcc 0 12
+V1 in 0 PULSE(0 5 5u 100n 100n 40u 100u)
+R1 in b1 10k
+Q1 c1 b1 0 QN
+R2 vcc b2 10k
+R3 b2 c1 2.2k
+Q2 out b2 vcc QP
+R4 out 0 220
+C1 out 0 10n
+.model QN NPN(IS=6.734f BF=416 BR=0.7371 VAF=74 IKF=66.8m)
+.model QP PNP(IS=1.41f BF=180 BR=4.977 VAF=18.7 IKF=80m)
+.tran 1u 100u
+* probe out c1 b2 tol=0.01
+.end
+darlington
+VC vcc 0 12
+V1 in 0 PULSE(0 3 10u 1u 1u 50u 100u)
+R1 in b 10k
+Q1 vcc b m QN
+Q2 vcc m out QN
+R2 out 0 47
+C1 out 0 100n
+.model QN NPN(IS=14.34f BF=255 BR=6.092 VAF=74 IKF=0.2847)
+.tran 1u 100u
+* probe out m tol=0.01
+.end
+emitter follower
+VC vcc 0 9
+V1 in 0 SIN(4.5 3 20k)
+R1 in b 1k
+Q1 vcc b out QN
+R2 out 0 470
+.model QN NPN(IS=6.734f BF=416 BR=0.7371 VAF=74 IKF=66.8m)
+.tran 1u 100u
+* probe out tol=0.005
+.end
+current mirror
+VC vcc 0 5
+V1 l 0 PULSE(5 1 5u 5u 5u 20u 60u)
+R1 vcc a 4.3k
+Q1 a a 0 QN
+Q2 o a 0 QN
+R2 l o 100
+.model QN NPN(IS=6.734f BF=416 BR=0.7371 VAF=74 IKF=66.8m)
+.tran 1u 60u
+* probe a o tol=0.005
+.end
+differential pair
+VC vcc 0 12
+VE vee 0 -12
+V1 in 0 SIN(0 50m 10k)
+R1 vcc c1 10k
+R2 vcc c2 10k
+Q1 c1 in e QN
+Q2 c2 0 e QN
+R3 e vee 10k
+.model QN NPN(IS=6.734f BF=416 BR=0.7371 VAF=74 IKF=66.8m)
+.tran 2u 200u
+* probe c1 c2 e tol=0.01
+.end
+nmos low side switch
+VC vcc 0 12
+V1 in 0 PULSE(0 5 2u 100n 100n 20u 50u)
+R1 in g 100
+M1 out g 0 0 MN L=1u W=1u
+R2 vcc out 47
+CGS g 0 600p
+CGD g out 100p
+.model MN NMOS(LEVEL=1 VTO=1.5 KP=8 LAMBDA=0.01)
+.tran 0.2u 50u
+* probe out g tol=0.01
+.end
+pwm motor with flyback diode
+VC vm 0 12
+V1 in 0 PULSE(0 5 2u 100n 100n 20u 50u)
+R1 in g 100
+M1 d g 0 0 MN L=1u W=1u
+CGS g 0 600p
+CGD g d 60p
+LM vm x 400u
+RM x y 2
+VE y d DC 3
+D1 d vm DM
+.model MN NMOS(LEVEL=1 VTO=1.5 KP=10 LAMBDA=0.005)
+.model DM D(IS=1e-7 RS=0.03 N=1.1)
+.tran 1u 300u
+* probe d x tol=0.01
+.end
+pmos reverse polarity protection
+V1 in 0 PULSE(-5 5 20u 40u 1u 100u 200u)
+M1 in 0 out out MP L=1u W=1u
+DB in out DB
+R1 out 0 50
+C1 out 0 1u
+.model MP PMOS(LEVEL=1 VTO=-1 KP=6 LAMBDA=0.01)
+.model DB D(IS=1e-10 RS=0.02 N=1)
+.tran 2u 200u
+* probe out tol=0.01
+.end
+cmos inverter into rc
+VD vdd 0 3.3
+V1 in 0 PULSE(0 3.3 100n 5n 5n 1u 2u)
+M1 out in vdd vdd MP L=1u W=1u
+M2 out in 0 0 MN L=1u W=1u
+R1 out l 100
+C1 l 0 100p
+.model MP PMOS(LEVEL=1 VTO=-0.7 KP=10m LAMBDA=0.05)
+.model MN NMOS(LEVEL=1 VTO=0.7 KP=12m LAMBDA=0.05)
+.tran 10n 2u
+* probe out l tol=0.01
+.end
+bidirectional level shifter
+VA va 0 3.3
+VB vb 0 5
+V1 in 0 PULSE(5 0 1u 10n 10n 4u 10u)
+RD in x 50
+M1 h va l l MN L=1u W=1u
+DB l h DB
+R1 va l 10k
+R2 vb h 10k
+C1 l 0 50p
+C2 h 0 50p
+R3 x h 1
+.model MN NMOS(LEVEL=1 VTO=1.3 KP=0.6 LAMBDA=0.01)
+.model DB D(IS=1e-10 RS=0.5 N=1)
+.tran 0.1u 10u
+* probe l h tol=0.01
+.end
+i2c line with open drain driver
+VD vdd 0 3.3
+V1 g 0 PULSE(0 3.3 1u 5n 5n 1.25u 2.5u)
+M1 sda g 0 0 MN L=1u W=1u
+R1 vdd sda 4.7k
+C1 sda 0 200p
+.model MN NMOS(LEVEL=1 VTO=0.7 KP=20m LAMBDA=0.02)
+.tran 50n 7.5u
+* probe sda tol=0.01
+.end
+supply with cable inductance feeding ceramic and bulk capacitors
+V1 in 0 PULSE(0 5 1u 1u 1u 10m 20m)
+R1 in a 0.15
+L1 a out 500n
+C1 out p1 10u
+RC1 p1 p2 5m
+LC1 p2 0 1n
+C2 out q1 100u
+RC2 q1 q2 200m
+LC2 q2 0 5n
+R2 out 0 10
+.tran 1u 200u
+* probe out tol=0.01
+.end
+load step on a decoupled rail
+V1 in 0 3.3
+R1 in out 0.1
+L1 in2 in3 1u
+RX in2 0 1meg
+RY in3 0 1meg
+C1 out p1 22u
+RC1 p1 0 10m
+I1 out 0 PULSE(0.05 0.55 20u 100n 100n 50u 200u)
+.tran 1u 150u
+* probe out tol=0.003
+.end
+buck converter power stage
+V1 in 0 12
+VG g 0 PULSE(12 6 0 20n 20n 2u 5u)
+M1 sw g in in MP L=1u W=1u
+D1 0 sw DM
+L1 sw out 22u
+C1 out p 47u
+RC1 p 0 20m
+R1 out 0 5
+.model MP PMOS(LEVEL=1 VTO=-2 KP=10 LAMBDA=0.005)
+.model DM D(IS=1e-6 RS=0.03 N=1.05)
+.tran 1u 300u
+* probe out tol=0.01
+.end
+boost converter power stage
+V1 in 0 5
+VG g 0 PULSE(0 5 0 20n 20n 3u 5u)
+L1 in sw 22u
+M1 sw g 0 0 MN L=1u W=1u
+D1 sw out DM
+C1 out p 47u
+RC1 p 0 20m
+R1 out 0 50
+.model MN NMOS(LEVEL=1 VTO=1.5 KP=10 LAMBDA=0.005)
+.model DM D(IS=1e-6 RS=0.03 N=1.05)
+.tran 1u 400u
+* probe out tol=0.01
+.end
+charge pump doubler
+V1 in 0 PULSE(0 5 1u 50n 50n 5u 10u)
+VC vcc 0 5
+RS in x 20
+C1 x a 1u
+D1 vcc a DS
+D2 a out DS
+C2 out 0 1u
+R1 out 0 5k
+.model DS D(IS=1e-6 RS=0.3 N=1.04)
+.tran 1u 200u
+* probe out a tol=0.01
+.end
+tvs clamps an inductive surge
+V1 in 0 PULSE(0 24 1u 1u 1u 30u 100u)
+R1 in a 1
+L1 a out 2u
+D1 0 out DT
+R2 out 0 100
+C1 out 0 100n
+.model DT D(IS=1e-12 RS=0.3 N=1 BV=13.3 IBV=1m)
+.tran 0.5u 60u
+* probe out tol=0.01
+.end
+wheatstone bridge
+V1 in 0 5
+R1 in a 350
+R2 a 0 351
+R3 in b 350
+R4 b 0 349
+R5 a b 1meg
+C1 a b 10n
+.tran 1u 20u
+* probe a b tol=0.0001
+.end
+h-bridge drives a motor
+VC vm 0 9
+VA ga 0 PULSE(0 9 5u 100n 100n 60u 120u)
+VB gb 0 PULSE(9 0 5u 100n 100n 60u 120u)
+MPA a ga vm vm MP L=1u W=1u
+MNA a ga 0 0 MN L=1u W=1u
+MPB b gb vm vm MP L=1u W=1u
+MNB b gb 0 0 MN L=1u W=1u
+RM a x 3
+LM x b 300u
+.model MP PMOS(LEVEL=1 VTO=-1.5 KP=2 LAMBDA=0.01)
+.model MN NMOS(LEVEL=1 VTO=1.5 KP=4 LAMBDA=0.01)
+.tran 1u 240u
+* probe a b x tol=0.01
+.end
+opto style isolated grounds
+V1 in 0 PULSE(0 5 2u 100n 100n 20u 40u)
+R1 in a 1k
+D1 a 0 DM
+VS vs gs 5
+RG gs 0 10meg
+R2 vs o 10k
+C1 o gs 100p
+Q1 o b gs QN
+R3 in b 47k
+.model DM D(IS=1e-14 RS=1 N=1)
+.model QN NPN(IS=6.734f BF=416 BR=0.7371 VAF=74 IKF=66.8m)
+.tran 0.5u 40u
+* probe a tol=0.01
+.end
+rc snubber on a switched inductor
+V1 in 0 24
+VG g 0 PULSE(0 10 1u 50n 50n 10u 20u)
+L1 in d 100u
+RL in d 2k
+M1 d g 0 0 MN L=1u W=1u
+RS d s 22
+CS s 0 2.2n
+DZ 0 d DZ
+.model MN NMOS(LEVEL=1 VTO=2 KP=5 LAMBDA=0.01)
+.model DZ D(IS=1e-12 RS=0.5 N=1 BV=60 IBV=1m)
+.tran 0.1u 20u
+* probe d s tol=0.01
+.end

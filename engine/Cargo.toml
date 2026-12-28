@@ -1,3 +1,12 @@
 [workspace]
-members = ["crates/silicon"]
+members = ["crates/arm", "crates/copper", "crates/riscv", "crates/silicon", "crates/solver"]
 resolver = "2"
+
+# Lets the compiler join small functions across crates.
+[profile.release]
+lto = true
+codegen-units = 1
+
+# Without it the processor tests take minutes.
+[profile.test]
+opt-level = 2
