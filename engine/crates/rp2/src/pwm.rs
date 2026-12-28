@@ -46,6 +46,8 @@ pub struct Slice {
     next_top: u32,
     /// Level of input B.
     input: bool,
+    /// clk_sys does not reach the block.
+    gated: bool,
 }
 
 impl Slice {
@@ -61,6 +63,7 @@ impl Slice {
             next_compare: 0,
             next_top: 0xFFFF,
             input: false,
+            gated: false,
         }
     }
 
@@ -87,7 +90,7 @@ impl Slice {
             Mode::WhileHigh => self.input,
             Mode::Rising | Mode::Falling => false,
         };
-        self.control & ENABLE != 0 && gate
+        self.control & ENABLE != 0 && gate && !self.gated
     }
 
     fn until_wrap(&self) -> u32 {
@@ -153,8 +156,18 @@ impl Slice {
 
 impl Soc {
     pub fn reset_pwm(&mut self) {
+        let gated = self.pwm[0].gated;
         self.pwm = [Slice::new(self.now); SLICES];
+        self.pwm.iter_mut().for_each(|slice| slice.gated = gated);
         self.pwm_settled(0..SLICES);
+    }
+
+    pub fn gate_pwm(&mut self, gated: bool) {
+        if gated != self.pwm[0].gated {
+            (0..SLICES).for_each(|slice| self.settle_slice(slice));
+            self.pwm.iter_mut().for_each(|slice| slice.gated = gated);
+            self.pwm_settled(0..SLICES);
+        }
     }
 
     fn pwm_pads(&self, slice: usize) -> u64 {
@@ -229,7 +242,7 @@ impl Soc {
         let state = &mut self.pwm[slice];
         state.input = high;
         let counts = mode == Mode::Rising && high || mode == Mode::Falling && !high;
-        if state.control & ENABLE != 0 && counts && state.sixteenths(16) {
+        if state.control & ENABLE != 0 && !state.gated && counts && state.sixteenths(16) {
             self.slice_wrapped(slice);
         }
         self.pwm_settled(slice..slice + 1);

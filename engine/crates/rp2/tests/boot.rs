@@ -297,3 +297,48 @@ fn assembly_without_an_sdk_blinks() {
     no_errors(&mut chip);
     assert!(edges(&mut chip, LED, false).len() >= 2);
 }
+
+#[test]
+fn hello_uart_and_queues_between_the_cores_print() {
+    prints("hello_uart", 20 * MS, &[" Hello, UART!\n"]);
+    prints(
+        "multicore_runner_queue",
+        30 * MS,
+        &["Factorial 10 is 3628800\n", "Fibonacci 10 is 55\n"],
+    );
+}
+
+#[test]
+fn a_periodic_sampler_hands_over_through_a_queue() {
+    let wanted = ["Got 9: 1000\nGetting 1, 5:\n  got 1100\n"];
+    let Some(text) = prints("periodic_sampler", 3500 * MS, &wanted) else {
+        return;
+    };
+    let got: Vec<u32> = text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("got ")?.parse().ok())
+        .collect();
+    assert!(
+        got.len() > 20 && got.windows(2).all(|pair| pair[1] - pair[0] == 100),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_second_press_on_run_stays_in_the_boot_rom() {
+    let Some(mut chip) = chip("hello_double_tap") else {
+        return;
+    };
+    chip.run(400 * MS);
+    chip.reset(400 * MS, true);
+    chip.reset(401 * MS, false);
+    chip.run(501 * MS);
+    let pc = chip.core(0).pc;
+    assert!((0x1000_0000..0x1100_0000).contains(&pc), "{pc:#x}");
+    // Inside the time window: this second reset does not start the program.
+    chip.reset(501 * MS, true);
+    chip.reset(502 * MS, false);
+    chip.run(562 * MS);
+    let pc = chip.core(0).pc;
+    assert!(!(0x1000_0000..0x1100_0000).contains(&pc), "{pc:#x}");
+}

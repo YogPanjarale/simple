@@ -119,6 +119,10 @@ impl System {
         self.sleep_control & 1 << 1 != 0
     }
 
+    pub fn sleeps_deeply(&self) -> bool {
+        self.sleep_control & 1 << 2 != 0
+    }
+
     pub fn wakes_on_pending(&self) -> bool {
         self.sleep_control & 1 << 4 != 0
     }

@@ -12,6 +12,8 @@ pub struct Timer {
     /// Ticks of the watchdog's divider, one each microsecond if the program set it so.
     ticks: Counter,
     tick_hz: u64,
+    /// clk_sys does not reach the timer.
+    gated: bool,
 }
 
 impl Timer {
@@ -19,6 +21,7 @@ impl Timer {
         Timer {
             ticks: Counter::stopped(),
             tick_hz: 0,
+            gated: false,
         }
     }
 }
@@ -32,12 +35,21 @@ impl Soc {
     pub fn retick_timer(&mut self, hz: u64) {
         self.timer.tick_hz = hz;
         let paused = self.value(id::TIMER, timer::PAUSE) & 1 != 0;
-        self.timer.ticks.retune(self.time(), if paused { 0 } else { hz });
+        let stands = paused || self.timer.gated;
+        self.timer.ticks.retune(self.time(), if stands { 0 } else { hz });
         self.arm_alarms();
     }
 
+    pub fn gate_timer(&mut self, gated: bool) {
+        if gated != self.timer.gated {
+            self.timer.gated = gated;
+            self.retick_timer(self.timer.tick_hz);
+        }
+    }
+
     pub fn reset_timer(&mut self) {
-        self.timer.ticks.set(self.time(), 0, self.timer.tick_hz);
+        let hz = if self.timer.gated { 0 } else { self.timer.tick_hz };
+        self.timer.ticks.set(self.time(), 0, hz);
         self.arm_alarms();
         self.timer_interrupts();
     }

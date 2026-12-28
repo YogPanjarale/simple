@@ -17,6 +17,7 @@ use crate::spi::Spi;
 use crate::ssi::Ssi;
 use crate::timer::Timer;
 use crate::uart::Uart;
+use crate::usb::Usb;
 use crate::watchdog::Watchdog;
 use silicon::chip::{Event, Finding, Severity, Stamped};
 use silicon::core::Bus;
@@ -33,7 +34,7 @@ const FLASH_VIEWS: u32 = 4;
 const FLASH_VIEW: u32 = 1 << 24;
 const CACHE_RAM: u32 = 0x1500_0000;
 const CACHE_SIZE: u32 = 16 * 1024;
-const USB_RAM: u32 = 0x5010_0000;
+pub(crate) const USB_RAM: u32 = 0x5010_0000;
 const USB_RAM_SIZE: u32 = 4 * 1024;
 const SIO: u32 = 0xD000_0000;
 
@@ -61,9 +62,11 @@ pub enum Source {
     I2c1,
     Adc,
     Rtc,
+    ClockOutput,
+    Usb,
 }
 
-pub const SOURCES: [Source; 21] = [
+pub const SOURCES: [Source; 23] = [
     Source::Clocks,
     Source::Alarm0,
     Source::Alarm1,
@@ -85,10 +88,9 @@ pub const SOURCES: [Source; 21] = [
     Source::I2c1,
     Source::Adc,
     Source::Rtc,
+    Source::ClockOutput,
+    Source::Usb,
 ];
-
-/// Blocks whose registers only keep their value: nothing behind them is simulated yet.
-const STORED_ONLY: [usize; 1] = [id::USB];
 
 pub struct Soc {
     pub mem: Mem,
@@ -114,6 +116,7 @@ pub struct Soc {
     pub i2c: [I2c; 2],
     pub adc: Adc,
     pub rtc: Rtc,
+    pub usb: Usb,
     /// The first cycle in which the DMA can move something again.
     pub dma_free_at: u64,
     deadlines: [Ps; SOURCES.len()],
@@ -124,6 +127,8 @@ pub struct Soc {
     seen: [Option<u32>; 2],
     /// Something happened that the run loop has to look at.
     pub attention: bool,
+    /// Both processors are in deep sleep, so SLEEP_EN decides which clocks run.
+    pub deep_sleep: bool,
     /// Reset of the stages in PSM.WDSEL, by the watchdog.
     pub bitten: bool,
     /// The boot ROM is at work: what it does is nobody's mistake.
@@ -179,12 +184,14 @@ impl Soc {
             i2c: [I2c::new(), I2c::new()],
             adc: Adc::new(),
             rtc: Rtc::default(),
+            usb: Usb::default(),
             dma_free_at: 0,
             deadlines: [NEVER; SOURCES.len()],
             next: u64::MAX,
             lines: [0; 2],
             seen: [None; 2],
             attention: true,
+            deep_sleep: false,
             bitten: false,
             silent: false,
             events: Vec::new(),
@@ -281,6 +288,8 @@ impl Soc {
                 Source::I2c1 => self.i2c_due(1),
                 Source::Adc => self.adc_due(),
                 Source::Rtc => self.rtc_due(),
+                Source::ClockOutput => self.clock_outputs_due(),
+                Source::Usb => self.usb_due(),
             }
         }
         self.requests_moved();
@@ -298,6 +307,15 @@ impl Soc {
 
     pub fn emit(&mut self, event: Event) {
         self.events.push(Stamped { t: self.time(), event });
+    }
+
+    pub fn noted(&self, code: &'static str, key: u32) -> bool {
+        self.noted.contains(&(code, key))
+    }
+
+    /// Counts as reported without a report.
+    pub fn set_noted(&mut self, code: &'static str, key: u32) {
+        self.noted.insert((code, key));
     }
 
     // Interrupts
@@ -391,13 +409,14 @@ impl Soc {
             id::I2C0 | id::I2C1 => self.read_i2c(block, offset),
             id::ADC => self.read_adc(offset),
             id::RTC => self.read_rtc(offset),
+            id::USB => self.read_usb(offset),
             _ => None,
         };
         if let Some(value) = answer {
             return Ok(value);
         }
         let register = self.values[block].register(offset);
-        if register.is_none() || STORED_ONLY.contains(&block) {
+        if register.is_none() {
             self.unknown(block, offset);
         }
         Ok(register.map_or(0, |register| self.value(block, offset) & register.read))
@@ -452,7 +471,7 @@ impl Soc {
             id::I2C0 | id::I2C1 => self.write_i2c(block, offset, value, old),
             id::ADC => self.write_adc(offset, value, old),
             id::RTC => self.write_rtc(offset, value, old),
-            _ if STORED_ONLY.contains(&block) => self.unknown(block, offset),
+            id::USB => self.write_usb(offset, value),
             _ => {}
         }
         Ok(())
@@ -482,7 +501,12 @@ impl Soc {
                 return plain(&self.mem, address);
             }
             0x15 if self.cache_is_ram() => return plain(&self.mem, address),
-            0x50 if address >> 12 == USB_RAM >> 12 => return plain(&self.mem, address),
+            0x50 if address >> 12 == USB_RAM >> 12 => {
+                if self.held(id::USB, address) {
+                    return Ok((0, 0));
+                }
+                return plain(&self.mem, address);
+            }
             0xD0 => self.read_sio(core, address - SIO),
             0x50 if address >> 20 == 0x504 => self.read_cache(crate::registers::xip_ctrl::STREAM_FIFO).unwrap_or(0),
             0x14 | 0x18 | 0x40 | 0x50 => self.read_register(address)?,
@@ -502,6 +526,9 @@ impl Soc {
         match address >> 24 {
             0x20 | 0x21 => return self.mem.write(Self::unstriped(address), size, value).map(|()| 0),
             0x00 if address < ROM_SIZE => {
+                if self.usb_null_write(address, size, value) {
+                    return Ok(0);
+                }
                 self.note(Severity::Warning, "write-to-rom", address >> 8, || {
                     format!("write to {address:#010x} in the boot ROM, probably through a null pointer: ignored")
                 });
@@ -514,7 +541,13 @@ impl Soc {
                 return Ok(0);
             }
             0x15 if self.cache_is_ram() => return self.mem.write(address, size, value).map(|()| 0),
-            0x50 if address >> 12 == USB_RAM >> 12 => return self.mem.write(address, size, value).map(|()| 0),
+            0x50 if address >> 12 == USB_RAM >> 12 => {
+                if !self.held(id::USB, address) {
+                    self.mem.write(address, size, value)?;
+                    self.usb_ram_written(address - USB_RAM);
+                }
+                return Ok(0);
+            }
             _ => {}
         }
         // The processor puts a byte on all lanes, and registers take the whole word.

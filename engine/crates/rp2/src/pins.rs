@@ -7,6 +7,7 @@ use crate::soc::Soc;
 use crate::spi;
 use crate::uart::{self, Signal};
 use silicon::chip::{Event, Pad, Source};
+use silicon::time::{Ps, NEVER, SEC};
 
 pub const GPIOS: usize = 30;
 /// The first pad of the flash: SCLK, then SS and the four data pads.
@@ -23,6 +24,12 @@ const PWM: u32 = 4;
 const SIO: u32 = 5;
 const PIO0: u32 = 6;
 const PIO1: u32 = 7;
+const CLOCK: u32 = 8;
+
+/// The pads of clock outputs 0 to 3, datasheet table 278. GPIO20 and 22 take clocks in with the
+/// same function, which is not simulated: no clock comes from outside.
+const CLOCK_PADS: [usize; 4] = [21, 23, 24, 25];
+const USB: u32 = 9;
 
 // Bits of the PADS registers
 const PULL_DOWN: u32 = 1 << 2;
@@ -199,10 +206,49 @@ impl Soc {
                 let pio = &self.pio[(select - PIO0) as usize];
                 (bit(pio.out as u64), bit(pio.enable as u64))
             }
+            CLOCK => match CLOCK_PADS.iter().position(|&output| output == pad) {
+                Some(output) => (self.clock_level(output), true),
+                None => (false, false),
+            },
             // The controller drives clock and select; the flash is modelled behind it.
             XIP if pad >= HIGH_PADS => (pad == SELECT, pad <= SELECT),
             _ => (false, false),
         }
+    }
+
+    /// The clock pads whose edges are asked for: only they cost events. A clock output that
+    /// nobody waits for stays low.
+    fn watched_clocks(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        CLOCK_PADS
+            .into_iter()
+            .enumerate()
+            .filter(|&(_, pad)| self.pins.stop_on >> pad & 1 != 0 && self.control(pad) & 31 == CLOCK)
+    }
+
+    /// Half periods of a clock output gone by now.
+    fn clock_halves(&self, output: usize) -> u128 {
+        let (hz, from) = self.clock_output(output);
+        self.time().saturating_sub(from) as u128 * 2 * hz as u128 / SEC as u128
+    }
+
+    fn clock_level(&self, output: usize) -> bool {
+        let watched = self.watched_clocks().any(|(watched, _)| watched == output);
+        watched && self.clock_halves(output) % 2 == 1
+    }
+
+    /// Brings the watched clock pads up to date and asks for their next edge.
+    pub fn clock_outputs_due(&mut self) {
+        let (mut pads, mut next) = (0, NEVER);
+        for (output, pad) in self.watched_clocks() {
+            pads |= 1 << pad;
+            let (hz, from) = self.clock_output(output);
+            if hz != 0 {
+                let edge = (self.clock_halves(output) + 1) * SEC as u128;
+                next = next.min(from + edge.div_ceil(2 * hz as u128) as Ps);
+            }
+        }
+        self.arm(crate::soc::Source::ClockOutput, next);
+        self.refresh_pads(pads);
     }
 
     /// Takes over new outputs of SIO.
@@ -255,6 +301,12 @@ impl Soc {
     pub fn refresh_i2c_pads(&mut self, n: usize) {
         let pads = self.i2c_pads(n).fold(0, |pads, pad| pads | 1 << pad);
         self.refresh_pads(pads);
+    }
+
+    /// A pad that detects VBUS (GPIO1 and every third one after it, datasheet table 278) is high.
+    pub fn usb_vbus_pad(&self) -> bool {
+        let mut pads = (1..GPIOS).step_by(3).filter(|&pad| self.control(pad) & 31 == USB);
+        pads.any(|pad| self.pins.input >> pad & 1 != 0)
     }
 
     /// Level of input B of a PWM slice.
@@ -505,6 +557,7 @@ impl Soc {
             self.pins.with_pio = [0, 1].map(|n| self.pins.with_pio[n] & others | pio[n]);
             self.refresh_pad(pad);
             self.plan_pwm();
+            self.clock_outputs_due();
             if pad == SELECT {
                 self.select_moved();
             } else if pad > SELECT {
