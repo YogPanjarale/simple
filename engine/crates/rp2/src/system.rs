@@ -65,9 +65,14 @@ impl Soc {
                 id::PLL_SYS | id::PLL_USB => self.settle_clocks(),
                 id::IO_BANK0 | id::IO_QSPI | id::PADS_BANK0 | id::PADS_QSPI => self.reset_pins(),
                 id::TIMER => self.reset_timer(),
+                id::PIO0 | id::PIO1 => self.reset_pio(index - id::PIO0),
                 id::PWM => self.reset_pwm(),
                 id::DMA => self.reset_dma(),
+                id::ADC => self.reset_adc(),
+                id::RTC => self.reset_rtc(),
                 id::UART0 | id::UART1 => self.reset_uart(index - id::UART0),
+                id::SPI0 | id::SPI1 => self.reset_spi(index - id::SPI0),
+                id::I2C0 | id::I2C1 => self.reset_i2c(index - id::I2C0),
                 _ => {}
             }
         }

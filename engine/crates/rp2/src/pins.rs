@@ -4,6 +4,7 @@
 use crate::pwm;
 use crate::registers::{id, io_bank0, io_qspi, irq, pads_bank0, pads_qspi};
 use crate::soc::Soc;
+use crate::spi;
 use crate::uart::{self, Signal};
 use silicon::chip::{Event, Pad, Source};
 
@@ -15,9 +16,13 @@ const PADS: usize = HIGH_PADS + 6;
 
 // Values of FUNCSEL
 const XIP: u32 = 0;
+const SPI: u32 = 1;
 const UART: u32 = 2;
+const I2C: u32 = 3;
 const PWM: u32 = 4;
 const SIO: u32 = 5;
+const PIO0: u32 = 6;
+const PIO1: u32 = 7;
 
 // Bits of the PADS registers
 const PULL_DOWN: u32 = 1 << 2;
@@ -40,6 +45,8 @@ pub struct Pins {
     pub sio_enable: u64,
     /// Pads that show a PWM channel.
     pub with_pwm: u64,
+    /// Pads that show each PIO block.
+    pub with_pio: [u64; 2],
     /// Voltage of the pads' supply.
     pub supply: f64,
     /// What reaches the pads.
@@ -50,6 +57,8 @@ pub struct Pins {
     wired: u64,
     outside: u64,
     level: u64,
+    /// The voltage the board has last put on each pad.
+    volts: [f64; GPIOS],
     /// The level behind the input buffer, with the latest changes and their cycles.
     input: u64,
     history: [(u64, u64); HISTORY],
@@ -65,6 +74,7 @@ impl Pins {
             sio_out: 0,
             sio_enable: 0,
             with_pwm: 0,
+            with_pio: [0; 2],
             supply: 3.3,
             out: 0,
             enable: 0,
@@ -72,6 +82,7 @@ impl Pins {
             wired: 0,
             outside: 0,
             level: 0,
+            volts: [0.0; GPIOS],
             input: 0,
             history: [(0, 0); HISTORY],
             latest: 0,
@@ -90,8 +101,18 @@ impl Pins {
         late & !bypass | self.input & bypass
     }
 
+    /// The cycle in which an input last changed.
+    pub fn last_change(&self) -> u64 {
+        self.history[self.latest].0
+    }
+
     pub fn pad(&self, pad: usize) -> Pad {
         self.shown.get(pad).copied().unwrap_or_default()
+    }
+
+    /// What the ADC finds on a pad.
+    pub fn volts(&self, pad: usize) -> f64 {
+        self.volts[pad]
     }
 
     /// The board's pads keep nothing without power.
@@ -128,6 +149,11 @@ fn all_pads() -> impl Iterator<Item = usize> {
     (0..GPIOS).chain(HIGH_PADS..PADS)
 }
 
+/// The I2C block of a pad and whether it is its SCL, datasheet table 278.
+fn i2c_signal(pad: usize) -> (usize, bool) {
+    (pad / 2 % 2, pad % 2 == 1)
+}
+
 /// Overrides of a signal: as it is, inverted, low, high.
 fn overridden(value: bool, how: u32) -> bool {
     [value, !value, false, true][how as usize & 3]
@@ -144,16 +170,35 @@ impl Soc {
         self.value(block, offset)
     }
 
+    /// The input buffer or the driver of a pad is on, which an analogue input does not want.
+    pub fn pad_is_digital(&self, pad: usize) -> bool {
+        self.settings(pad) & INPUT_ENABLE != 0 || self.pins.enable >> pad & 1 != 0
+    }
+
     /// Output and output enable that the selected block asks for.
     fn wanted(&self, pad: usize) -> (bool, bool) {
         let bit = |mask: u64| mask >> pad & 1 != 0;
         match self.control(pad) & 31 {
             SIO => (bit(self.pins.sio_out), bit(self.pins.sio_enable)),
+            SPI if pad < GPIOS => {
+                let (n, signal) = spi::signal(pad);
+                self.spi_output(n, signal)
+            }
             UART if pad < GPIOS => {
                 let (n, signal) = uart::signal(pad);
                 self.uart_output(n, signal)
             }
             PWM if pad < GPIOS => self.pwm_output(pad),
+            // Open drain: the output stays low and the block switches it on to pull.
+            I2C if pad < GPIOS => {
+                let (n, clock) = i2c_signal(pad);
+                let block = &self.i2c[n];
+                (false, if clock { block.scl_low } else { block.sda_low })
+            }
+            select @ PIO0..=PIO1 if pad < GPIOS => {
+                let pio = &self.pio[(select - PIO0) as usize];
+                (bit(pio.out as u64), bit(pio.enable as u64))
+            }
             // The controller drives clock and select; the flash is modelled behind it.
             XIP if pad >= HIGH_PADS => (pad == SELECT, pad <= SELECT),
             _ => (false, false),
@@ -177,6 +222,39 @@ impl Soc {
             None => idle,
             Some(_) => pads.any(|pad| self.pins.input >> pad & 1 != 0),
         }
+    }
+
+    /// Level of an SPI's input: high if any of its pads is.
+    pub fn spi_input(&self, n: usize, wanted: spi::Signal) -> bool {
+        self.spi_pads(n)
+            .any(|pad| spi::signal(pad).1 == wanted && self.pins.input >> pad & 1 != 0)
+    }
+
+    fn spi_pads(&self, n: usize) -> impl Iterator<Item = usize> + '_ {
+        (0..GPIOS).filter(move |&pad| spi::signal(pad).0 == n && self.control(pad) & 31 == SPI)
+    }
+
+    pub fn refresh_spi_pads(&mut self, n: usize) {
+        let pads = self.spi_pads(n).fold(0, |pads, pad| pads | 1 << pad);
+        self.refresh_pads(pads);
+    }
+
+    fn i2c_pads(&self, n: usize) -> impl Iterator<Item = usize> + '_ {
+        (0..GPIOS).filter(move |&pad| i2c_signal(pad).0 == n && self.control(pad) & 31 == I2C)
+    }
+
+    /// SDA and SCL of an I2C block: high if any of its pads is, low without one.
+    pub fn i2c_lines(&self, n: usize) -> (bool, bool) {
+        let high = |clock| {
+            let mut pads = self.i2c_pads(n).filter(|&pad| i2c_signal(pad).1 == clock);
+            pads.any(|pad| self.pins.input >> pad & 1 != 0)
+        };
+        (high(false), high(true))
+    }
+
+    pub fn refresh_i2c_pads(&mut self, n: usize) {
+        let pads = self.i2c_pads(n).fold(0, |pads, pad| pads | 1 << pad);
+        self.refresh_pads(pads);
     }
 
     /// Level of input B of a PWM slice.
@@ -260,6 +338,9 @@ impl Soc {
         let supply = self.pins.supply;
         let level = self.pins.level >> pad & 1 != 0;
         let high = volts >= supply * (2.0 / 3.3) || volts > supply * (0.8 / 3.3) && level;
+        if let Some(kept) = self.pins.volts.get_mut(pad) {
+            *kept = volts;
+        }
         self.pins.wired |= 1 << pad;
         self.pins.outside = self.pins.outside & !(1 << pad) | (high as u64) << pad;
         self.set_level(pad, high);
@@ -284,8 +365,18 @@ impl Soc {
         let edges = self.value(block, word) | (if input { 8 } else { 4 }) << shift;
         self.set_value(block, word, edges);
         self.pad_interrupts();
+        if pad < GPIOS {
+            self.pio_input_changed(pad, input);
+        }
         if self.pins.with_pwm & bit != 0 && pad % 2 == 1 {
             self.pwm_input_changed(pwm::channel(pad).0);
+        }
+        if pad < GPIOS && self.control(pad) & 31 == SPI {
+            let (n, signal) = spi::signal(pad);
+            self.spi_input_changed(n, signal);
+        }
+        if pad < GPIOS && self.control(pad) & 31 == I2C {
+            self.i2c_input_changed(i2c_signal(pad).0);
         }
         if pad < GPIOS && self.control(pad) & 31 == UART {
             let (n, signal) = uart::signal(pad);
@@ -349,7 +440,7 @@ impl Soc {
     }
 
     pub fn reset_pins(&mut self) {
-        self.pins.with_pwm = 0;
+        (self.pins.with_pwm, self.pins.with_pio) = (0, [0; 2]);
         for pad in all_pads() {
             self.refresh_pad(pad);
         }
@@ -407,8 +498,11 @@ impl Soc {
         };
         let pad = first + offset as usize / 8;
         if pad < first + count {
-            let shows_pwm = pad < GPIOS && self.control(pad) & 31 == PWM;
-            self.pins.with_pwm = self.pins.with_pwm & !(1 << pad) | (shows_pwm as u64) << pad;
+            let shows = |select: u32| ((pad < GPIOS && self.control(pad) & 31 == select) as u64) << pad;
+            let (pwm, pio) = (shows(PWM), [shows(PIO0), shows(PIO1)]);
+            let others = !(1 << pad);
+            self.pins.with_pwm = self.pins.with_pwm & others | pwm;
+            self.pins.with_pio = [0, 1].map(|n| self.pins.with_pio[n] & others | pio[n]);
             self.refresh_pad(pad);
             self.plan_pwm();
             if pad == SELECT {

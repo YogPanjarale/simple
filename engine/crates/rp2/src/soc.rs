@@ -1,14 +1,19 @@
 //! Everything in the chip but the processors: memory, the address map, what the blocks share.
 
+use crate::adc::Adc;
 use crate::block::{combine, Values, SPAN};
 use crate::clocks::Clocks;
 use crate::counter::Counter;
 use crate::dma::Dma;
 use crate::flash::Flash;
+use crate::i2c::I2c;
 use crate::pins::Pins;
+use crate::pio::Pio;
 use crate::pwm::{Slice, SLICES};
 use crate::registers::{id, vreg_and_chip_reset, BLOCKS};
+use crate::rtc::Rtc;
 use crate::sio::Sio;
+use crate::spi::Spi;
 use crate::ssi::Ssi;
 use crate::timer::Timer;
 use crate::uart::Uart;
@@ -48,9 +53,17 @@ pub enum Source {
     Uart1Rx,
     Pwm,
     Dma,
+    Pio0,
+    Pio1,
+    Spi0,
+    Spi1,
+    I2c0,
+    I2c1,
+    Adc,
+    Rtc,
 }
 
-pub const SOURCES: [Source; 13] = [
+pub const SOURCES: [Source; 21] = [
     Source::Clocks,
     Source::Alarm0,
     Source::Alarm1,
@@ -64,20 +77,18 @@ pub const SOURCES: [Source; 13] = [
     Source::Uart1Rx,
     Source::Pwm,
     Source::Dma,
+    Source::Pio0,
+    Source::Pio1,
+    Source::Spi0,
+    Source::Spi1,
+    Source::I2c0,
+    Source::I2c1,
+    Source::Adc,
+    Source::Rtc,
 ];
 
 /// Blocks whose registers only keep their value: nothing behind them is simulated yet.
-const STORED_ONLY: [usize; 9] = [
-    id::SPI0,
-    id::SPI1,
-    id::I2C0,
-    id::I2C1,
-    id::ADC,
-    id::RTC,
-    id::USB,
-    id::PIO0,
-    id::PIO1,
-];
+const STORED_ONLY: [usize; 1] = [id::USB];
 
 pub struct Soc {
     pub mem: Mem,
@@ -96,8 +107,13 @@ pub struct Soc {
     pub flash: Flash,
     pub ssi: Ssi,
     pub uart: [Uart; 2],
+    pub spi: [Spi; 2],
     pub pwm: [Slice; SLICES],
     pub dma: Dma,
+    pub pio: [Pio; 2],
+    pub i2c: [I2c; 2],
+    pub adc: Adc,
+    pub rtc: Rtc,
     /// The first cycle in which the DMA can move something again.
     pub dma_free_at: u64,
     deadlines: [Ps; SOURCES.len()],
@@ -156,8 +172,13 @@ impl Soc {
             flash: chip,
             ssi: Ssi::new(),
             uart: [Uart::new(), Uart::new()],
+            spi: [Spi::new(), Spi::new()],
             pwm: [Slice::new(0); SLICES],
             dma: Dma::new(),
+            pio: [Pio::new(0), Pio::new(0)],
+            i2c: [I2c::new(), I2c::new()],
+            adc: Adc::new(),
+            rtc: Rtc::default(),
             dma_free_at: 0,
             deadlines: [NEVER; SOURCES.len()],
             next: u64::MAX,
@@ -252,6 +273,14 @@ impl Soc {
                 Source::Uart1Rx => self.uart_receive_due(1),
                 Source::Pwm => self.pwm_due(),
                 Source::Dma => self.dma_due(),
+                Source::Pio0 => self.pio_due(0),
+                Source::Pio1 => self.pio_due(1),
+                Source::Spi0 => self.spi_due(0),
+                Source::Spi1 => self.spi_due(1),
+                Source::I2c0 => self.i2c_due(0),
+                Source::I2c1 => self.i2c_due(1),
+                Source::Adc => self.adc_due(),
+                Source::Rtc => self.rtc_due(),
             }
         }
         self.requests_moved();
@@ -350,13 +379,18 @@ impl Soc {
                 self.read_system(block, offset)
             }
             id::IO_BANK0 | id::IO_QSPI => self.read_io(block, offset),
+            id::PIO0 | id::PIO1 => self.read_pio(block - id::PIO0, offset),
             id::PWM => self.read_pwm(offset),
             id::DMA => self.read_dma(offset),
             id::TIMER => self.read_timer(offset),
             id::WATCHDOG => self.read_watchdog(offset),
             id::SSI => self.read_ssi(offset),
             id::UART0 | id::UART1 => self.read_uart(block, offset),
+            id::SPI0 | id::SPI1 => self.read_spi(block, offset),
             id::XIP_CTRL => self.read_cache(offset),
+            id::I2C0 | id::I2C1 => self.read_i2c(block, offset),
+            id::ADC => self.read_adc(offset),
+            id::RTC => self.read_rtc(offset),
             _ => None,
         };
         if let Some(value) = answer {
@@ -383,9 +417,17 @@ impl Soc {
             }
             return Ok(());
         };
+        if let id::PIO0 | id::PIO1 = block {
+            self.write_pio(block - id::PIO0, kind, offset, value);
+            return Ok(());
+        }
         if block == id::DMA {
             self.write_dma(kind, offset, value);
             return Ok(());
+        }
+        if block == id::RTC {
+            // What has passed was counted with the old settings.
+            self.settle_rtc();
         }
         let old = self.value(block, offset);
         let combined = combine(kind, old, value);
@@ -405,7 +447,11 @@ impl Soc {
             id::WATCHDOG => self.write_watchdog(offset, value),
             id::SSI => self.write_ssi(offset, value),
             id::UART0 | id::UART1 => self.write_uart(block, offset, value),
+            id::SPI0 | id::SPI1 => self.write_spi(block, offset, value),
             id::XIP_CTRL => self.write_cache(offset),
+            id::I2C0 | id::I2C1 => self.write_i2c(block, offset, value, old),
+            id::ADC => self.write_adc(offset, value, old),
+            id::RTC => self.write_rtc(offset, value, old),
             _ if STORED_ONLY.contains(&block) => self.unknown(block, offset),
             _ => {}
         }

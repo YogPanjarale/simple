@@ -14,10 +14,15 @@ const START: u64 = 3;
 
 /// What a channel can wait for, datasheet table 120.
 pub mod request {
+    pub const SPI0_TX: u32 = 16;
+    pub const SPI1_RX: u32 = 19;
     pub const UART0_TX: u32 = 20;
     pub const UART1_RX: u32 = 23;
     pub const PWM_WRAP0: u32 = 24;
     pub const PWM_WRAP7: u32 = 31;
+    pub const I2C0_TX: u32 = 32;
+    pub const I2C1_RX: u32 = 35;
+    pub const ADC: u32 = 36;
     pub const XIP_STREAM: u32 = 37;
     pub const SSI_TX: u32 = 38;
     pub const SSI_RX: u32 = 39;
@@ -201,9 +206,13 @@ impl Soc {
     /// The cycle in which a channel can move something, as far as that is known now.
     fn channel_ready(&self, channel: &Channel) -> u64 {
         let request = match channel.request() {
+            source @ 0..=15 => self.pio_requests(source),
             request::NONE | request::TIMER0..=request::TIMER3 => 0,
             request::PWM_WRAP0..=request::PWM_WRAP7 if channel.credit != 0 => 0,
+            source @ request::SPI0_TX..=request::SPI1_RX => self.spi_requests(source - request::SPI0_TX),
             source @ request::UART0_TX..=request::UART1_RX => self.uart_requests(source - request::UART0_TX),
+            source @ request::I2C0_TX..=request::I2C1_RX => self.i2c_requests(source - request::I2C0_TX),
+            request::ADC => self.adc_requests(),
             source @ request::XIP_STREAM..=request::SSI_RX => self.flash_requests(source),
             _ => u64::MAX,
         };

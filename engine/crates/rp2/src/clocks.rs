@@ -217,8 +217,18 @@ impl Soc {
 
         self.clocks.peri = self.generated(clocks::CLK_PERI_CTRL, None);
         self.clocks.usb = self.generated(clocks::CLK_USB_CTRL, Some(clocks::CLK_USB_DIV));
-        self.clocks.adc = self.generated(clocks::CLK_ADC_CTRL, Some(clocks::CLK_ADC_DIV));
-        self.clocks.rtc = self.generated(clocks::CLK_RTC_CTRL, Some(clocks::CLK_RTC_DIV));
+        let adc = self.generated(clocks::CLK_ADC_CTRL, Some(clocks::CLK_ADC_DIV));
+        if adc != self.clocks.adc {
+            self.clocks.adc = adc;
+            self.adc_clock_changed();
+        }
+        let rtc = self.generated(clocks::CLK_RTC_CTRL, Some(clocks::CLK_RTC_DIV));
+        if rtc != self.clocks.rtc {
+            // The seconds so far went at the old rate.
+            self.settle_rtc();
+            self.clocks.rtc = rtc;
+            self.rtc_clock_changed();
+        }
         self.settle_tick();
 
         let c = &self.clocks;

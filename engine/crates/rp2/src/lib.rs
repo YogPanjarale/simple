@@ -3,18 +3,24 @@
 //! The boot ROM is not part of this project, because its licence does not allow passing it on:
 //! `scripts/rp2040-rom.sh` fetches it, and whoever builds a chip hands it over.
 
+mod adc;
 mod block;
 mod clocks;
 mod counter;
 mod debug;
 mod dma;
 mod flash;
+mod i2c;
+mod i2c_slave;
 mod interpolator;
 mod pins;
+mod pio;
 mod pwm;
 pub mod registers;
+mod rtc;
 mod sio;
 mod soc;
+mod spi;
 mod ssi;
 mod system;
 mod timer;
