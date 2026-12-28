@@ -673,6 +673,7 @@ impl Board {
                 let mut context = Context {
                     t: self.t,
                     volts: &self.volts,
+                    amps: &self.amps,
                     actions: &mut actions,
                 };
                 self.devices[device].device.input(&mut context, node, self.volts[node]);
@@ -754,6 +755,7 @@ impl Board {
                 let mut context = Context {
                     t: self.t,
                     volts: &self.volts,
+                    amps: &self.amps,
                     actions: &mut actions,
                 };
                 self.devices[device].device.timer(&mut context, id);
@@ -891,6 +893,7 @@ impl Board {
         let mut context = Context {
             t: self.t,
             volts: &self.volts,
+            amps: &self.amps,
             actions: &mut actions,
         };
         self.devices[device]
