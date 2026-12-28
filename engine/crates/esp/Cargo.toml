@@ -1,0 +1,9 @@
+[package]
+name = "esp"
+version = "0.1.0"
+edition = "2021"
+description = "Espressif's ESP32 family"
+
+[dependencies]
+riscv = { path = "../riscv" }
+silicon = { path = "../silicon" }

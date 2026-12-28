@@ -131,8 +131,9 @@ struct Section {
 
 /// Finds the parts of a segment's file bytes that belong to a section without data.
 /// Linker scripts such as ESP-IDF's reserve addresses this way; the zeros in the file
-/// would overwrite another segment. Thread-local sections take up no addresses.
-fn empty_ranges(sections: &[Section], run: u32, file_size: usize) -> Vec<(usize, usize)> {
+/// would overwrite another segment. The same addresses can belong to another segment that has data
+/// there, so the place in the file has to fit as well. Thread-local sections take up no addresses.
+fn empty_ranges(sections: &[Section], run: u32, file_offset: usize, file_size: usize) -> Vec<(usize, usize)> {
     const NO_DATA: u32 = 8;
     const ALLOCATED: u32 = 2;
     const THREAD_LOCAL: u32 = 0x400;
@@ -141,7 +142,8 @@ fn empty_ranges(sections: &[Section], run: u32, file_size: usize) -> Vec<(usize,
         .filter(|section| section.kind == NO_DATA && section.flags & (ALLOCATED | THREAD_LOCAL) == ALLOCATED)
         .filter_map(|section| {
             let from = section.address.checked_sub(run)? as usize;
-            (from < file_size).then(|| (from, file_size.min(from.saturating_add(section.size as usize))))
+            let inside = from < file_size && section.offset as usize == file_offset + from;
+            inside.then(|| (from, file_size.min(from.saturating_add(section.size as usize))))
         })
         .collect();
     ranges.sort_unstable();
@@ -219,7 +221,7 @@ pub fn elf(bytes: &[u8]) -> Result<Image, ImageError> {
         }
         let data = take(bytes, file_offset, file_size)?;
         let mut start = 0;
-        for (from, to) in empty_ranges(&sections, run, file_size) {
+        for (from, to) in empty_ranges(&sections, run, file_offset, file_size) {
             push_part(&mut segments, load_address, run, data, start, from);
             start = start.max(to);
         }

@@ -3,7 +3,6 @@
 use crate::adc::Adc;
 use crate::block::{combine, Values, SPAN};
 use crate::clocks::Clocks;
-use crate::counter::Counter;
 use crate::dma::Dma;
 use crate::flash::Flash;
 use crate::i2c::I2c;
@@ -21,6 +20,7 @@ use crate::usb::Usb;
 use crate::watchdog::Watchdog;
 use silicon::chip::{Event, Finding, Severity, Stamped};
 use silicon::core::Bus;
+use silicon::counter::Counter;
 use silicon::mem::{BankKind, Fault, Mem};
 use silicon::time::{Ps, NEVER};
 use std::collections::HashSet;

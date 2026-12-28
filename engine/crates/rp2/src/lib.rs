@@ -6,7 +6,6 @@
 mod adc;
 mod block;
 mod clocks;
-mod counter;
 mod debug;
 mod dma;
 mod flash;

@@ -1,9 +1,9 @@
 //! The microsecond timer with its four alarms.
 
-use crate::counter::Counter;
 use crate::registers::{id, irq, timer};
 use crate::soc::{Soc, Source};
 use silicon::chip::Severity;
+use silicon::counter::Counter;
 use silicon::time::NEVER;
 
 const ALARMS: [Source; 4] = [Source::Alarm0, Source::Alarm1, Source::Alarm2, Source::Alarm3];
