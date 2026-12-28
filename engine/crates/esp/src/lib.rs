@@ -4,12 +4,14 @@ mod assist;
 mod c3;
 mod c6;
 mod csr;
+mod debug;
 mod flash;
 mod image;
 mod intc;
 mod low;
 mod misc;
 mod mspi;
+pub mod packages;
 mod pins;
 mod power;
 mod reg;
@@ -20,6 +22,7 @@ mod soc;
 mod sys;
 mod systimer;
 mod timg;
+mod trace;
 mod uart;
 mod usb;
 
@@ -28,7 +31,7 @@ pub use sys::Model;
 use csr::Csrs;
 use power::{Level, Meter, Mode};
 use riscv::{Costs, Cpu, Extensions};
-use silicon::chip::{Chip, Finding, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{Bus, Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER, US};
@@ -131,6 +134,14 @@ pub struct Esp {
     /// Cycles in which the processor worked.
     busy: u64,
     meter: Meter,
+    /// Entry of ESP-IDF's panic handler, if the program has one.
+    panic_handler: Option<u32>,
+    /// A debugger is attached.
+    debugged: bool,
+    /// The run is to end after one instruction.
+    single: bool,
+    /// A halt for the debugger, not yet returned.
+    halted: Option<Halt>,
 }
 
 impl Esp {
@@ -170,6 +181,10 @@ impl Esp {
             rom_symbols: files.symbols.lines().filter_map(symbol).collect(),
             busy: 0,
             meter: Meter::default(),
+            panic_handler: None,
+            debugged: false,
+            single: false,
+            halted: None,
         };
         chip.start(POWER_ON);
         Ok(chip)
@@ -195,6 +210,12 @@ impl Esp {
     /// How far the chip has come.
     pub fn time(&self) -> Ps {
         self.time
+    }
+
+    /// Functions and lines for reports about a program that was loaded as a raw image.
+    pub fn set_symbols(&mut self, image: &Image) {
+        self.panic_handler = image.symbol("esp_panic_handler").map(|symbol| symbol.address);
+        self.image = image.clone();
     }
 
     /// What the program has sent over its USB serial port since the last call. A computer is
@@ -284,16 +305,30 @@ impl Esp {
             cpu.lines = if self.late { cpu.lines & lines } else { lines };
             cpu.held_back = soc.intc.wakes();
         }
-        let before = cpu.cycles;
-        (soc.cycle, soc.s.pc) = (before, cpu.pc);
+        let (before, at) = (cpu.cycles, cpu.pc);
+        (soc.cycle, soc.s.pc) = (before, at);
         let stop = cpu.step(soc);
         self.waiting = stop == Stop::Waiting;
         self.busy += cpu.cycles - before;
         if soc.assist.guard {
             soc.assist.check(&mut soc.s, cpu.x[2], cpu.pc);
         }
-        if let Stop::Fault { pc, cause, value, .. } = stop {
-            self.report_fault(pc, cause, value);
+        let halt = match stop {
+            Stop::Fault { pc, cause, value, .. } => {
+                self.report_fault(pc, cause, value);
+                Some(Halt::Fault)
+            }
+            Stop::Breakpoint { .. } => Some(Halt::Breakpoint),
+            // The first instruction of the handler is done, which leaves its argument alone.
+            Stop::Ran if Some(at) == self.panic_handler => {
+                self.report_panic();
+                None
+            }
+            _ => None,
+        };
+        if self.debugged {
+            // A step ends after one instruction, or with the halt that instruction brought.
+            self.halted = halt.or(self.single.then_some(Halt::Breakpoint));
         }
     }
 
@@ -308,10 +343,14 @@ impl Esp {
             _ => "exception",
         };
         let place = self.place(pc);
-        let message = match cause {
+        let mut message = match cause {
             2 => format!("{what} {value:#x} at {place}"),
             _ => format!("{what} at {place}, address {value:#010x}"),
         };
+        // ESP-IDF's panic handler makes a report of its own, with the calls.
+        if self.panic_handler.is_none() {
+            message += &self.backtrace(pc);
+        }
         self.soc.s.now = self.soc.clock.time(self.cpu.cycles);
         self.soc.s.report(Severity::Error, "cpu-exception", message);
     }
@@ -358,11 +397,14 @@ impl Esp {
             let limit = self.soc.clock.next(next);
             while self.cpu.cycles < limit && !self.soc.s.end {
                 self.step();
-                if self.waiting {
+                if self.waiting || self.halted.is_some() {
                     break;
                 }
             }
             self.time = self.soc.clock.time(self.cpu.cycles).max(self.time);
+            if let Some(by) = self.halted.take() {
+                return RunStop::Halted { core: 0, by };
+            }
         }
     }
 
@@ -522,7 +564,7 @@ impl Chip for Esp {
             self.program(0x8000, &image::partitions(size));
             self.program(image::APP_AT, &app);
         }
-        self.image = image.clone();
+        self.set_symbols(image);
         if self.powered {
             self.start(POWER_ON);
         }

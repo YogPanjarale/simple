@@ -480,7 +480,7 @@ impl Soc {
 
     /// Where in `mem` an address leads, if it is memory.
     #[inline(always)]
-    fn memory(&self, address: u32) -> Option<u32> {
+    pub fn memory(&self, address: u32) -> Option<u32> {
         let c3 = self.s.model == Model::C3;
         match address >> 24 {
             0x42 => self.mspi.translate(address).map(|at| FLASH_AT + self.flash.wrap(at)),
@@ -491,6 +491,11 @@ impl Soc {
             0x3c..=0x5f => Some(address),
             _ => None,
         }
+    }
+
+    /// What memory holds, without the program or the chip noticing. `None` for peripherals.
+    pub fn inspect(&self, address: u32, size: u32) -> Option<u32> {
+        self.mem.read(self.memory(address)?, size).ok()
     }
 
     fn is_peripheral(&self, address: u32) -> bool {

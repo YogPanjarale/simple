@@ -78,6 +78,18 @@ struct State {
     line: i64,
 }
 
+impl State {
+    /// The registers at the start of a sequence.
+    fn new(version: u16) -> State {
+        // The file register starts at 1 in every version, but version 5 counts files from 0.
+        State {
+            address: 0,
+            file: (version >= 5) as usize,
+            line: 1,
+        }
+    }
+}
+
 enum Value {
     Text(String),
     Number(u64),
@@ -245,12 +257,7 @@ fn parse_unit(bytes: &[u8], strings: &[u8], line_strings: &[u8]) -> Result<Vec<S
     };
     unit.at = program_at;
     let mut rows = Vec::new();
-    // The file register starts at 1 in every version, but version 5 counts files from 0.
-    let mut state = State {
-        address: 0,
-        file: (version >= 5) as usize,
-        line: 1,
-    };
+    let mut state = State::new(version);
     while unit.at < unit.bytes.len() {
         let opcode = unit.u8()?;
         if opcode == 0 {
@@ -260,7 +267,8 @@ fn parse_unit(bytes: &[u8], strings: &[u8], line_strings: &[u8]) -> Result<Vec<S
             match kind {
                 1 => {
                     emit(&mut rows, &state, &files, &directories, true)?;
-                    break;
+                    // A unit has a sequence for each stretch of code: GCC makes one per function.
+                    state = State::new(version);
                 }
                 2 => state.address = unit.u32()? as u64,
                 3 => {

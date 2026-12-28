@@ -9,11 +9,14 @@ use crate::sys::Model;
 use silicon::elf::Image;
 
 pub const APP_AT: u32 = 0x1_0000;
-const PAGE: u32 = 0x1_0000;
+/// Pages of the flash window that the chips can have. The C3 has the largest only.
+const PAGES: [u32; 4] = [0x1_0000, 0x8000, 0x4000, 0x2000];
+/// Start of the description of an application (`ESP_APP_DESC_MAGIC_WORD`).
+const DESCRIPTION: [u8; 4] = [0x32, 0x54, 0xcd, 0xab];
 
 /// Whether these bytes are an application: the header, and the magic word of its description.
 pub fn is_application(bytes: &[u8]) -> bool {
-    bytes.len() > 0x24 && bytes[0] == 0xe9 && bytes[0x20..0x24] == [0x32, 0x54, 0xcd, 0xab]
+    bytes.len() > 0x24 && bytes[0] == 0xe9 && bytes[0x20..0x24] == DESCRIPTION
 }
 
 /// ESP application image from the loadable segments of an ELF file.
@@ -33,7 +36,12 @@ pub fn from_elf(fw: &Image, model: Model, flash_mb: u32) -> Result<Vec<u8>, Stri
             _ => segs.push((s.load, d)),
         }
     }
-    let (flash, ram): (Vec<_>, Vec<_>) = segs.into_iter().partition(|s| mapped(s.0));
+    let (mut flash, ram): (Vec<_>, Vec<_>) = segs.into_iter().partition(|s| mapped(s.0));
+    // The bootloader looks for the description at the start of the first segment.
+    flash.sort_by_key(|s| !s.1.starts_with(&DESCRIPTION));
+    // It follows two headers of 32 bytes together, so its address tells the size of the pages.
+    let fits = |page: &u32| flash.first().is_some_and(|s| s.0 % page == 0x20);
+    let page = PAGES.into_iter().find(fits).unwrap_or(PAGES[0]);
     let mut img = vec![0xe9, 0, 2, (flash_mb.trailing_zeros() as u8) << 4 | 0xf];
     img.extend(fw.entry.ok_or("the program has no start address")?.to_le_bytes());
     img.extend([0xee, 0, 0, 0]);
@@ -55,12 +63,12 @@ pub fn from_elf(fw: &Image, model: Model, flash_mb: u32) -> Result<Vec<u8>, Stri
     let mut ram: std::collections::VecDeque<_> = ram.into();
     for (a, d) in flash {
         loop {
-            let gap = (a % PAGE + PAGE - (img.len() as u32 + 8) % PAGE) % PAGE;
+            let gap = (a % page + page - (img.len() as u32 + 8) % page) % page;
             if gap == 0 {
                 break;
             }
             // Room for the filler's own header, or a page more.
-            let room = if gap >= 8 { gap - 8 } else { gap + PAGE - 8 };
+            let room = if gap >= 8 { gap - 8 } else { gap + page - 8 };
             match ram.pop_front() {
                 Some((ra, mut rd)) => {
                     let rest = rd.split_off((room as usize).min(rd.len()));

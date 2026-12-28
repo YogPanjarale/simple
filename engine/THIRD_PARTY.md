@@ -16,6 +16,8 @@
 | `crates/esp/fixtures/*.bin` except `coremark-*.bin` | Examples of ESP-IDF 5.2.3, unmodified, built by `scripts/esp-fixtures.sh`; the images contain ESP-IDF itself with FreeRTOS (MIT) and newlib (BSD and similar) | Examples: public domain or CC0; ESP-IDF: Apache 2.0 |
 | `crates/esp/fixtures/hello-c3.qemu.txt` | What Espressif's QEMU prints for `hello-c3.bin` | output of the example |
 | `crates/esp/fixtures/coremark-*.bin` | EEMBC CoreMark under the adjacent `main.c` and `core_portme.h`, with ESP-IDF 5.2.3 | Apache 2.0 with the CoreMark terms of use |
+| `crates/esp/fixtures/panic-*.elf` | The adjacent test program, linked with ESP-IDF 5.2.3 by `scripts/esp-fixtures.sh`; the paths of the build machine are blanked out | Apache 2.0, FreeRTOS MIT, newlib BSD and similar |
+| `crates/esp/src/packages.rs`, chips and modules | Pin numbers and names of Espressif's KiCad library, github.com/espressif/kicad-libraries | CC BY-SA 4.0 with KiCad's exception for designs |
 
 ## Not included: the boot ROM of the RP2040
 
