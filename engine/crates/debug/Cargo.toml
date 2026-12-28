@@ -9,5 +9,6 @@ name = "gdb-server"
 path = "src/main.rs"
 
 [dependencies]
+esp = { path = "../esp" }
 rp2 = { path = "../rp2" }
 silicon = { path = "../silicon" }
