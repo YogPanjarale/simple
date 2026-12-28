@@ -1,0 +1,273 @@
+//! Real microcontroller firmware on electrical board connections.
+
+use board::{Design, Session, Sidecar, Status};
+use serde_json::{Value, json};
+use silicon::chip::Severity;
+use silicon::elf;
+use silicon::time::MS;
+use std::collections::BTreeMap;
+
+fn rom_present() -> bool {
+    let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../rp2/rom/rp2040-b2.elf");
+    let present = std::path::Path::new(rom).is_file();
+    if !present {
+        eprintln!("skipped: the RP2040 boot ROM is not installed");
+    }
+    present
+}
+
+fn session(text: &str) -> Option<Session> {
+    rom_present().then(|| configured(text, &Sidecar::default()))
+}
+
+fn configured(text: &str, side: &Sidecar) -> Session {
+    Session::new(Design::from_text(text).unwrap(), side, &board::chips::registry).unwrap()
+}
+
+fn load_rp2(session: &mut Session, program: &str) {
+    let bytes = std::fs::read(format!("{}/../rp2/fixtures/{program}.elf", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    session.board.load("U1", &elf::elf(&bytes).unwrap()).unwrap();
+}
+
+fn load_handheld(session: &mut Session) {
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/handheld.elf")).unwrap();
+    session.board.load("U1", &elf::elf(&bytes).unwrap()).unwrap();
+}
+
+fn load_esp(session: &mut Session) {
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../esp/fixtures/uart-c3.bin")).unwrap();
+    session.board.load("U2", &elf::raw(&bytes, 0)).unwrap();
+}
+
+fn close(actual: f64, expected: f64, tolerance: f64) {
+    assert!(
+        (actual - expected).abs() <= tolerance,
+        "actual {actual}, expected {expected}, tolerance {tolerance}"
+    );
+}
+
+fn amps(session: &mut Session, part: &str) -> f64 {
+    session.states()[part]["amps"].as_f64().unwrap()
+}
+
+fn no_errors(session: &Session) {
+    let errors: Vec<_> = session
+        .board
+        .findings
+        .iter()
+        .filter(|finding| finding.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+fn expected_led_amps() -> f64 {
+    let thermal = 1.380649e-23 / 1.602176634e-19 * 300.15;
+    let emission = 1.8_f64;
+    let saturation = 0.02 / (2.0 / (emission * thermal)).exp();
+    // The default 4 mA GPIO driver has 0.5 V / 4 mA = 125 ohm. Its reset-state
+    // pull holds the low level through 65 kohm, in parallel with the LED branch.
+    let residual = |amps: f64| {
+        let led = emission * thermal * (amps / saturation + 1.0).ln() + amps * 330.0;
+        led + 125.0 * (amps + led / 65_000.0) - 3.3
+    };
+    let (mut low, mut high) = (0.0, 0.02);
+    for _ in 0..80 {
+        let middle = (low + high) / 2.0;
+        if residual(middle) > 0.0 {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    (low + high) / 2.0
+}
+
+fn wait_for_led(session: &mut Session, on: bool) {
+    for _ in 0..80 {
+        if (amps(session, "D1") > 1e-4) == on {
+            return;
+        }
+        session.run(0.005).unwrap();
+    }
+    panic!(
+        "LED did not turn {} by {} ms",
+        if on { "on" } else { "off" },
+        session.board.t / MS
+    );
+}
+
+#[test]
+fn rp2040_blinks_led_with_hand_calculated_current() {
+    const DESIGN: &str = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+U1 RP2040: IOVDD=3V3 VREGIN=3V3 GND=GND GPIO25=LED\n\
+R1 330: LED A\n\
+D1 RED Rating=2V_20mA Symbol=Device:LED: A=A K=GND";
+    if !rom_present() {
+        return;
+    }
+    let mut side = Sidecar::default();
+    side.parts
+        .insert("D1".into(), BTreeMap::from([("f".into(), "2@20m".into())]));
+    let mut session = configured(DESIGN, &side);
+    load_rp2(&mut session, "blink");
+
+    let expected = expected_led_amps();
+    for on in [true, false, true] {
+        wait_for_led(&mut session, on);
+        let actual = amps(&mut session, "D1");
+        close(actual, if on { expected } else { 0.0 }, if on { 2e-7 } else { 1e-12 });
+    }
+    no_errors(&session);
+}
+
+#[test]
+fn rp2040_button_uart_is_echoed_by_esp32c3_over_wires() {
+    const DESIGN: &str = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+U1 RP2040: IOVDD=3V3 VREGIN=3V3 GND=GND GPIO0=RP_TX GPIO1=ESP_TX GPIO2=BUTTON\n\
+U2 ESP32-C3: 3V3=3V3 GND=GND EN=EN GPIO5=RP_TX GPIO4=ESP_TX GPIO9=BOOT GPIO8=BOOT2\n\
+U3 script: VDD=3V3 GND=GND IO1=RP_TX IO2=ESP_TX\n\
+R1 10k: 3V3 EN\n\
+R2 10k: 3V3 BOOT\n\
+R3 10k: 3V3 BOOT2\n\
+R4 10k: 3V3 BUTTON\n\
+SW1 PTS645: 1=BUTTON 2=GND";
+    if !rom_present() {
+        return;
+    }
+    let mut side = Sidecar::default();
+    side.parts.insert(
+        "U3".into(),
+        BTreeMap::from([(
+            "script".into(),
+            "uarton 1 115200\nuarton 2 115200\nin 1\nin 2\nwait 3s".into(),
+        )]),
+    );
+    side.parts
+        .insert("SW1".into(), BTreeMap::from([("bounce".into(), "0".into())]));
+    let mut session = configured(DESIGN, &side);
+    load_rp2(&mut session, "hello_gpio_irq");
+    load_esp(&mut session);
+    session.run(1.2).unwrap();
+    let first = session.board.console.len();
+
+    session.command(&json!({"part": "SW1", "do": "press"})).unwrap();
+    session.run(0.08).unwrap();
+    session.command(&json!({"part": "SW1", "do": "release"})).unwrap();
+    session.run(0.08).unwrap();
+
+    let heard = |pin: u8| {
+        session.board.console[first..]
+            .iter()
+            .filter(|line| line.part == "U3")
+            .filter_map(|line| line.text.strip_prefix(&format!("rx{pin} [")))
+            .flat_map(|line| {
+                line.trim_end_matches("]\n")
+                    .split_whitespace()
+                    .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let expected = b"GPIO 2 EDGE_FALL\r\nGPIO 2 EDGE_RISE\r\n";
+    assert_eq!(heard(1), expected, "RP2040 UART output");
+    assert_eq!(heard(2), expected, "ESP32-C3 UART echo");
+    no_errors(&session);
+}
+
+#[test]
+fn rp2040_i2c_display_shows_the_firmware_picture() {
+    let Some(mut session) = session(
+        "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+         U1 RP2040: IOVDD=3V3 VREGIN=3V3 GND=GND GPIO4=SDA GPIO5=SCL\n\
+         R1 4.7k: 3V3 SDA\n\
+         R2 4.7k: 3V3 SCL\n\
+         M1 SSD1306: VCC=3V3 GND=GND SCL=SCL SDA=SDA",
+    ) else {
+        return;
+    };
+    load_handheld(&mut session);
+    let mut picture = Vec::new();
+    for _ in 0..50 {
+        session.run(0.005).unwrap();
+        let state = session.states();
+        if state["M1"]["on"] == Value::Bool(true) {
+            picture = state["M1"]["picture"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row.as_str().unwrap().to_string())
+                .collect();
+            if picture.first().is_some_and(|row| row.chars().all(|pixel| pixel == '#'))
+                && picture.get(35).and_then(|row| row.get(60..68)) == Some("########")
+            {
+                break;
+            }
+        }
+    }
+    assert_eq!(picture.len(), 64);
+    assert!(
+        picture[0].chars().all(|pixel| pixel == '#'),
+        "top border\n{}",
+        picture[0]
+    );
+    assert_eq!(&picture[1][..60], ".".repeat(60));
+    for row in &picture[28..36] {
+        assert_eq!(&row[60..68], "########", "box row\n{row}");
+    }
+    assert_eq!(session.board.placed[1].status, Status::Chip);
+    no_errors(&session);
+}
+
+#[test]
+fn the_order_of_the_chips_does_not_matter() {
+    const DESIGN: &str = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+U2 ESP32-C3: 3V3=3V3 GND=GND EN=EN GPIO5=RP_TX GPIO4=ESP_TX GPIO9=BOOT GPIO8=BOOT2\n\
+U1 RP2040: IOVDD=3V3 VREGIN=3V3 GND=GND GPIO0=RP_TX GPIO1=ESP_TX GPIO2=BUTTON\n\
+U3 script: VDD=3V3 GND=GND IO1=RP_TX IO2=ESP_TX\n\
+R1 10k: 3V3 EN\n\
+R2 10k: 3V3 BOOT\n\
+R3 10k: 3V3 BOOT2\n\
+R4 10k: 3V3 BUTTON\n\
+SW1 PTS645: 1=BUTTON 2=GND";
+    if !rom_present() {
+        return;
+    }
+    let mut side = Sidecar::default();
+    side.parts.insert(
+        "U3".into(),
+        BTreeMap::from([(
+            "script".into(),
+            "uarton 1 115200\nuarton 2 115200\nin 1\nin 2\nwait 3s".into(),
+        )]),
+    );
+    side.parts
+        .insert("SW1".into(), BTreeMap::from([("bounce".into(), "0".into())]));
+    let mut session = configured(DESIGN, &side);
+    load_rp2(&mut session, "hello_gpio_irq");
+    load_esp(&mut session);
+    session.run(1.2).unwrap();
+    let first = session.board.console.len();
+
+    session.command(&json!({"part": "SW1", "do": "press"})).unwrap();
+    session.run(0.08).unwrap();
+    session.command(&json!({"part": "SW1", "do": "release"})).unwrap();
+    session.run(0.08).unwrap();
+
+    let heard = |pin: u8| {
+        session.board.console[first..]
+            .iter()
+            .filter(|line| line.part == "U3")
+            .filter_map(|line| line.text.strip_prefix(&format!("rx{pin} [")))
+            .flat_map(|line| {
+                line.trim_end_matches("]\n")
+                    .split_whitespace()
+                    .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let expected = b"GPIO 2 EDGE_FALL\r\nGPIO 2 EDGE_RISE\r\n";
+    assert_eq!(heard(1), expected, "RP2040 UART output");
+    assert_eq!(heard(2), expected, "ESP32-C3 UART echo");
+    no_errors(&session);
+}
