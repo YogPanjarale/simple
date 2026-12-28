@@ -2,7 +2,7 @@
 
 use super::{Spec, boxed, value, with_unit};
 use crate::design::Part;
-use crate::device::{Build, Context, Device, ElId, ElementDef, Seen};
+use crate::device::{Build, Context, Device, ElId, ElementDef, Limit, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps};
 use solver::{Bipolar, Diode, Mosfet, Polarity};
@@ -106,6 +106,28 @@ impl Device for Passive {
             PassiveKind::Capacitor(farads) => ElementDef::Capacitor { a, b, farads },
             PassiveKind::Coil(henries) => ElementDef::Coil { a, b, henries },
         });
+        if let PassiveKind::Capacitor(_) = self.kind {
+            let part = build.part();
+            let text = format!(
+                "{} {}",
+                part.value,
+                part.field(&["Rating", "Dielectric", "Description"]).unwrap_or("")
+            );
+            let volts = part
+                .field(&["Voltage"])
+                .and_then(|text| with_unit(text, 'V'))
+                .or_else(|| with_unit(&text, 'V'))
+                .unwrap_or(0.0);
+            build.limit(
+                self.element,
+                "capacitor",
+                Limit {
+                    volts,
+                    source: "voltage rating of the capacitor".into(),
+                    ..Limit::default()
+                },
+            );
+        }
     }
 
     fn state(&self, seen: &Seen) -> Value {
@@ -220,6 +242,20 @@ impl Device for Junction {
                 breakdown: (self.led.is_none() && reverse > 0.0).then_some((reverse * 1.2, 1e-3)),
             },
         });
+        build.limit(
+            self.element,
+            if self.led.is_some() { "LED" } else { "diode" },
+            Limit {
+                amps: self.spec.num("i", 0.0),
+                volts: if self.led.is_some() { 5.0 } else { reverse },
+                reverse: true,
+                source: if self.spec.source.is_empty() {
+                    "rating of the LED".into()
+                } else {
+                    self.spec.source.clone()
+                },
+            },
+        );
     }
 
     fn state(&self, seen: &Seen) -> Value {

@@ -9,6 +9,31 @@ pub type NodeId = usize;
 pub struct Design {
     pub parts: Vec<Part>,
     pub nodes: Vec<Node>,
+    pub copper: Option<CopperLayout>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CopperLayout {
+    pub tracks: Vec<CopperTrack>,
+    pub part_pads: Vec<Vec<usize>>,
+    pub routes: BTreeMap<(usize, usize), Vec<usize>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct CopperTrack {
+    pub node: NodeId,
+    pub width: f64,
+    pub thickness: f64,
+    pub inner: bool,
+    pub resistance: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+impl CopperLayout {
+    pub fn pad(&self, part: usize, pin: usize) -> Option<usize> {
+        self.part_pads.get(part).and_then(|pads| pads.get(pin)).copied()
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -152,7 +177,8 @@ impl Design {
 
     /// Uses touching copper, rather than net labels alone, to join pads.
     pub fn from_copper(board: &copper::Board) -> Design {
-        let joined = Copper::new(board).join(&[]);
+        let copper = Copper::new(board);
+        let joined = copper.join(&[]);
         let mut design = Design::default();
         design.nodes.push(Node::default());
         let mut islands = HashMap::new();
@@ -179,6 +205,33 @@ impl Design {
                 node.name = format!("{}#{}", node.name, count);
             }
         }
+        let tracks = board
+            .tracks
+            .iter()
+            .enumerate()
+            .map(|(index, track)| {
+                let node = joined
+                    .islands
+                    .iter()
+                    .enumerate()
+                    .find(|(_, items)| items.contains(&Item::Track(index)))
+                    .map(|(island, _)| islands[&island])
+                    .unwrap_or(0);
+                CopperTrack {
+                    node,
+                    width: track.width as f64 * 1e-6,
+                    thickness: board.thickness.get(&track.layer).copied().unwrap_or(35_000) as f64 * 1e-6,
+                    inner: track.layer > 0 && track.layer < copper::LAYER_COUNT - 1,
+                    resistance: board.resistance(track),
+                    x: track.start.x as f64 * 1e-6,
+                    y: track.start.y as f64 * 1e-6,
+                }
+            })
+            .collect();
+        let mut layout = CopperLayout {
+            tracks,
+            ..CopperLayout::default()
+        };
         for (footprint_index, footprint) in board.footprints.iter().enumerate() {
             let mut part = Part {
                 id: footprint.reference().into(),
@@ -188,6 +241,7 @@ impl Design {
                 ..Part::default()
             };
             part.symbol = part.field(&["Symbol", "Sim.Library", "lib_id"]).unwrap_or("").into();
+            let mut pads = Vec::new();
             for (pad_index, pad) in board
                 .pads
                 .iter()
@@ -207,6 +261,7 @@ impl Design {
                 }
                 let node = islands[&island];
                 design.nodes[node].pins += 1;
+                pads.push(pad_index);
                 part.pins.push(Pin {
                     number: pad.number.clone(),
                     function: String::new(),
@@ -214,7 +269,24 @@ impl Design {
                 });
             }
             design.parts.push(part);
+            layout.part_pads.push(pads);
         }
+        for from in 0..board.pads.len() {
+            for to in from + 1..board.pads.len() {
+                if let Some(path) = copper.route(Item::Pad(from), Item::Pad(to), &[]) {
+                    let tracks: Vec<usize> = path
+                        .into_iter()
+                        .filter_map(|item| match item {
+                            Item::Track(track) => Some(track),
+                            _ => None,
+                        })
+                        .collect();
+                    layout.routes.insert((from, to), tracks.clone());
+                    layout.routes.insert((to, from), tracks);
+                }
+            }
+        }
+        design.copper = Some(layout);
         design
     }
 

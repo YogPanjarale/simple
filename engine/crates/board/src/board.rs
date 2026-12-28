@@ -1,7 +1,10 @@
 //! Circuit construction, independent solver islands and the deterministic event loop.
 
+use crate::checks::Audit;
 use crate::design::{Design, NodeId};
-use crate::device::{Action, Build, Context, Device, ElId, ElementDef, I2cAddress, Seen};
+use crate::device::{
+    Action, Build, Context, Device, ElId, ElementDef, ElementLimit, I2cAddress, LogicInput, Seen, SupplyLimit,
+};
 use crate::fake::Scripted;
 use crate::parts::{self, Spec, Table};
 use serde_json::{Map, Value, json};
@@ -104,6 +107,11 @@ pub struct Board {
     amps: Vec<f64>,
     timers: BTreeMap<Ps, Vec<(usize, u32)>>,
     chip_events: BTreeMap<Ps, Vec<(usize, Event)>>,
+    pub(crate) element_parts: Vec<Option<usize>>,
+    pub(crate) limits: Vec<ElementLimit>,
+    pub(crate) supplies: Vec<SupplyLimit>,
+    pub(crate) logic: Vec<LogicInput>,
+    pub(crate) audit: Audit,
 }
 
 fn root(parents: &mut [usize], node: usize) -> usize {
@@ -174,6 +182,10 @@ impl Board {
         let mut device_inputs = Vec::new();
         let mut i2c_devices: Vec<(usize, I2cAddress)> = Vec::new();
         let mut notes = Vec::new();
+        let mut element_parts = Vec::new();
+        let mut limits = Vec::new();
+        let mut supply_limits = Vec::new();
+        let mut logic = Vec::new();
 
         for part_index in 0..design.parts.len() {
             let id = design.parts[part_index].id.clone();
@@ -234,10 +246,14 @@ impl Board {
                 }),
                 parts::Made::Device(mut device) => {
                     let device_index = devices.len();
+                    let element_start = elements.len();
                     let mut build = Build {
                         design: &mut design,
                         part: part_index,
                         elements: &mut elements,
+                        limits: &mut limits,
+                        supplies: &mut supply_limits,
+                        logic: &mut logic,
                         first_timer: Vec::new(),
                         notes: Vec::new(),
                         inputs: Vec::new(),
@@ -250,6 +266,8 @@ impl Board {
                         i2c_devices.push((part_index, address));
                     }
                     initial_timers.push((device_index, build.first_timer));
+                    element_parts.resize(elements.len(), None);
+                    element_parts[element_start..].fill(Some(part_index));
                     devices.push(DeviceSlot {
                         part: part_index,
                         device,
@@ -282,6 +300,7 @@ impl Board {
                             }
                         }
                     };
+                    let element_start = elements.len();
                     let mut pads = Vec::new();
                     let mut seen = HashSet::new();
                     let mut watched = 0u128;
@@ -312,9 +331,9 @@ impl Board {
                     chip.stop_on(watched);
                     let mut supplies = Vec::new();
                     for index in 0..=u8::MAX {
-                        if chip.supply(index).is_none() {
+                        let Some(range) = chip.supply(index) else {
                             break;
-                        }
+                        };
                         let names = supply_names(index);
                         let node = design.parts[part_index]
                             .find(&names)
@@ -345,6 +364,14 @@ impl Board {
                             current,
                             last_volts: None,
                         });
+                        supply_limits.push(SupplyLimit {
+                            part: part_index,
+                            vdd: node,
+                            gnd: ground,
+                            min: range.min,
+                            max: range.max,
+                            source: "supply range in the chip datasheet".into(),
+                        });
                     }
                     let chip_index = chips.len();
                     chips.push(ChipSlot {
@@ -360,6 +387,8 @@ impl Board {
                         status: Status::Chip,
                         at: Some(chip_index),
                     });
+                    element_parts.resize(elements.len(), None);
+                    element_parts[element_start..].fill(Some(part_index));
                 }
             }
         }
@@ -383,6 +412,7 @@ impl Board {
             );
         }
 
+        element_parts.resize(elements.len(), None);
         let node_count = design.nodes.len();
         let mut parents: Vec<_> = (0..node_count).collect();
         for element in &elements {
@@ -475,6 +505,11 @@ impl Board {
             element_at,
             timers: BTreeMap::new(),
             chip_events: BTreeMap::new(),
+            element_parts,
+            limits,
+            supplies: supply_limits,
+            logic,
+            audit: Audit::default(),
         };
         for island in &mut board.islands {
             island.circuit.settle().map_err(|error| error.to_string())?;
@@ -775,7 +810,17 @@ impl Board {
                 .filter(|at| *at > self.t)
                 .min()
                 .unwrap_or(NEVER);
-            let mut next = until.min(next_timer).min(next_output).min(next_sample).max(self.t);
+            let next_audit = if self.chips.iter().all(|slot| slot.scripted) {
+                self.audit.next
+            } else {
+                NEVER
+            };
+            let mut next = until
+                .min(next_timer)
+                .min(next_output)
+                .min(next_sample)
+                .min(next_audit)
+                .max(self.t);
             let behind = |board: &Board, next| {
                 board
                     .chips
@@ -825,6 +870,10 @@ impl Board {
             self.t = next;
             self.refresh();
             self.settle()?;
+            if self.t >= self.audit.next {
+                crate::checks::audit(self);
+                self.audit.next = self.t + crate::checks::EVERY;
+            }
             if self.t == until && self.chips.iter().all(|slot| slot.time >= until) {
                 return Ok(());
             }
