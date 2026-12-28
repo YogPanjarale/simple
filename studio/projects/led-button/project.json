@@ -1,0 +1,14 @@
+{
+  "board": "board.txt",
+  "parts": {
+    "U2": {
+      "script": "uarton 1 115200\nin 1\nwait 3s"
+    },
+    "SW1": {
+      "bounce": "0"
+    },
+    "D1": {
+      "f": "2@20m"
+    }
+  }
+}

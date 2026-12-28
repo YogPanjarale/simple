@@ -1,0 +1,85 @@
+# SIMPLE Studio
+
+A local page for running the board engine and its real firmware. The page and
+worker use plain HTML, CSS and JavaScript; the Rust library wraps
+`board::Session` for `wasm32-unknown-unknown`. There are no packages, network
+resources or remote services.
+
+## Build and open
+
+In this folder, with Rust and its `wasm32-unknown-unknown` target installed:
+
+```sh
+cargo build --release --target wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/release/studio.wasm .
+python start.py
+```
+
+Open the `http://127.0.0.1:8765/` address printed by the server. Choose a
+project and press **Run**. **Pause** stops simulated time; **Reset** opens the
+same project again at zero. The server listens only on `127.0.0.1`.
+
+The ESP32-C3 serial project opens immediately. The LED/button and I2C display
+projects use an RP2040 and ask for the `rp2040-b2.elf` boot ROM from the user's
+own computer. The ROM is not included in the source, page or wasm. A project
+that needs it explains why it cannot open until a file is chosen.
+
+## What is shown
+
+The circuit view names every part, pin and wire. LED brightness follows simulated
+current. Buttons work with pointer or keyboard input. The SSD1306 picture is
+sent as RGB pixels, and serial bytes are decoded into text. Findings exclude the
+serial traffic itself. Simulated time, wall time spent running, and measured
+simulated seconds per wall second are displayed separately. A slow simulation
+falls behind; the page does not claim real-time speed.
+
+## Projects
+
+1. `esp-serial`: `hello-c3.bin` on an ESP32-C3, with a wired UART listener.
+2. `led-button`: `hello_gpio_irq.elf` on an RP2040. Holding SW1 lights D1 and the
+   firmware reports the falling and rising edges over UART.
+3. `display`: `handheld.elf` on an RP2040, wired to an SSD1306 over I2C.
+
+These firmware files are copies of the existing engine fixtures. Project text
+and settings are under `projects/`.
+
+## Engine border
+
+`app.js` uses `engine.js` to number sessions and discard late answers.
+`worker.js` runs `host.js`, which clocks the board in short slices. The worker
+uses `wasm-engine.js` and `studio.wasm`; `demo-engine.js` is only a fixture for
+the page's unit tests and is never imported by the worker.
+
+Every message has `type` and `session`. Page requests are `open`, `run`, `pause`,
+`reset`, `command` and `snapshot`. Worker answers are `opened`, `snapshot`,
+`state` and `error`; failed commands are nonfatal, while failed opens and runs
+stop that board. An open contains `{id, files:[{name, bytes}], rom}`.
+
+The Rust ABI follows the old byte-buffer handoff: JavaScript requests room,
+copies bytes into wasm memory, calls an export, then copies the answer out.
+Files have a small length-prefixed packet. JSON envelopes return either `ok` or
+a readable `error`. Display answers have three little-endian 32-bit header
+values (width, height and version), followed by RGB bytes. No binding generator
+or JavaScript package is needed.
+
+## Tests
+
+Native library tests:
+
+```sh
+cargo test
+```
+
+After building and copying `studio.wasm` as above, page and wasm tests:
+
+```sh
+node --test test/*.test.js
+```
+
+The native button test leaves its snapshot in `target/`; the wasm test compares its own
+with it, for the same project and input sequence. Both snapshots must contain the firmware's two GPIO edge
+messages. Other tests cover ESP32-C3 serial firmware, I2C display pixels,
+broken input, recovery, missing ROMs and the worker host. Tests of RP2040
+projects are skipped without the boot ROM in `../engine/crates/rp2/rom`.
+
+Build output, including `target/` and `studio.wasm`, is excluded from delivery.

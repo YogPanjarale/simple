@@ -1,0 +1,17 @@
+[package]
+name = "studio"
+version = "0.1.0"
+edition = "2021"
+description = "Local browser interface for simulated circuit boards"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+board = { path = "../engine/crates/board" }
+esp = { path = "../engine/crates/esp" }
+rp2 = { path = "../engine/crates/rp2" }
+serde_json = "1"
+silicon = { path = "../engine/crates/silicon" }
+
+[workspace]

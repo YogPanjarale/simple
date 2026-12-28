@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createWasmEngine } from '../wasm-engine.js';
+import { createHost } from '../host.js';
+
+const studio = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const module = await WebAssembly.compile(fs.readFileSync(path.join(studio, 'studio.wasm')));
+// Neither is part of the project: the ROM belongs to its maker, and the native test writes its result.
+const optional = file => (fs.existsSync(file) ? fs.readFileSync(file) : null);
+const rom = optional(path.join(studio, '../engine/crates/rp2/rom/rp2040-b2.elf'));
+const native = optional(path.join(studio, 'target/native-snapshot.json'));
+const needsRom = { skip: rom ? false : 'the RP2040 boot ROM is not there' };
+
+function project(id, withRom = true) {
+  const firmware = { 'esp-serial': 'hello-c3.bin', 'led-button': 'hello_gpio_irq.elf', display: 'handheld.elf' }[id];
+  const files = ['board.txt', 'project.json', firmware].map(name => ({
+    name: `projects/${id}/${name}`,
+    bytes: fs.readFileSync(path.join(studio, 'projects', id, name)),
+  }));
+  return { id, files, rom: withRom && id !== 'esp-serial' ? rom : null };
+}
+
+function serial(snapshot) {
+  return (snapshot.serial ?? []).map(line => line.text).join('');
+}
+
+async function buttonSnapshot() {
+  const engine = createWasmEngine(module);
+  await engine.open(project('led-button'));
+  engine.run(1.2);
+  engine.snapshot();
+  engine.command({ part: 'SW1', do: 'press' });
+  const pressed = engine.snapshot();
+  assert.equal(pressed.parts.SW1.closed, true);
+  assert.ok(pressed.parts.D1.amps > 0.001);
+  engine.run(0.08);
+  engine.command({ part: 'SW1', do: 'release' });
+  engine.run(0.08);
+  return engine.snapshot();
+}
+
+test('native and wasm snapshots agree, and the button reaches firmware', {
+  skip: rom && native ? false : 'needs the RP2040 boot ROM and the result of the native test',
+}, async () => {
+  const expected = JSON.parse(native);
+  const wasm = await buttonSnapshot();
+  assert.equal(serial(expected), 'GPIO 2 EDGE_FALL\r\nGPIO 2 EDGE_RISE\r\n');
+  assert.equal(serial(wasm), serial(expected));
+  assert.deepEqual(wasm, expected);
+});
+
+test('broken input reports an error and the next project opens', async () => {
+  const engine = createWasmEngine(module);
+  await assert.rejects(engine.open({
+    id: 'esp-serial',
+    files: [{ name: 'board.txt', bytes: new TextEncoder().encode('this is not a circuit') }],
+    rom: null,
+  }), /board|circuit|part/i);
+  await engine.open(project('esp-serial'));
+  engine.run(0.001);
+  assert.equal(engine.snapshot().t, 0.001);
+  await assert.rejects(createWasmEngine(module).open(project('led-button', false)), /needs the RP2040 boot ROM/);
+});
+
+test('ESP32-C3 firmware emits serial text through the wasm handoff', async () => {
+  const engine = createWasmEngine(module);
+  const describe = await engine.open(project('esp-serial'));
+  assert.ok(describe.parts.some(part => part.id === 'U1' && part.status === 'chip'));
+  engine.run(1);
+  assert.match(serial(engine.snapshot()), /Hello world!\r\n/);
+});
+
+test('I2C display pixels survive the wasm handoff', needsRom, async () => {
+  const engine = createWasmEngine(module);
+  await engine.open(project('display'));
+  for (let i = 0; i < 10; i++) engine.run(0.005);
+  engine.snapshot();
+  const screen = engine.screen('M1');
+  assert.equal(screen.width, 128);
+  assert.equal(screen.height, 64);
+  assert.equal(screen.rgb.length, 128 * 64 * 3);
+  let lit = 0;
+  for (let i = 0; i < screen.rgb.length; i += 3) if (screen.rgb[i] > 100) lit++;
+  assert.equal(lit, 192);
+});
+
+test('the worker host drives the real engine and reports measured pace', async () => {
+  const posts = [];
+  let time = 0, tick = null;
+  const handle = createHost({
+    makeEngine: () => createWasmEngine(module),
+    post: message => posts.push(message),
+    now: () => time,
+    every: fn => { tick = fn; return 1; },
+    cancel: () => { tick = null; },
+  });
+  await handle({ type: 'open', session: 1, project: project('esp-serial') });
+  assert.equal(posts.at(-1).type, 'opened');
+  assert.equal(posts.at(-1).demo, false);
+  await handle({ type: 'run', session: 1 });
+  time += 16;
+  tick();
+  const snapshot = posts.at(-1);
+  assert.equal(snapshot.type, 'snapshot');
+  assert.ok(Math.abs(snapshot.snapshot.t - 0.016) < 1e-9);
+  assert.deepEqual(snapshot.pace, { real: 0.016, factor: 1 });
+  await handle({ type: 'pause', session: 1 });
+  assert.equal(tick, null);
+});
