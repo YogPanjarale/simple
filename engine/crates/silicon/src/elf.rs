@@ -31,7 +31,7 @@ pub struct SourceLine {
 }
 
 /// A parsed firmware image and its optional debug information.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Image {
     pub entry: Option<u32>,
     pub segments: Vec<Segment>,

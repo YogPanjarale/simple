@@ -1,0 +1,9 @@
+[package]
+name = "rp2"
+version = "0.1.0"
+edition = "2021"
+description = "The Raspberry Pi RP2040"
+
+[dependencies]
+arm = { path = "../arm" }
+silicon = { path = "../silicon" }
