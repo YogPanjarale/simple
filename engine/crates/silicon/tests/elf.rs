@@ -9,6 +9,7 @@ fn put32(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
 
+#[allow(clippy::too_many_arguments)] // the fields of a section header
 fn section(bytes: &mut [u8], at: usize, name: u32, kind: u32, offset: u32, size: u32, link: u32, entry_size: u32) {
     put32(bytes, at, name);
     put32(bytes, at + 4, kind);

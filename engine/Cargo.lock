@@ -100,6 +100,13 @@ name = "silicon"
 version = "0.1.0"
 
 [[package]]
+name = "solver"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "syn"
 version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"

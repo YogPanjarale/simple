@@ -1,0 +1,297 @@
+//! The circuit as its user sees it: nodes, elements, changes and readings.
+
+use crate::models::{Bipolar, Curved, Diode, Mosfet};
+use crate::newton::{Held, Plan, Solution};
+use crate::transient::FIRST_STEP;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Node(pub(crate) usize);
+
+/// The node all voltages are measured against.
+pub const GROUND: Node = Node(0);
+
+/// An element of a circuit. Its number is never given to another element,
+/// not even after it was removed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Element(pub(crate) usize);
+
+/// What a source does over time. Times are absolute, in picoseconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Wave {
+    Constant(f64),
+    /// `from` until `start`, then straight to `to`, reached at `end`.
+    Ramp {
+        from: f64,
+        to: f64,
+        start: u64,
+        end: u64,
+    },
+    /// `offset + amplitude * sin(2 pi hertz t)`.
+    Sine {
+        offset: f64,
+        amplitude: f64,
+        hertz: f64,
+    },
+}
+
+impl Wave {
+    /// The value `later` picoseconds after `time`. Two parts, because a
+    /// fraction of a picosecond would be lost in one large number.
+    pub(crate) fn value(&self, time: u64, later: f64) -> f64 {
+        match *self {
+            Wave::Constant(value) => value,
+            Wave::Ramp { from, to, start, end } => {
+                let passed = if time >= start {
+                    (time - start) as f64
+                } else {
+                    -((start - time) as f64)
+                };
+                from + (to - from) * ((passed + later) / (end - start) as f64).clamp(0.0, 1.0)
+            }
+            Wave::Sine {
+                offset,
+                amplitude,
+                hertz,
+            } => {
+                let turns = (time as f64 + later) * 1e-12 * hertz;
+                offset + amplitude * (std::f64::consts::TAU * turns.fract()).sin()
+            }
+        }
+    }
+
+    fn check(&self) {
+        let good = match *self {
+            Wave::Constant(value) => value.is_finite(),
+            Wave::Ramp { from, to, start, end } => from.is_finite() && to.is_finite() && start < end,
+            Wave::Sine {
+                offset,
+                amplitude,
+                hertz,
+            } => offset.is_finite() && amplitude.is_finite() && hertz.is_finite() && hertz > 0.0,
+        };
+        assert!(good, "not a usable source: {self:?}");
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Kind {
+    Resistor(f64),
+    VoltageSource(Wave),
+    CurrentSource(Wave),
+    Capacitor(f64),
+    Coil(f64),
+    Diode(Diode),
+    Bipolar(Bipolar),
+    Mosfet(Mosfet),
+    Removed,
+}
+
+impl Kind {
+    pub fn curved(&self) -> Option<&dyn Curved> {
+        match self {
+            Kind::Diode(part) => Some(part),
+            Kind::Bipolar(part) => Some(part),
+            Kind::Mosfet(part) => Some(part),
+            _ => None,
+        }
+    }
+
+    /// Whether the current is an unknown of its own.
+    pub fn has_branch(&self) -> bool {
+        matches!(self, Kind::VoltageSource(_)) || self.has_memory()
+    }
+
+    pub fn has_memory(&self) -> bool {
+        matches!(self, Kind::Capacitor(_) | Kind::Coil(_))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Slot {
+    pub kind: Kind,
+    /// Nodes of the pins; an element with two pins leaves the third at ground.
+    pub pins: [usize; 3],
+    /// Voltage of a capacitor or current of a coil. It lives here, with its
+    /// element, so that no other element can take it over.
+    pub memory: f64,
+}
+
+/// A circuit and its state at one moment.
+///
+/// Values that make no sense, such as a resistance of zero, and elements of
+/// the wrong kind are mistakes of the caller and panic.
+#[derive(Clone)]
+pub struct Circuit {
+    pub(crate) slots: Vec<Slot>,
+    pub(crate) solution: Solution,
+    /// The solution before the step under way, to go back to.
+    pub(crate) before: Solution,
+    pub(crate) plan: Plan,
+    /// Time reached, in picoseconds.
+    pub(crate) time: u64,
+    /// Length of the next step in picoseconds.
+    pub(crate) step: u64,
+    /// Something was changed since the last solution.
+    pub(crate) changed: bool,
+    pub(crate) held: Held,
+}
+
+impl Default for Circuit {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Circuit {
+    pub fn new() -> Self {
+        Self {
+            slots: Vec::new(),
+            solution: Solution {
+                volts: vec![0.0],
+                ..Solution::default()
+            },
+            before: Solution::default(),
+            plan: Plan::default(),
+            time: 0,
+            step: FIRST_STEP,
+            changed: true,
+            held: Held::default(),
+        }
+    }
+
+    pub fn node(&mut self) -> Node {
+        self.solution.volts.push(0.0);
+        self.changed = true;
+        Node(self.solution.volts.len() - 1)
+    }
+
+    /// A resistor, or a switch: see [`Circuit::set_resistance`].
+    pub fn resistor(&mut self, a: Node, b: Node, ohms: f64) -> Element {
+        check_resistance(ohms);
+        self.add(Kind::Resistor(ohms), [a, b, GROUND])
+    }
+
+    pub fn voltage_source(&mut self, plus: Node, minus: Node, wave: Wave) -> Element {
+        wave.check();
+        self.add(Kind::VoltageSource(wave), [plus, minus, GROUND])
+    }
+
+    /// Takes its current out of `from` and pushes it into `to`.
+    pub fn current_source(&mut self, from: Node, to: Node, wave: Wave) -> Element {
+        wave.check();
+        self.add(Kind::CurrentSource(wave), [from, to, GROUND])
+    }
+
+    /// An empty capacitor.
+    pub fn capacitor(&mut self, a: Node, b: Node, farads: f64) -> Element {
+        assert!(farads.is_finite() && farads > 0.0, "not a usable capacitance: {farads}");
+        self.add(Kind::Capacitor(farads), [a, b, GROUND])
+    }
+
+    /// A coil without current.
+    pub fn coil(&mut self, a: Node, b: Node, henries: f64) -> Element {
+        assert!(
+            henries.is_finite() && henries > 0.0,
+            "not a usable inductance: {henries}"
+        );
+        self.add(Kind::Coil(henries), [a, b, GROUND])
+    }
+
+    pub fn diode(&mut self, anode: Node, cathode: Node, model: Diode) -> Element {
+        self.add(Kind::Diode(model), [anode, cathode, GROUND])
+    }
+
+    pub fn bipolar(&mut self, collector: Node, base: Node, emitter: Node, model: Bipolar) -> Element {
+        self.add(Kind::Bipolar(model), [collector, base, emitter])
+    }
+
+    pub fn mosfet(&mut self, drain: Node, gate: Node, source: Node, model: Mosfet) -> Element {
+        self.add(Kind::Mosfet(model), [drain, gate, source])
+    }
+
+    fn add(&mut self, kind: Kind, pins: [Node; 3]) -> Element {
+        let pins = pins.map(|node| node.0);
+        assert!(
+            pins.iter().all(|&pin| pin < self.solution.volts.len()),
+            "node of another circuit"
+        );
+        self.slots.push(Slot {
+            kind,
+            pins,
+            memory: 0.0,
+        });
+        self.solution.points.push([0.0; 3]);
+        self.solution.currents.push([0.0; 3]);
+        self.changed = true;
+        Element(self.slots.len() - 1)
+    }
+
+    /// Takes an element out. All others keep their number and their memory.
+    pub fn remove(&mut self, element: Element) {
+        self.slots[element.0].kind = Kind::Removed;
+        self.changed = true;
+    }
+
+    /// `f64::INFINITY` opens a switch completely.
+    pub fn set_resistance(&mut self, element: Element, ohms: f64) {
+        check_resistance(ohms);
+        match &mut self.slots[element.0].kind {
+            Kind::Resistor(value) => *value = ohms,
+            _ => panic!("{element:?} is not a resistor"),
+        }
+        self.changed = true;
+    }
+
+    pub fn set_source(&mut self, element: Element, wave: Wave) {
+        wave.check();
+        match &mut self.slots[element.0].kind {
+            Kind::VoltageSource(value) | Kind::CurrentSource(value) => *value = wave,
+            _ => panic!("{element:?} is not a source"),
+        }
+        self.changed = true;
+    }
+
+    /// Voltage of a capacitor or current of a coil.
+    pub fn memory(&self, element: Element) -> f64 {
+        let slot = &self.slots[element.0];
+        assert!(slot.kind.has_memory(), "{element:?} is neither capacitor nor coil");
+        slot.memory
+    }
+
+    /// Charges a capacitor to a voltage or gives a coil a current.
+    pub fn set_memory(&mut self, element: Element, value: f64) {
+        let slot = &mut self.slots[element.0];
+        assert!(slot.kind.has_memory(), "{element:?} is neither capacitor nor coil");
+        assert!(value.is_finite(), "not a usable value: {value}");
+        slot.memory = value;
+        self.changed = true;
+    }
+
+    /// Time reached, in picoseconds.
+    pub fn time(&self) -> u64 {
+        self.time
+    }
+
+    /// Voltage against ground. Like all readings it belongs to the last
+    /// successful `settle` or `run_to`; `run_to(time())` brings in a change.
+    pub fn voltage(&self, node: Node) -> f64 {
+        self.solution.volts[node.0]
+    }
+
+    /// Current that flows into an element at a pin, counted in the order the
+    /// pins were given. Pin 0 of a resistor from `a` to `b` is `a`.
+    pub fn current(&self, element: Element, pin: usize) -> f64 {
+        self.solution.currents[element.0][pin]
+    }
+
+    /// Nodes without a path to ground for a steady current, as of the last
+    /// solution. A tiny conductance holds each group of them, so their
+    /// voltage against ground is a convention, not a prediction.
+    pub fn floating(&self) -> &[Node] {
+        &self.held.floating
+    }
+}
+
+fn check_resistance(ohms: f64) {
+    assert!(ohms > 0.0, "not a usable resistance: {ohms}");
+}
