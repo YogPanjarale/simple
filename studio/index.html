@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'">
+<title>SIMPLE Studio</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>SIMPLE <span>Studio</span></h1>
+  <p id="demo" class="demo">demo data, no simulation</p>
+</header>
+<main>
+  <nav aria-labelledby="h-projects">
+    <h2 id="h-projects">Projects</h2>
+    <ul id="projects"></ul>
+    <p id="rom" hidden><label>Boot ROM file from your computer <input id="rom-file" type="file"></label></p>
+  </nav>
+  <div class="bench">
+    <div class="bar">
+      <button id="run" type="button" disabled>Run</button>
+      <button id="pause" type="button" disabled>Pause</button>
+      <button id="reset" type="button" disabled>Reset</button>
+      <p id="status" role="status">Choose a project.</p>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <dl class="times">
+      <div><dt>Simulated</dt><dd id="t-simulated">-</dd></div>
+      <div><dt>Real, while running</dt><dd id="t-real">-</dd></div>
+      <div><dt>Speed</dt><dd id="t-speed">-</dd></div>
+    </dl>
+    <section aria-labelledby="h-circuit">
+      <h2 id="h-circuit">Circuit</h2>
+      <svg id="circuit" role="group" aria-label="Circuit" viewBox="0 0 516 60"></svg>
+    </section>
+    <section id="display-section" aria-labelledby="h-display" hidden>
+      <h2 id="h-display">Display</h2>
+      <div id="displays"></div>
+    </section>
+    <section aria-labelledby="h-serial">
+      <h2 id="h-serial">Serial output</h2>
+      <div id="serial"><p class="quiet">Nothing yet.</p></div>
+    </section>
+    <section aria-labelledby="h-findings">
+      <h2 id="h-findings">Findings</h2>
+      <ul id="findings" aria-live="polite"></ul>
+      <p id="no-findings" class="quiet">Nothing noticed so far.</p>
+    </section>
+  </div>
+</main>
+<noscript><p>This page needs JavaScript.</p></noscript>
+</body>
+</html>

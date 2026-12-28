@@ -1,0 +1,224 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createEngine } from '../engine.js';
+import { createHost, MAX_DEBT_MS, SLICE_MS } from '../host.js';
+import { createDemoEngine } from '../demo-engine.js';
+import { PROJECTS, missing } from '../projects.js';
+import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText } from '../view.js';
+import { layout, railName } from '../circuit.js';
+
+test('LED light follows the current', () => {
+  assert.deepEqual(ledLight({ color: 'red', amps: 0 }).level, 0);
+  assert.equal(ledLight({ color: 'red', amps: 0.02 }).level, 1);
+  assert.equal(ledLight({ color: 'red', amps: 0.05 }).level, 1);
+  assert.equal(ledLight({ color: 'red', amps: -0.001 }).milliamps, 0);
+  assert.equal(ledLight({ amps: 0.004 }).milliamps, 4);
+  const weak = ledLight({ color: 'green', amps: 0.001 }).level;
+  const strong = ledLight({ color: 'green', amps: 0.01 }).level;
+  assert.ok(weak > 0 && weak < strong && strong < 1);
+  // The engine's own share of the rating wins over the 20 mA of the page.
+  assert.equal(ledLight({ amps: 0.005, light: 1 }).level, 1);
+  assert.equal(ledLight({ amps: NaN }).level, 0);
+  assert.deepEqual(ledLight({ rgb: [0, 128, 64] }).rgb, [0, 255, 128]);
+  assert.equal(ledLight({ rgb: [0, 0, 0] }).level, 0);
+});
+
+test('milliamps are written out', () => {
+  assert.equal(formatMilliamps(0), '0.00 mA');
+  assert.equal(formatMilliamps(0.001), '<0.01 mA');
+  assert.equal(formatMilliamps(12.34), '12.3 mA');
+  assert.equal(formatMilliamps(null), '');
+});
+
+test('display bytes become canvas pixels', () => {
+  const rgba = rgbToRgba(Uint8Array.from([1, 2, 3, 250, 251, 252]), 2, 1);
+  assert.deepEqual([...rgba], [1, 2, 3, 255, 250, 251, 252, 255]);
+  assert.throws(() => rgbToRgba(new Uint8Array(5), 2, 1), /does not fit/);
+});
+
+test('snapshots add up to a view', () => {
+  const view = createView();
+  applySnapshot(view, { t: 1, parts: { A: { kind: 'led' } }, serial: [{ part: 'U1', port: 'usb', text: 'he' }], findings: [{ id: 0, count: 1 }] });
+  applySnapshot(view, { t: 2, serial: [{ part: 'U1', port: 'usb', text: 'llo' }], findings: [{ id: 0, count: 2 }], notes: ['n'] });
+  assert.equal(view.t, 2);
+  assert.equal(view.serial.get('U1 usb'), 'hello');
+  assert.equal(view.findings.size, 1);
+  assert.equal(view.findings.get(0).count, 2);
+  assert.deepEqual(view.notes, ['n']);
+  applySnapshot(view, { serial: [{ part: 'U1', port: 'usb', text: 'x'.repeat(SERIAL_KEEP + 5) }] });
+  assert.equal(view.serial.get('U1 usb').length, SERIAL_KEEP);
+});
+
+test('findings and gaps are put into words', () => {
+  const words = findingText({ id: 3, t: 0.5, severity: 'error', code: 'x', part: 'D1', net: 'LED', detail: 'Too much current.', rule: 'data sheet', count: 2 });
+  assert.equal(words.severity, 'Error');
+  assert.equal(words.text, 'Too much current.');
+  assert.equal(words.where, 'part D1, net LED, first at 0.500 s, happened 2 times, limit from: data sheet');
+  assert.deepEqual(gaps({ parts: [{ id: 'U9', status: 'not simulated', why: 'no model' }, { id: 'R1', status: 'simulated' }], mismatches: ['m'] }), ['U9 is not simulated: no model', 'm']);
+});
+
+test('time and speed are shown as measured', () => {
+  assert.equal(timeText(0, { real: 0, factor: null }).speed, 'not measured yet');
+  assert.deepEqual(timeText(1.5, { real: 3, factor: 0.5 }), { simulated: '1.50 s', real: '3.00 s', speed: '0.50 x real time' });
+});
+
+test('every part of the demo board is placed once, inside the drawing, with its wires', () => {
+  const describe = createDemoEngine().open();
+  const plan = layout(describe);
+  assert.deepEqual(plan.boxes.map(b => b.id).sort(), describe.parts.map(p => p.id).sort());
+  for (const box of plan.boxes) assert.ok(box.x >= 0 && box.x + box.w <= plan.width && box.y >= 0 && box.y + box.h <= plan.height, box.id);
+  for (const a of plan.boxes) for (const b of plan.boxes) {
+    if (a !== b && a.x === b.x) assert.ok(a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} over ${b.id}`);
+  }
+  assert.deepEqual(plan.wires.map(w => w.net).sort(), ['BUTTON', 'LED', 'LED_A', 'SCL', 'SDA']);
+  // Upright lines run between the columns, never through a part.
+  for (const wire of plan.wires) {
+    const trunk = Number(wire.d.match(/^M[\d.]+ [\d.]+H([\d.]+)/)[1]);
+    assert.ok(plan.boxes.every(b => trunk <= b.x || trunk >= b.x + b.w), wire.net);
+  }
+  assert.ok(plan.tags.some(t => t.text === 'GND') && plan.tags.some(t => t.text === '+3V3'));
+  assert.equal(railName('/GND'), 'GND');
+  assert.equal(railName('LED'), null);
+});
+
+test('a project that needs a ROM says so without one', () => {
+  assert.equal(missing(PROJECTS[0], null), null);
+  assert.match(missing({ name: 'Blink', needsRom: true }, null), /boot ROM/);
+  assert.equal(missing({ name: 'Blink', needsRom: true }, new Uint8Array(1)), null);
+});
+
+test('the page side numbers boards and drops late answers', () => {
+  const sent = [], got = [];
+  const worker = { postMessage: m => sent.push(m) };
+  const engine = createEngine(worker, { snapshot: m => got.push(m), error: m => got.push(m) });
+  engine.open({ id: 'a' });
+  engine.command('SW1', 'press');
+  engine.reset();
+  engine.run();
+  engine.pause();
+  engine.snapshot();
+  assert.deepEqual(sent.map(m => [m.type, m.session]), [['open', 1], ['command', 1], ['reset', 2], ['run', 2], ['pause', 2], ['snapshot', 2]]);
+  assert.deepEqual(sent[1], { type: 'command', session: 1, part: 'SW1', do: 'press', value: undefined });
+  worker.onmessage({ data: { type: 'snapshot', session: 1 } });
+  worker.onmessage({ data: { type: 'nonsense', session: 2 } });
+  worker.onmessage({ data: null });
+  assert.equal(got.length, 0);
+  engine.drop();
+  assert.deepEqual(sent.at(-1), { type: 'pause', session: 2 });
+  worker.onmessage({ data: { type: 'snapshot', session: 2 } });
+  assert.equal(got.length, 0, 'a dropped board is not heard');
+  engine.open({ id: 'b' });
+  worker.onmessage({ data: { type: 'snapshot', session: 4 } });
+  worker.onerror({ message: 'boom' });
+  assert.deepEqual(got.map(m => m.type), ['snapshot', 'error']);
+});
+
+/** A host with a clock that moves only when told. */
+function bench(makeEngine = createDemoEngine) {
+  const posts = [];
+  let time = 0, tick = null;
+  const handle = createHost({ makeEngine, post: m => posts.push(m), now: () => time, every: fn => { tick = fn; return 1; }, cancel: () => { tick = null; } });
+  return {
+    posts, handle,
+    pass(ms) { time += ms; tick?.(); },
+    ticking: () => tick !== null,
+    last: type => posts.filter(p => p.type === type).at(-1),
+  };
+}
+
+test('open, run, press, pause, reset', async () => {
+  const b = bench();
+  await b.handle({ type: 'open', session: 1, project: { id: 'demo-board', files: [] } });
+  const opened = b.last('opened');
+  assert.equal(opened.demo, true);
+  assert.equal(opened.screens[0].rgb.length, 128 * 64 * 3);
+  assert.equal(opened.snapshot.t, 0);
+  assert.equal(opened.pace.factor, null);
+  assert.equal(b.ticking(), false);
+
+  await b.handle({ type: 'run', session: 1 });
+  for (let i = 0; i < 100; i++) b.pass(16);
+  let now = b.last('snapshot');
+  assert.ok(Math.abs(now.snapshot.t - 1.6) < 0.003, `t ${now.snapshot.t}`);
+  assert.ok(Math.abs(now.pace.real - 1.6) < 1e-9);
+  assert.ok(Math.abs(now.pace.factor - 1) < 0.01);
+
+  await b.handle({ type: 'command', session: 1, part: 'SW1', do: 'press' });
+  now = b.last('snapshot');
+  assert.equal(now.snapshot.parts.SW1.closed, true);
+  assert.ok(now.snapshot.parts.D1.amps > 0);
+  assert.match(now.snapshot.serial[0].text, /button pressed/);
+  assert.equal(now.snapshot.findings.length, 1);
+  assert.equal(now.screens.length, 1);
+
+  await b.handle({ type: 'snapshot', session: 1 });
+  assert.equal(b.last('snapshot').screens.length, 0, 'an unchanged picture is not sent again');
+  assert.deepEqual(b.last('snapshot').snapshot.serial, []);
+
+  await b.handle({ type: 'pause', session: 1 });
+  assert.equal(b.ticking(), false);
+  assert.equal(b.last('state').running, false);
+
+  await b.handle({ type: 'reset', session: 2 });
+  assert.equal(b.last('opened').session, 2);
+  assert.equal(b.last('opened').snapshot.t, 0);
+  assert.equal(b.last('opened').snapshot.parts.SW1.closed, false);
+});
+
+test('a slow engine falls behind and the speed says so', async () => {
+  let time = 0, tick, ran = 0;
+  const posts = [];
+  const slow = () => ({
+    open: () => ({ parts: [] }),
+    run: s => { ran += s; time += 10; },
+    snapshot: () => ({ t: ran, parts: {} }),
+  });
+  const handle = createHost({ makeEngine: slow, post: m => posts.push(m), now: () => time, every: fn => { tick = fn; return 1; }, cancel: () => {} });
+  await handle({ type: 'open', session: 1, project: {} });
+  await handle({ type: 'run', session: 1 });
+  time += 1000;
+  tick();
+  assert.equal(ran, (4 * SLICE_MS) / 1000, 'one tick stops at its budget');
+  assert.ok(ran <= MAX_DEBT_MS / 1000);
+  assert.ok(posts.at(-1).pace.factor < 0.01);
+});
+
+test('a broken project gives a message, a refused command leaves the board', async () => {
+  const broken = bench(() => ({ open: () => { throw new Error('board.kicad_pcb is not text'); } }));
+  await broken.handle({ type: 'open', session: 1, project: {} });
+  assert.deepEqual(broken.last('error'), { type: 'error', session: 1, fatal: true, message: 'board.kicad_pcb is not text' });
+  await broken.handle({ type: 'run', session: 1 });
+  assert.equal(broken.ticking(), false);
+
+  const b = bench();
+  await b.handle({ type: 'open', session: 1, project: {} });
+  await b.handle({ type: 'command', session: 1, part: 'D1', do: 'press' });
+  assert.equal(b.last('error').fatal, false);
+  await b.handle({ type: 'run', session: 1 });
+  assert.equal(b.ticking(), true);
+});
+
+test('an engine that fails while running is stopped', async () => {
+  const b = bench(() => ({ open: () => ({ parts: [] }), run: () => { throw new Error('panic'); }, snapshot: () => ({ t: 0, parts: {} }) }));
+  await b.handle({ type: 'open', session: 1, project: {} });
+  await b.handle({ type: 'run', session: 1 });
+  b.pass(16);
+  assert.equal(b.ticking(), false);
+  assert.equal(b.last('error').fatal, true);
+  assert.equal(b.last('state').running, false);
+});
+
+test('messages wait while a board is still being opened', async () => {
+  const b = bench(() => {
+    const engine = createDemoEngine();
+    return { ...engine, open: async () => engine.open() };
+  });
+  b.handle({ type: 'open', session: 1, project: {} });
+  await b.handle({ type: 'run', session: 1 });
+  assert.deepEqual(b.posts.map(p => p.type), ['opened', 'state']);
+});
+
+test('colour codes of terminals are left out of serial text', () => {
+  assert.equal(plainText('\x1b[0;32mI (21) boot: ok\x1b[0m\r\n[0;32m]'), 'I (21) boot: ok\r\n[0;32m]');
+});
