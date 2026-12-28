@@ -1,7 +1,8 @@
 use crate::mem::{Fault, Mem};
 
 /// A processor bus; access starts with the instruction and its cost is added after.
-/// `Fault::Retry` is valid only before the instruction's first access has happened.
+/// `Fault::Retry` is valid only before the instruction's first access has happened, and never
+/// for what the processor reads or writes on its own to enter or leave an exception.
 pub trait Bus {
     /// Reads a value and returns it with its additional cycle cost.
     fn read(&mut self, addr: u32, size: u32) -> Result<(u32, u32), Fault>;

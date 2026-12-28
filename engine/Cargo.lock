@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "arm"
+version = "0.1.0"
+dependencies = [
+ "silicon",
+]
+
+[[package]]
 name = "copper"
 version = "0.1.0"
 dependencies = [

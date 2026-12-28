@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/copper", "crates/riscv", "crates/silicon"]
+members = ["crates/arm", "crates/copper", "crates/riscv", "crates/silicon"]
 resolver = "2"
 
 # Without it the processor tests take minutes.
