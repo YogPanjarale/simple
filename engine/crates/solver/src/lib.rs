@@ -5,6 +5,7 @@
 //! Units are volts, amperes, ohms, farads and henries; time is in picoseconds.
 
 mod circuit;
+mod known;
 mod matrix;
 mod models;
 mod newton;

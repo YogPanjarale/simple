@@ -10,6 +10,15 @@ pub struct Design {
     pub parts: Vec<Part>,
     pub nodes: Vec<Node>,
     pub copper: Option<CopperLayout>,
+    pub cuts: Vec<Cut>,
+}
+
+/// A broken track: pairs of nodes that were one piece of copper before.
+#[derive(Clone, Debug)]
+pub struct Cut {
+    pub x: f64,
+    pub y: f64,
+    pub pairs: Vec<(NodeId, NodeId)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -17,6 +26,8 @@ pub struct CopperLayout {
     pub tracks: Vec<CopperTrack>,
     pub part_pads: Vec<Vec<usize>>,
     pub routes: BTreeMap<(usize, usize), Vec<usize>>,
+    /// Where each pad is, in mm.
+    pub places: Vec<(f64, f64)>,
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +44,10 @@ pub struct CopperTrack {
 impl CopperLayout {
     pub fn pad(&self, part: usize, pin: usize) -> Option<usize> {
         self.part_pads.get(part).and_then(|pads| pads.get(pin)).copied()
+    }
+
+    pub fn place(&self, part: usize, pin: usize) -> Option<(f64, f64)> {
+        self.places.get(self.pad(part, pin)?).copied()
     }
 }
 
@@ -51,6 +66,8 @@ pub struct Part {
     pub fields: BTreeMap<String, String>,
     pub dnp: bool,
     pub pins: Vec<Pin>,
+    /// The module that this part belongs to.
+    pub inside: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -230,6 +247,11 @@ impl Design {
             .collect();
         let mut layout = CopperLayout {
             tracks,
+            places: board
+                .pads
+                .iter()
+                .map(|pad| (pad.position.x as f64 * 1e-6, pad.position.y as f64 * 1e-6))
+                .collect(),
             ..CopperLayout::default()
         };
         for (footprint_index, footprint) in board.footprints.iter().enumerate() {
@@ -297,6 +319,79 @@ impl Design {
 
     pub fn fresh_node(&mut self) -> NodeId {
         self.fresh(String::new())
+    }
+
+    /// A new node for a pin that can come off this one.
+    pub(crate) fn detach(&mut self, node: NodeId) -> NodeId {
+        self.fresh(format!("{}@{}", self.nodes[node].name, self.nodes.len()))
+    }
+
+    /// Interrupts the track nearest to a point, in mm. The board has to be the one this
+    /// design was made from. `faults.rs` joins the pieces again until the fault comes.
+    pub fn cut_track(&mut self, board: &copper::Board, x: f64, y: f64) -> Result<(), String> {
+        let distance = |track: &copper::Track| {
+            let points: Vec<_> = [Some(track.start), track.mid, Some(track.end)]
+                .into_iter()
+                .flatten()
+                .map(|point| (point.x as f64 * 1e-6, point.y as f64 * 1e-6))
+                .collect();
+            points
+                .windows(2)
+                .map(|ends| {
+                    let ((ax, ay), (bx, by)) = (ends[0], ends[1]);
+                    let (dx, dy) = (bx - ax, by - ay);
+                    let along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy).max(1e-12);
+                    let along = along.clamp(0.0, 1.0);
+                    (ax + along * dx - x).hypot(ay + along * dy - y)
+                })
+                .fold(f64::MAX, f64::min)
+        };
+        let track = (0..board.tracks.len())
+            .min_by(|&a, &b| distance(&board.tracks[a]).total_cmp(&distance(&board.tracks[b])))
+            .filter(|&track| distance(&board.tracks[track]) < 1.0)
+            .ok_or_else(|| format!("fault: no track near {x}, {y}"))?;
+        let joined = Copper::new(board).join(&[Item::Track(track)]);
+        let layout = self
+            .copper
+            .as_ref()
+            .ok_or("fault: only a board file has tracks to cut")?;
+        let pads = layout.part_pads.clone();
+        // The first piece keeps its node, what came off gets a new one.
+        let mut home = BTreeMap::new();
+        let mut off = BTreeMap::new();
+        let mut pairs = Vec::new();
+        for (part, pads) in pads.iter().enumerate() {
+            for (pin, &pad) in pads.iter().enumerate() {
+                let node = self.parts[part].pins[pin].node;
+                let Some(piece) = joined
+                    .islands
+                    .iter()
+                    .position(|island| island.contains(&Item::Pad(pad)))
+                else {
+                    continue;
+                };
+                if *home.entry(node).or_insert(piece) == piece {
+                    continue;
+                }
+                let new = match off.get(&(node, piece)) {
+                    Some(&new) => new,
+                    None => {
+                        let new = self.detach(node);
+                        off.insert((node, piece), new);
+                        pairs.push((node, new));
+                        new
+                    }
+                };
+                self.parts[part].pins[pin].node = new;
+            }
+        }
+        if pairs.is_empty() {
+            return Err(format!(
+                "fault: the track near {x}, {y} is bridged by other copper: cutting it changes nothing"
+            ));
+        }
+        self.cuts.push(Cut { x, y, pairs });
+        Ok(())
     }
 
     fn node(&mut self, name: &str) -> NodeId {

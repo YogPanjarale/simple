@@ -132,7 +132,8 @@ fn regulator_has_output_and_headroom() {
     );
     session.run(0.005).unwrap();
     let output = session.board.net_volts("OUT").unwrap();
-    close(output, 3.3 * 330.0 / (330.0 + 0.02 + 0.25 / 0.6), 2e-6);
+    // In regulation only the output resistance is in series, not that of the dropout.
+    close(output, 3.3 * 330.0 / (330.0 + 0.02), 2e-6);
     assert_eq!(session.snapshot()["parts"]["U1"]["on"], true);
 
     session
@@ -140,7 +141,30 @@ fn regulator_has_output_and_headroom() {
         .unwrap();
     session.run(0.002).unwrap();
     let dropout = session.board.net_volts("OUT").unwrap();
-    close(dropout, 3.0 * 330.0 / (330.0 + 0.02 + 0.25 / 0.6), 2e-6);
+    // The input falls by the output current through the supply's 1 mohm.
+    close(dropout, 3.0 * 330.0 / (330.0 + 0.02 + 0.25 / 0.6 + 0.001), 2e-6);
+}
+
+/// Without a capacitor at the input nothing slows down the start: the output must not follow the
+/// input while the capacitor behind it is charged.
+#[test]
+fn a_regulator_starts_without_an_input_capacitor() {
+    let mut session = session(
+        "V1 5V Symbol=Simulation_SPICE:VDC: 1=IN 2=GND\n\
+         U1 AP2112K-3.3: VIN=IN GND=GND EN=IN VOUT=OUT\n\
+         C1 10uF: OUT GND\n\
+         R1 330: OUT GND",
+        &[],
+    );
+    for _ in 0..20 {
+        session.run(0.0007).unwrap();
+        assert!(session.board.net_volts("OUT").unwrap() < 3.3);
+    }
+    close(
+        session.board.net_volts("OUT").unwrap(),
+        3.3 * 330.0 / (330.0 + 0.02),
+        2e-6,
+    );
 }
 
 #[test]

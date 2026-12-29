@@ -45,7 +45,11 @@ struct Ssd1306 {
     dc: Option<NodeId>,
     version: u64,
     lit: u32,
+    supply: NodeId,
+    ground: NodeId,
     supply_current: ElId,
+    /// Has the voltage to work; without it the memory is lost.
+    powered: bool,
 }
 
 impl Ssd1306 {
@@ -79,7 +83,10 @@ impl Ssd1306 {
             dc: None,
             version: 0,
             lit: 0,
+            supply: 0,
+            ground: 0,
             supply_current: 0,
+            powered: false,
         }
     }
 
@@ -178,6 +185,9 @@ impl Ssd1306 {
 
     /// Fully lit modules take about 20 mA; 430 uA is the controller baseline.
     fn amps(&self) -> f64 {
+        if !self.powered {
+            return 0.0;
+        }
         if !self.on {
             return 10e-6;
         }
@@ -189,6 +199,31 @@ impl Ssd1306 {
             self.lit as f64 / (self.width * self.height) as f64
         };
         430e-6 + 20e-3 * share * (0.25 + 0.75 * self.contrast as f64 / 255.0)
+    }
+
+    fn draw(&self, context: &mut Context) {
+        let volts = context.volts(self.supply) - context.volts(self.ground);
+        context.load(self.supply_current, self.amps(), volts);
+    }
+
+    /// The controller works from 1.65 V on and starts empty and dark.
+    fn check_power(&mut self, context: &mut Context) {
+        let powered = context.volts(self.supply) - context.volts(self.ground) >= 1.65;
+        if powered == self.powered {
+            return;
+        }
+        *self = Self {
+            bus: self.bus.take(),
+            address: self.address,
+            dc: self.dc,
+            version: self.version + 1,
+            supply: self.supply,
+            ground: self.ground,
+            supply_current: self.supply_current,
+            powered,
+            ..Self::new(&self.spec)
+        };
+        self.draw(context);
     }
 
     fn picture(&self) -> Vec<String> {
@@ -239,14 +274,14 @@ impl I2cModel for Ssd1306 {
     }
 
     fn stop(&mut self, context: &mut Context) {
-        context.current(self.supply_current, self.amps());
+        self.draw(context);
     }
 }
 
 impl SpiModel for Ssd1306 {
     fn select(&mut self, context: &mut Context, selected: bool) -> u8 {
         if !selected {
-            context.current(self.supply_current, self.amps());
+            self.draw(context);
         }
         0
     }
@@ -271,10 +306,11 @@ impl Device for Ssd1306 {
         }
         let supply = build.pin("VCC|VDD|VIN|VBAT");
         let ground = build.pin("GND|VSS");
-        self.supply_current = build.add(ElementDef::Current {
-            from: supply,
-            to: ground,
-            amps: 10e-6,
+        (self.supply, self.ground) = (supply, ground);
+        self.supply_current = build.add(ElementDef::Resistor {
+            a: supply,
+            b: ground,
+            ohms: f64::INFINITY,
         });
         self.bus = if build.has("CS") && build.has("DC") {
             let cs = build.pin("CS");
@@ -292,6 +328,10 @@ impl Device for Ssd1306 {
     }
 
     fn input(&mut self, context: &mut Context, node: NodeId, _volts: f64) {
+        self.check_power(context);
+        if !self.powered {
+            return;
+        }
         let mut bus = self.bus.take().unwrap();
         match &mut bus {
             DisplayBus::I2c(wire) => wire.input(context, node, self),

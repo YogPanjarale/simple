@@ -1,5 +1,6 @@
 //! The circuit as its user sees it: nodes, elements, changes and readings.
 
+use crate::known::Known;
 use crate::models::{Bipolar, Curved, Diode, Mosfet};
 use crate::newton::{Held, Plan, Solution};
 use crate::transient::FIRST_STEP;
@@ -134,6 +135,12 @@ pub struct Circuit {
     /// Something was changed since the last solution.
     pub(crate) changed: bool,
     pub(crate) held: Held,
+    /// One more step would give this same solution again, bit for bit.
+    pub(crate) still: bool,
+    /// Counts the solutions, and those that had to be calculated.
+    pub(crate) version: u64,
+    pub(crate) calculated: u64,
+    pub(crate) known: Known,
 }
 
 impl Default for Circuit {
@@ -156,11 +163,16 @@ impl Circuit {
             step: FIRST_STEP,
             changed: true,
             held: Held::default(),
+            still: false,
+            version: 0,
+            calculated: 0,
+            known: Known::default(),
         }
     }
 
     pub fn node(&mut self) -> Node {
         self.solution.volts.push(0.0);
+        self.known.forget();
         self.changed = true;
         Node(self.solution.volts.len() - 1)
     }
@@ -222,6 +234,7 @@ impl Circuit {
         });
         self.solution.points.push([0.0; 3]);
         self.solution.currents.push([0.0; 3]);
+        self.known.forget();
         self.changed = true;
         Element(self.slots.len() - 1)
     }
@@ -229,6 +242,7 @@ impl Circuit {
     /// Takes an element out. All others keep their number and their memory.
     pub fn remove(&mut self, element: Element) {
         self.slots[element.0].kind = Kind::Removed;
+        self.known.forget();
         self.changed = true;
     }
 
@@ -236,6 +250,7 @@ impl Circuit {
     pub fn set_resistance(&mut self, element: Element, ohms: f64) {
         check_resistance(ohms);
         match &mut self.slots[element.0].kind {
+            Kind::Resistor(value) if *value == ohms && self.still => return,
             Kind::Resistor(value) => *value = ohms,
             _ => panic!("{element:?} is not a resistor"),
         }
@@ -245,8 +260,19 @@ impl Circuit {
     pub fn set_source(&mut self, element: Element, wave: Wave) {
         wave.check();
         match &mut self.slots[element.0].kind {
+            Kind::VoltageSource(value) | Kind::CurrentSource(value) if *value == wave && self.still => return,
             Kind::VoltageSource(value) | Kind::CurrentSource(value) => *value = wave,
             _ => panic!("{element:?} is not a source"),
+        }
+        self.changed = true;
+    }
+
+    /// Another capacitance or inductance; the voltage or current stays.
+    pub fn set_storage(&mut self, element: Element, value: f64) {
+        assert!(value.is_finite() && value > 0.0, "not a usable value: {value}");
+        match &mut self.slots[element.0].kind {
+            Kind::Capacitor(known) | Kind::Coil(known) => *known = value,
+            _ => panic!("{element:?} is neither capacitor nor coil"),
         }
         self.changed = true;
     }
@@ -272,6 +298,16 @@ impl Circuit {
         self.time
     }
 
+    /// Another number means that voltages and currents may have changed.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// How often the equations were solved so far, to see where time goes.
+    pub fn calculated(&self) -> u64 {
+        self.calculated
+    }
+
     /// Voltage against ground. Like all readings it belongs to the last
     /// successful `settle` or `run_to`; `run_to(time())` brings in a change.
     pub fn voltage(&self, node: Node) -> f64 {
@@ -288,7 +324,7 @@ impl Circuit {
     /// solution. A tiny conductance holds each group of them, so their
     /// voltage against ground is a convention, not a prediction.
     pub fn floating(&self) -> &[Node] {
-        &self.held.floating
+        self.known.floating().unwrap_or(&self.held.floating)
     }
 }
 

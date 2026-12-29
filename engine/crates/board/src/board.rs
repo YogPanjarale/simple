@@ -6,13 +6,14 @@ use crate::device::{
     Action, Build, Context, Device, ElId, ElementDef, ElementLimit, I2cAddress, LogicInput, Seen, SupplyLimit,
 };
 use crate::fake::Scripted;
+use crate::faults::{self, Fault, Noise, Step, Weak};
 use crate::parts::{self, Spec, Table};
 use serde_json::{Map, Value, json};
 use silicon::chip::{Chip, Event, Finding, Pad, Severity, Source, Stamped};
 use silicon::elf::Image;
 use silicon::time::{NEVER, Ps};
 use solver::{Circuit, Element, GROUND, Node, Wave};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 /// How far a chip may run ahead of another one: it hears the other at most that much late.
 const QUANTUM: Ps = 250_000;
@@ -20,12 +21,22 @@ const QUANTUM: Ps = 250_000;
 /// Answers of parts to each other at one moment; more means that they chase each other for ever.
 const ROUNDS: usize = 10_000;
 
+/// A smaller change of a voltage is noise of the solution, and nobody is told.
+/// Without it a chip and its supply can answer each other for ever.
+const STILL: f64 = 1e-6;
+
+fn moved(last: Option<f64>, volts: f64) -> bool {
+    last.is_none_or(|last| (last - volts).abs() > STILL)
+}
+
 pub type Registry<'a> = &'a dyn Fn(&str) -> Option<Box<dyn Chip>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Simulated,
     Chip,
+    /// A small circuit whose parts are simulated.
+    Module,
     Open,
     Dnp,
     Missing(String),
@@ -44,6 +55,7 @@ pub struct Sidecar {
     /// Net, volts, series resistance and a current limit reserved for checks.
     pub power: Vec<(String, f64, f64, f64)>,
     pub rules: String,
+    /// Defects to build in, see `faults.rs`.
     pub faults: Vec<Value>,
 }
 
@@ -57,6 +69,9 @@ pub struct Console {
 struct DeviceSlot {
     part: usize,
     device: Box<dyn Device>,
+    /// Takes no part in anything any more: a deliberate fault.
+    silent: bool,
+    noise: Noise,
 }
 
 struct ChipPad {
@@ -71,6 +86,9 @@ struct ChipSupply {
     index: u8,
     node: NodeId,
     current: ElId,
+    /// A voltage source holds the node, whatever the chip draws.
+    firm: bool,
+    amps: f64,
     last_volts: Option<f64>,
 }
 
@@ -80,14 +98,54 @@ struct ChipSlot {
     time: Ps,
     scripted: bool,
     pads: Vec<ChipPad>,
+    /// The pads that are wired, one bit each.
+    wired: u128,
     supplies: Vec<ChipSupply>,
+    reset: Option<ResetPin>,
+    /// Bytes from the USB serial port that are not yet a whole character.
+    typed: Vec<u8>,
 }
+
+/// CHIP_EN, CHIP_PU or RUN: the chip rests while it is low.
+struct ResetPin {
+    node: NodeId,
+    asserted: bool,
+}
+
+/// Low and high level of the reset pin as shares of the supply: VIL_nRST and
+/// VIH_nRST in the ESP32-C3 datasheet, DC characteristics.
+const RESET_LOW: f64 = 0.25;
+const RESET_HIGH: f64 = 0.75;
+
+/// While a chip rests nothing else may happen on the board, so somebody has to
+/// look whether its reset pin has risen. Own choice.
+const RESET_LOOK: Ps = 100 * silicon::time::US;
 
 struct Island {
     circuit: Circuit,
+    /// What of the board is in here, and where.
+    nodes: Vec<(NodeId, Node)>,
+    elements: Vec<(ElId, Element)>,
+    /// The version of the solution that was copied to the board last.
+    copied: Option<u64>,
+}
+
+/// How much work the board has done so far, to see where time goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Work {
+    /// Moments at which the circuit was brought to rest, and rounds that took.
+    pub moments: u64,
+    pub rounds: u64,
+    /// How often the equations of an island were solved.
+    pub solves: u64,
+    /// Calls of `Chip::run`.
+    pub slices: u64,
+    /// Changes of pads that came from chips.
+    pub events: u64,
 }
 
 pub struct Board {
+    work: Work,
     pub design: Design,
     pub placed: Vec<Placed>,
     pub elements: Vec<ElementDef>,
@@ -96,17 +154,31 @@ pub struct Board {
     pub findings: Vec<Finding>,
     pub console: Vec<Console>,
     pub notes: Vec<String>,
+    pub faults: Vec<Fault>,
+    /// Dates at which faults come and go, in order.
+    pub(crate) plan: Vec<(Ps, usize, bool)>,
+    /// Supplies of the project file, each with its voltage source.
+    pub(crate) rails: Vec<(String, ElId)>,
+    /// Parts that are not what they should be: how many times their value.
+    drifts: BTreeMap<ElId, f64>,
+    /// Supplies with another voltage than their own.
+    forced: BTreeMap<ElId, Weak>,
     devices: Vec<DeviceSlot>,
-    device_inputs: Vec<HashSet<NodeId>>,
+    /// By node, the devices that hear of its changes, and the voltage they were told last.
+    listeners: Vec<Vec<usize>>,
     device_volts: Vec<f64>,
+    /// Nodes that may have another voltage than `device_volts`.
+    moved: Vec<NodeId>,
+    /// An empty list for the next answer of a device, so that its memory is used again.
+    spare: Vec<Action>,
     chips: Vec<ChipSlot>,
     islands: Vec<Island>,
-    node_at: Vec<Option<(usize, Node)>>,
     element_at: Vec<Option<(usize, Element)>>,
     volts: Vec<f64>,
     amps: Vec<f64>,
     timers: BTreeMap<Ps, Vec<(usize, u32)>>,
-    chip_events: BTreeMap<Ps, Vec<(usize, Event)>>,
+    /// In order of time, then of arrival; with the chip each came from.
+    chip_events: VecDeque<(Ps, usize, Event)>,
     pub(crate) element_parts: Vec<Option<usize>>,
     pub(crate) limits: Vec<ElementLimit>,
     pub(crate) supplies: Vec<SupplyLimit>,
@@ -159,6 +231,16 @@ fn source_pair(
     (voltage, series)
 }
 
+/// Takes the text out of `bytes`; the beginning of a character at the end stays there.
+fn whole_characters(bytes: &mut Vec<u8>) -> String {
+    let whole = match std::str::from_utf8(bytes) {
+        Err(error) if error.error_len().is_none() => error.valid_up_to(),
+        _ => bytes.len(),
+    };
+    let rest = bytes.split_off(whole);
+    String::from_utf8_lossy(&std::mem::replace(bytes, rest)).into_owned()
+}
+
 fn supply_names(index: u8) -> String {
     match index {
         0 => "IOVDD|VDD|3V3|VCC|VDD3P3|VDDA3P3|AVDD".into(),
@@ -172,6 +254,9 @@ impl Board {
         let ground = design
             .ground()
             .ok_or("the board has no ground net (no net name contains GND)")?;
+        let mut notes = Vec::new();
+        let kind = |id: &str| side.parts.get(id)?.get("kind").cloned();
+        let modules = crate::modules::expand(&mut design, &kind, &mut notes);
         let mut table = Table::standard();
         table.add(&side.rules, true)?;
         let mut elements = Vec::new();
@@ -179,13 +264,20 @@ impl Board {
         let mut chips = Vec::new();
         let mut placed = Vec::new();
         let mut initial_timers = Vec::new();
-        let mut device_inputs = Vec::new();
+        let mut device_inputs: Vec<HashSet<NodeId>> = Vec::new();
         let mut i2c_devices: Vec<(usize, I2cAddress)> = Vec::new();
-        let mut notes = Vec::new();
         let mut element_parts = Vec::new();
         let mut limits = Vec::new();
         let mut supply_limits = Vec::new();
-        let mut logic = Vec::new();
+        let mut logic: Vec<LogicInput> = Vec::new();
+        let rail_names: Vec<_> = side.power.iter().map(|(net, ..)| format!("PWR_{net}")).collect();
+        if !side.faults.is_empty() {
+            // A fault may name a pin as the rules do.
+            for part in &mut design.parts {
+                table.find(part);
+            }
+        }
+        let planned = faults::cut(&mut design, &side.faults, &rail_names)?;
 
         for part_index in 0..design.parts.len() {
             let id = design.parts[part_index].id.clone();
@@ -206,6 +298,19 @@ impl Board {
                 placed.push(Placed {
                     spec: None,
                     status: Status::Dnp,
+                    at: None,
+                });
+                continue;
+            }
+            if let Some(module) = modules.get(&part_index) {
+                placed.push(Placed {
+                    spec: Some(Spec {
+                        kind: "module".into(),
+                        params: BTreeMap::from([("name".into(), module.name.clone())]),
+                        source: module.source.clone(),
+                        by: "modules.txt".into(),
+                    }),
+                    status: Status::Module,
                     at: None,
                 });
                 continue;
@@ -271,6 +376,8 @@ impl Board {
                     devices.push(DeviceSlot {
                         part: part_index,
                         device,
+                        silent: false,
+                        noise: Noise::new(part_index),
                     });
                     placed.push(Placed {
                         spec: Some(spec),
@@ -362,6 +469,8 @@ impl Board {
                             index,
                             node,
                             current,
+                            firm: false,
+                            amps: 0.0,
                             last_volts: None,
                         });
                         supply_limits.push(SupplyLimit {
@@ -373,6 +482,29 @@ impl Board {
                             source: "supply range in the chip datasheet".into(),
                         });
                     }
+                    let part = &design.parts[part_index];
+                    let pin = part
+                        .find("CHIP_EN|EN|CHIP_PU|EN/CHIP_PU|RUN")
+                        .first()
+                        .map(|&pin| &part.pins[pin]);
+                    let reset = pin.map(|pin| (pin.function.clone(), pin.node));
+                    let reset = reset.and_then(|(name, node)| {
+                        let pins = design.parts.iter().flat_map(|part| &part.pins);
+                        if name.eq_ignore_ascii_case("RUN") {
+                            // The RP2040 pulls it up itself, the ESP32 family does not.
+                            elements.push(ElementDef::Resistor {
+                                a: supplies.first().map_or(ground, |supply| supply.node),
+                                b: node,
+                                ohms: 50e3,
+                            });
+                        } else if pins.filter(|pin| pin.node == node).count() < 2 {
+                            notes.push(format!(
+                                "{id}: {name} hangs in the air and needs a pull-up; taken as high"
+                            ));
+                            return None;
+                        }
+                        Some(ResetPin { node, asserted: false })
+                    });
                     let chip_index = chips.len();
                     chips.push(ChipSlot {
                         part: part_index,
@@ -380,7 +512,10 @@ impl Board {
                         time: 0,
                         scripted,
                         pads,
+                        wired: watched,
                         supplies,
+                        reset,
+                        typed: Vec::new(),
                     });
                     placed.push(Placed {
                         spec: Some(spec),
@@ -393,14 +528,15 @@ impl Board {
             }
         }
 
-        for (net, volts, ohms, _limit) in &side.power {
+        let mut rails = Vec::new();
+        for ((net, volts, ohms, _limit), name) in side.power.iter().zip(rail_names) {
             let node = design
                 .find(net)
                 .ok_or_else(|| format!("no supply net called {net:?}"))?;
             if !volts.is_finite() || !ohms.is_finite() || *ohms <= 0.0 {
                 return Err(format!("supply on {net} needs finite volts and positive resistance"));
             }
-            source_pair(
+            let (voltage, _) = source_pair(
                 &mut design,
                 &mut elements,
                 ground,
@@ -410,8 +546,30 @@ impl Board {
                     ohms: *ohms,
                 }),
             );
+            rails.push((name, voltage));
         }
 
+        for supply in chips.iter_mut().flat_map(|slot| &mut slot.supplies) {
+            supply.firm = supply.node == ground
+                || elements.iter().any(|element| match *element {
+                    ElementDef::Voltage { plus, minus, .. } => {
+                        (plus, minus) == (supply.node, ground) || (minus, plus) == (supply.node, ground)
+                    }
+                    _ => false,
+                });
+        }
+
+        element_parts.resize(elements.len(), None);
+        let readers: BTreeSet<_> = logic.iter().map(|input| input.part).collect();
+        let built = faults::Built {
+            elements: &elements,
+            element_parts: &element_parts,
+            placed: &placed,
+            readers: &readers,
+            rails: &rails,
+        };
+        let (faults, switches) = faults::arm(planned, &built)?;
+        elements.extend(switches);
         element_parts.resize(elements.len(), None);
         let node_count = design.nodes.len();
         let mut parents: Vec<_> = (0..node_count).collect();
@@ -432,6 +590,9 @@ impl Board {
                     let island = islands.len();
                     islands.push(Island {
                         circuit: Circuit::new(),
+                        nodes: Vec::new(),
+                        elements: Vec::new(),
+                        copied: None,
                     });
                     entry.insert(island);
                 }
@@ -445,6 +606,7 @@ impl Board {
             let root = root(&mut parents, node);
             if let Some(island) = roots.get(&root).copied() {
                 let local = islands[island].circuit.node();
+                islands[island].nodes.push((node, local));
                 *place = Some((island, local));
             }
         }
@@ -482,10 +644,19 @@ impl Board {
                     model,
                 } => circuit.mosfet(local(drain), local(gate), local(source), model),
             };
+            islands[island].elements.push((element_at.len(), added));
             element_at.push(Some((island, added)));
         }
 
+        let mut listeners = vec![Vec::new(); node_count];
+        for (device, inputs) in device_inputs.iter().enumerate() {
+            for &node in inputs {
+                listeners[node].push(device);
+            }
+        }
+
         let mut board = Self {
+            work: Work::default(),
             volts: vec![0.0; node_count],
             amps: vec![0.0; elements.len()],
             design,
@@ -496,27 +667,34 @@ impl Board {
             findings: Vec::new(),
             console: Vec::new(),
             notes,
+            plan: faults::plan(&faults),
+            faults,
+            rails,
+            drifts: BTreeMap::new(),
+            forced: BTreeMap::new(),
             devices,
-            device_inputs,
+            listeners,
+            moved: Vec::new(),
+            spare: Vec::new(),
             device_volts: vec![0.0; node_count],
             chips,
             islands,
-            node_at,
             element_at,
             timers: BTreeMap::new(),
-            chip_events: BTreeMap::new(),
+            chip_events: VecDeque::new(),
             element_parts,
             limits,
             supplies: supply_limits,
             logic,
             audit: Audit::default(),
         };
+        // What is broken from the start never carried a current.
+        board.faults_due();
         for island in &mut board.islands {
             island.circuit.settle().map_err(|error| error.to_string())?;
         }
         board.refresh();
         board.device_volts.clone_from(&board.volts);
-        board.check_i2c(&i2c_devices);
         for (device, timers) in initial_timers {
             for (id, at) in timers {
                 board.timers.entry(at).or_default().push((device, id));
@@ -528,6 +706,7 @@ impl Board {
             board.queue_chip_output(index);
         }
         board.run(0)?;
+        board.check_i2c(&i2c_devices);
         Ok(board)
     }
 
@@ -551,7 +730,7 @@ impl Board {
             }
             let missing = [address.scl, address.sda]
                 .into_iter()
-                .filter(|&node| self.volts[node] < 1.0)
+                .filter(|&node| self.volts[node] < 1.0 && !self.pulled_up(node))
                 .map(|node| self.net_name(node))
                 .collect::<Vec<_>>();
             if !missing.is_empty() {
@@ -563,6 +742,34 @@ impl Board {
                 ));
             }
         }
+    }
+
+    /// Do resistors lead from here to a supply? It may still be on its way up.
+    fn pulled_up(&self, node: NodeId) -> bool {
+        let mut reached = vec![node];
+        let mut index = 0;
+        while let Some(&from) = reached.get(index) {
+            index += 1;
+            if self.supplies.iter().any(|supply| supply.vdd == from) {
+                return true;
+            }
+            for element in &self.elements {
+                // Above a megohm it is an input or a broken joint, not a pull-up.
+                let ElementDef::Resistor { a, b, ohms } = *element else {
+                    continue;
+                };
+                let to = if a == from { b } else { a };
+                if (a == from || b == from) && ohms <= 1e6 && to != self.ground && !reached.contains(&to) {
+                    reached.push(to);
+                }
+            }
+        }
+        false
+    }
+
+    pub fn work(&self) -> Work {
+        let solves = self.islands.iter().map(|island| island.circuit.calculated()).sum();
+        Work { solves, ..self.work }
     }
 
     pub fn island_count(&self) -> usize {
@@ -577,6 +784,24 @@ impl Board {
         self.design.find(net).map(|node| self.volts(node))
     }
 
+    /// Every chip pin that is wired: part, net, volts on it, volts of the chip's supply.
+    pub(crate) fn chip_pins(&self) -> Vec<(usize, NodeId, f64, f64)> {
+        let ground = self.volts[self.ground];
+        let mut pins = Vec::new();
+        for chip in &self.chips {
+            let supply = chip
+                .supplies
+                .first()
+                .map_or(0.0, |supply| self.volts[supply.node] - ground);
+            pins.extend(
+                chip.pads
+                    .iter()
+                    .map(|pad| (chip.part, pad.node, self.volts[pad.node] - ground, supply)),
+            );
+        }
+        pins
+    }
+
     pub fn net_name(&self, node: NodeId) -> String {
         self.design.net_name(node)
     }
@@ -586,44 +811,192 @@ impl Board {
     }
 
     fn refresh(&mut self) {
-        for node in 0..self.design.nodes.len() {
-            self.volts[node] =
-                self.node_at[node].map_or(0.0, |(island, local)| self.islands[island].circuit.voltage(local));
-        }
-        for (element, place) in self.element_at.iter().enumerate() {
-            self.amps[element] = place.map_or(0.0, |(island, local)| self.islands[island].circuit.current(local, 0));
+        for island in &mut self.islands {
+            let version = Some(island.circuit.version());
+            if island.copied == version {
+                continue;
+            }
+            island.copied = version;
+            for &(node, local) in &island.nodes {
+                let volts = island.circuit.voltage(local);
+                if self.volts[node] != volts {
+                    self.volts[node] = volts;
+                    self.moved.push(node);
+                }
+            }
+            for &(element, local) in &island.elements {
+                self.amps[element] = island.circuit.current(local, 0);
+            }
         }
     }
 
-    fn solve(&mut self) -> Result<(), String> {
-        for island in &mut self.islands {
-            island.circuit.run_to(self.t).map_err(|error| error.to_string())?;
-        }
+    /// Lets the circuit run to a time, which is that of the board from then on.
+    fn solve(&mut self, t: Ps) -> Result<(), String> {
+        self.run_islands(t)?;
+        self.t = t;
         self.refresh();
         Ok(())
     }
 
+    fn run_islands(&mut self, until: Ps) -> Result<(), String> {
+        for index in 0..self.islands.len() {
+            if let Err(error) = self.islands[index].circuit.run_to(until) {
+                return Err(self.failure(index, error));
+            }
+        }
+        Ok(())
+    }
+
+    /// An island numbers its nodes on its own, so the message names the net.
+    fn failure(&self, island: usize, error: solver::Error) -> String {
+        let (solver::Error::NoConvergence { node, .. }
+        | solver::Error::NoSolution { node, .. }
+        | solver::Error::StepTooSmall { node, .. }) = error;
+        match self.islands[island].nodes.iter().find(|(_, local)| *local == node) {
+            Some(&(node, _)) => format!("net {}: {error}", self.net_name(node)),
+            None => error.to_string(),
+        }
+    }
+
     fn set_resistance(&mut self, element: ElId, ohms: f64) {
+        if let ElementDef::Resistor { ohms: known, .. } = &mut self.elements[element] {
+            *known = ohms;
+        }
         if let Some((island, local)) = self.element_at[element] {
-            self.islands[island].circuit.set_resistance(local, ohms);
+            let drift = self.drifts.get(&element).copied().unwrap_or(1.0);
+            self.islands[island].circuit.set_resistance(local, ohms * drift);
         }
     }
 
     fn set_source(&mut self, element: ElId, value: f64) {
+        // A regulator's source stands on its input, all others on ground.
+        let mut below = 0.0;
+        if let ElementDef::Voltage { volts, minus, .. } = &mut self.elements[element] {
+            *volts = value;
+            below = self.volts[*minus] - self.volts[self.ground];
+        }
+        let value = match self.forced.get(&element) {
+            Some(Weak::AtMost(volts)) => value.min(volts - below),
+            // Switched off, it stays so.
+            Some(Weak::Exactly(volts)) if value != 0.0 => *volts,
+            _ => value,
+        };
         if let Some((island, local)) = self.element_at[element] {
             self.islands[island].circuit.set_source(local, Wave::Constant(value));
         }
     }
 
-    fn apply_device_actions(&mut self, device: usize, actions: Vec<Action>) {
-        for action in actions {
+    pub(crate) fn fault_step(&mut self, step: Step) {
+        match step {
+            Step::Joint(element, ohms) => self.set_resistance(element, ohms),
+            Step::Drift(element, factor) => {
+                self.drifts.insert(element, factor);
+                match self.elements[element] {
+                    ElementDef::Resistor { ohms, .. } => self.set_resistance(element, ohms),
+                    ElementDef::Capacitor { farads: value, .. } | ElementDef::Coil { henries: value, .. } => {
+                        if let Some((island, local)) = self.element_at[element] {
+                            self.islands[island].circuit.set_storage(local, value * factor);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Step::Supply(element, forced) => {
+                match forced {
+                    Some(forced) => self.forced.insert(element, forced),
+                    None => self.forced.remove(&element),
+                };
+                if let ElementDef::Voltage { volts, .. } = self.elements[element] {
+                    self.set_source(element, volts);
+                }
+            }
+            Step::Silent(part, silent) => match (&self.placed[part].status, self.placed[part].at) {
+                (Status::Simulated, Some(device)) => self.devices[device].silent = silent,
+                (Status::Chip, Some(chip)) => {
+                    let slot = &mut self.chips[chip];
+                    slot.time = slot.time.max(self.t);
+                    slot.chip.reset(self.t, silent);
+                    self.queue_chip_output(chip);
+                }
+                _ => {}
+            },
+            Step::Errors(part, rate) => {
+                if let (Status::Simulated, Some(device)) = (&self.placed[part].status, self.placed[part].at) {
+                    self.devices[device].noise.rate = rate;
+                }
+            }
+        }
+    }
+
+    /// What a device with bit errors sees: at an edge of one line, the others may be wrong.
+    fn misread(&mut self, device: usize, node: NodeId) -> Option<Vec<f64>> {
+        let slot = &mut self.devices[device];
+        if slot.noise.rate <= 0.0 {
+            return None;
+        }
+        let mut volts = self.volts.clone();
+        for input in self.logic.iter().filter(|input| input.part == slot.part) {
+            if input.node != node && slot.noise.hits() {
+                let middle = (volts[input.vdd] + volts[input.gnd]) / 2.0;
+                volts[input.node] = if volts[input.node] > middle {
+                    volts[input.gnd]
+                } else {
+                    volts[input.vdd]
+                };
+            }
+        }
+        Some(volts)
+    }
+
+    fn apply_device_actions(&mut self, device: usize, mut actions: Vec<Action>) {
+        let silent = self.devices.get(device).is_some_and(|slot| slot.silent);
+        for action in actions.drain(..) {
+            // Its clock goes on, so that it wakes up again when the fault ends.
+            if silent && !matches!(action, Action::Timer { .. }) {
+                continue;
+            }
             match action {
                 Action::Resistance(element, ohms) => self.set_resistance(element, ohms),
                 Action::Voltage(element, volts) | Action::Current(element, volts) => self.set_source(element, volts),
                 Action::Timer { id, at } => self.timers.entry(at).or_default().push((device, id)),
                 Action::Finding(finding) => self.findings.push(finding),
+                Action::Tell { part, name, value } => {
+                    if let Err(error) = self.tell(&part, name, &value) {
+                        let note = format!(
+                            "{} cannot reach {error}",
+                            self.design.parts[self.devices[device].part].id
+                        );
+                        if !self.notes.contains(&note) {
+                            self.notes.push(note);
+                        }
+                    }
+                }
             }
         }
+        self.spare = actions;
+    }
+
+    /// Hands a command to a part; the circuit is solved later.
+    fn tell(&mut self, part: &str, name: &str, value: &Value) -> Result<(), String> {
+        let part_index = self.design.part(part).ok_or_else(|| format!("no part called {part}"))?;
+        let placed = &self.placed[part_index];
+        if placed.status != Status::Simulated {
+            return Err(format!("{part} takes no commands"));
+        }
+        let device = placed.at.ok_or_else(|| format!("{part} takes no commands"))?;
+        let mut actions = Vec::new();
+        let mut context = Context {
+            t: self.t,
+            volts: &self.volts,
+            amps: &self.amps,
+            actions: &mut actions,
+        };
+        self.devices[device]
+            .device
+            .command(&mut context, name, value)
+            .map_err(|error| format!("{part}: {error}"))?;
+        self.apply_device_actions(device, actions);
+        Ok(())
     }
 
     fn sync_inputs(&mut self) -> bool {
@@ -633,7 +1006,7 @@ impl Board {
             let mut met = false;
             for pad in &mut slot.pads {
                 let volts = self.volts[pad.node];
-                if pad.last_volts != Some(volts) {
+                if moved(pad.last_volts, volts) {
                     slot.chip.set_pad(t, pad.pin, volts);
                     pad.last_volts = Some(volts);
                     changed = true;
@@ -642,9 +1015,20 @@ impl Board {
             }
             for supply in &mut slot.supplies {
                 let volts = self.volts[supply.node] - self.volts[self.ground];
-                if supply.last_volts != Some(volts) {
+                if moved(supply.last_volts, volts) {
                     slot.chip.set_supply(t, supply.index, volts);
                     supply.last_volts = Some(volts);
+                    changed = true;
+                    met = true;
+                }
+            }
+            if let (Some(reset), Some(supply)) = (&mut slot.reset, slot.supplies.first()) {
+                let volts = self.volts[reset.node] - self.volts[self.ground];
+                let full = self.volts[supply.node] - self.volts[self.ground];
+                let asserted = volts < if reset.asserted { RESET_HIGH } else { RESET_LOW } * full;
+                if asserted != reset.asserted {
+                    reset.asserted = asserted;
+                    slot.chip.reset(t, asserted);
                     changed = true;
                     met = true;
                 }
@@ -657,22 +1041,28 @@ impl Board {
     }
 
     fn sync_device_inputs(&mut self) -> bool {
-        let changed = (0..self.volts.len())
-            .filter(|&node| self.device_volts[node] != self.volts[node])
-            .collect::<Vec<_>>();
+        if self.moved.is_empty() {
+            return false;
+        }
+        let mut changed = std::mem::take(&mut self.moved);
+        changed.sort_unstable();
+        changed.dedup();
+        changed.retain(|&node| moved(Some(self.device_volts[node]), self.volts[node]));
         for &node in &changed {
             self.device_volts[node] = self.volts[node];
         }
         let mut acted = false;
-        for node in changed {
-            for device in 0..self.devices.len() {
-                if !self.device_inputs[device].contains(&node) {
+        for &node in &changed {
+            for listener in 0..self.listeners[node].len() {
+                let device = self.listeners[node][listener];
+                if self.devices[device].silent {
                     continue;
                 }
-                let mut actions = Vec::new();
+                let misread = self.misread(device, node);
+                let mut actions = std::mem::take(&mut self.spare);
                 let mut context = Context {
                     t: self.t,
-                    volts: &self.volts,
+                    volts: misread.as_deref().unwrap_or(&self.volts),
                     amps: &self.amps,
                     actions: &mut actions,
                 };
@@ -681,20 +1071,29 @@ impl Board {
                 self.apply_device_actions(device, actions);
             }
         }
+        // Nothing was added meanwhile; this only keeps the memory.
+        changed.clear();
+        self.moved = changed;
         acted
     }
 
-    fn update_loads(&mut self) {
-        let mut changes = Vec::new();
-        for slot in &mut self.chips {
-            for supply in &slot.supplies {
-                let amps = slot.chip.current(supply.index);
-                changes.push((supply.current, if amps.is_finite() { amps.max(0.0) } else { 0.0 }));
+    /// Asks the chips what they draw. True if that is another current than before on a supply that
+    /// gives way to it.
+    fn update_loads(&mut self) -> bool {
+        let mut moves = false;
+        for chip in 0..self.chips.len() {
+            for supply in 0..self.chips[chip].supplies.len() {
+                let slot = &mut self.chips[chip];
+                let ChipSupply {
+                    index, current, firm, ..
+                } = slot.supplies[supply];
+                let amps = slot.chip.current(index);
+                let amps = if amps.is_finite() { amps.max(0.0) } else { 0.0 };
+                moves |= !firm && std::mem::replace(&mut slot.supplies[supply].amps, amps) != amps;
+                self.set_source(current, amps);
             }
         }
-        for (element, amps) in changes {
-            self.set_source(element, amps);
-        }
+        moves
     }
 
     fn queue_chip_output(&mut self, index: usize) {
@@ -710,39 +1109,51 @@ impl Board {
             }
             self.findings.push(finding);
         }
+        slot.typed.extend(slot.chip.serial_read());
+        let text = whole_characters(&mut slot.typed);
+        if !text.is_empty() {
+            self.console.push(Console {
+                part: self.design.parts[part].id.clone(),
+                t: slot.time,
+                text,
+            });
+        }
         let mut events = slot.chip.drain_events();
         events.sort_by_key(|Stamped { t, .. }| *t);
         for Stamped { t, event } in events {
-            self.chip_events.entry(t).or_default().push((index, event));
+            // A pad without a wire only marks a moment, which another event may do as well.
+            let Event::Pad { pin, .. } = event;
+            let wired = slot.wired >> pin & 1 != 0;
+            if !wired && self.chip_events.iter().any(|event| event.0 == t) {
+                continue;
+            }
+            // Nearly always the end of the queue.
+            let later = self.chip_events.iter().rev().take_while(|event| event.0 > t).count();
+            self.chip_events
+                .insert(self.chip_events.len() - later, (t, index, event));
         }
     }
 
     fn apply_chip_event(&mut self, index: usize, event: Event) {
-        let slot = &self.chips[index];
         let Event::Pad {
             pin,
             pad: Pad { drive, pull },
         } = event;
-        let mut actions = Vec::new();
-        for pad in slot.pads.iter().filter(|pad| pad.pin == pin) {
-            for (pair, source) in [(pad.drive, drive), (pad.pull, pull)] {
-                actions.push(Action::Voltage(pair.0, source.map_or(0.0, |source| source.volts)));
-                actions.push(Action::Resistance(
-                    pair.1,
-                    source.map_or(f64::INFINITY, |source| source.ohms),
-                ));
-            }
+        // A chip has each pad at most once.
+        let Some(pad) = self.chips[index].pads.iter().find(|pad| pad.pin == pin) else {
+            return;
+        };
+        for (pair, source) in [(pad.drive, drive), (pad.pull, pull)] {
+            self.set_source(pair.0, source.map_or(0.0, |source| source.volts));
+            self.set_resistance(pair.1, source.map_or(f64::INFINITY, |source| source.ohms));
         }
-        self.apply_device_actions(usize::MAX, actions);
     }
 
     fn process_chip_events(&mut self) {
-        while self.chip_events.first_key_value().is_some_and(|(at, _)| *at <= self.t) {
-            let at = *self.chip_events.first_key_value().unwrap().0;
-            let due = self.chip_events.remove(&at).unwrap();
-            for (chip, event) in due {
-                self.apply_chip_event(chip, event);
-            }
+        while self.chip_events.front().is_some_and(|event| event.0 <= self.t) {
+            let (_, chip, event) = self.chip_events.pop_front().unwrap();
+            self.work.events += 1;
+            self.apply_chip_event(chip, event);
         }
     }
 
@@ -766,25 +1177,34 @@ impl Board {
     }
 
     fn settle(&mut self) -> Result<(), String> {
-        for _ in 0..ROUNDS {
+        self.faults_due();
+        self.work.moments += 1;
+        for round in 0..ROUNDS {
+            self.work.rounds += 1;
             self.process_chip_events();
             self.process_timers()?;
-            self.update_loads();
-            self.solve()?;
+            // A chip answers with the mean since it was asked last. A supply that moves with it is
+            // news for the chips, so there would be another round at this same moment, which asks
+            // again and gets the current of a chip at rest. That answer is the one that stays:
+            // asking twice at once leads there without a dip of the supply that lasts no time.
+            if self.update_loads() && round == 0 {
+                self.update_loads();
+            }
+            self.solve(self.t)?;
             let inputs_changed = self.sync_inputs();
             let devices_changed = self.sync_device_inputs();
             for index in 0..self.chips.len() {
-                let slot = &self.chips[index];
+                let slot = &mut self.chips[index];
                 if (inputs_changed || slot.scripted) && slot.chip.wake() <= self.t {
-                    let run = self.chips[index].chip.run(self.t);
-                    self.chips[index].time = run.at;
+                    self.work.slices += 1;
+                    slot.time = slot.chip.run(self.t).at;
                     self.queue_chip_output(index);
                 }
             }
             for index in 0..self.chips.len() {
                 self.queue_chip_output(index);
             }
-            let more = self.chip_events.first_key_value().is_some_and(|(at, _)| *at <= self.t)
+            let more = self.chip_events.front().is_some_and(|event| event.0 <= self.t)
                 || self.timers.first_key_value().is_some_and(|(at, _)| *at <= self.t);
             if !inputs_changed && !devices_changed && !more {
                 return Ok(());
@@ -803,7 +1223,8 @@ impl Board {
         self.settle()?;
         loop {
             let next_timer = self.timers.first_key_value().map(|(at, _)| *at).unwrap_or(NEVER);
-            let next_output = self.chip_events.first_key_value().map(|(at, _)| *at).unwrap_or(NEVER);
+            let next_timer = next_timer.min(self.plan.first().map_or(NEVER, |(at, ..)| *at));
+            let next_output = self.chip_events.front().map_or(NEVER, |event| event.0);
             let next_sample = self
                 .chips
                 .iter()
@@ -817,7 +1238,13 @@ impl Board {
             } else {
                 NEVER
             };
+            let resting = |slot: &ChipSlot| slot.reset.as_ref().is_some_and(|reset| reset.asserted);
+            let next_look = match self.chips.iter().any(resting) {
+                true => self.t + RESET_LOOK,
+                false => NEVER,
+            };
             let mut next = until
+                .min(next_look)
                 .min(next_timer)
                 .min(next_output)
                 .min(next_sample)
@@ -835,7 +1262,13 @@ impl Board {
                     .map(|(index, _)| index)
             };
             let mut candidate = behind(self, next);
-            if candidate.is_none() && next < until && next_output > next && next_timer > next && next_sample > next {
+            if candidate.is_none()
+                && next < until
+                && next_output > next
+                && next_timer > next
+                && next_sample > next
+                && next_look > next
+            {
                 let reached = self.chips.iter().map(|slot| slot.time).max().unwrap_or(next);
                 next = next.max(reached).min(until);
                 candidate = behind(self, next);
@@ -858,6 +1291,7 @@ impl Board {
                 if slot.scripted && slot.chip.wake() == target {
                     target -= 1;
                 }
+                self.work.slices += 1;
                 let run = self.chips[index].chip.run(target);
                 if run.at < from {
                     return Err(format!("chip {index} moved backwards from {from} to {}", run.at));
@@ -866,11 +1300,7 @@ impl Board {
                 self.queue_chip_output(index);
                 continue;
             }
-            for island in &mut self.islands {
-                island.circuit.run_to(next).map_err(|error| error.to_string())?;
-            }
-            self.t = next;
-            self.refresh();
+            self.solve(next)?;
             self.settle()?;
             if self.t >= self.audit.next {
                 crate::checks::audit(self);
@@ -883,41 +1313,54 @@ impl Board {
     }
 
     pub fn command(&mut self, part: &str, name: &str, value: Value) -> Result<(), String> {
-        let part_index = self.design.part(part).ok_or_else(|| format!("no part called {part}"))?;
-        let placed = &self.placed[part_index];
-        if placed.status != Status::Simulated {
-            return Err(format!("{part} takes no commands"));
-        }
-        let device = placed.at.ok_or_else(|| format!("{part} takes no commands"))?;
-        let mut actions = Vec::new();
-        let mut context = Context {
-            t: self.t,
-            volts: &self.volts,
-            amps: &self.amps,
-            actions: &mut actions,
-        };
-        self.devices[device]
-            .device
-            .command(&mut context, name, &value)
-            .map_err(|error| format!("{part}: {error}"))?;
-        self.apply_device_actions(device, actions);
+        self.tell(part, name, &value)?;
+        self.take_effect()
+    }
+
+    /// Brings a change from outside into the circuit.
+    pub(crate) fn take_effect(&mut self) -> Result<(), String> {
         self.update_loads();
-        self.solve()?;
+        self.solve(self.t)?;
         self.sync_inputs();
         self.sync_device_inputs();
-        self.solve()?;
+        self.solve(self.t)?;
         self.sync_inputs();
         Ok(())
     }
 
+    /// Samples of a speaker from number `from` on: rate, number of the first one, samples.
+    pub fn sound(&self, part: &str, from: u64) -> Option<(u32, u64, Vec<f32>)> {
+        let placed = &self.placed[self.design.part(part)?];
+        let device = placed.at.filter(|_| placed.status == Status::Simulated)?;
+        let sound = self.devices[device].device.sound()?;
+        let skip = from.saturating_sub(sound.first);
+        let samples = sound.samples.iter().skip(skip as usize).copied().collect();
+        Some((sound.rate, sound.first + skip, samples))
+    }
+
+    /// Types text into the USB serial port of a chip.
+    pub fn send(&mut self, part: &str, text: &str) -> Result<(), String> {
+        let t = self.t;
+        let slot = self.chip(part)?;
+        if !slot.chip.serial_write(t, text.as_bytes()) {
+            return Err(format!("{part} has no USB serial port"));
+        }
+        slot.time = slot.time.max(t);
+        Ok(())
+    }
+
     pub fn load(&mut self, part: &str, image: &Image) -> Result<(), String> {
+        self.chip(part)?.chip.load(image)
+    }
+
+    fn chip(&mut self, part: &str) -> Result<&mut ChipSlot, String> {
         let part_index = self.design.part(part).ok_or_else(|| format!("no part called {part}"))?;
         let placed = &self.placed[part_index];
         if placed.status != Status::Chip {
             return Err(format!("{part} is not a chip"));
         }
         let chip = placed.at.ok_or_else(|| format!("{part} is not a chip"))?;
-        self.chips[chip].chip.load(image)
+        Ok(&mut self.chips[chip])
     }
 
     pub fn states(&self) -> Value {

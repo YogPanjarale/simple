@@ -337,6 +337,9 @@ impl Soc {
     /// What was found since the last call, without what is still in doubt.
     pub fn take_findings(&mut self) -> Vec<Finding> {
         self.settle_doubts();
+        if self.findings.is_empty() {
+            return Vec::new();
+        }
         let doubts = &self.usb.doubts;
         let (wait, sure) = std::mem::take(&mut self.findings)
             .into_iter()

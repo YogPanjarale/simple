@@ -35,6 +35,28 @@ pub struct Flags {
     pub ge: u8,
 }
 
+/// All that decides what a core without floating-point unit does next, but for the time, the bus
+/// and the registers of the core itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct State {
+    pc: u32,
+    r: [u32; 15],
+    other_sp: u32,
+    flags: Flags,
+    ipsr: u32,
+    control: u32,
+    primask: bool,
+    faultmask: bool,
+    basepri: u8,
+    event: bool,
+    it: u8,
+    exclusive: Option<u32>,
+    /// An interrupt may have become possible.
+    changed: bool,
+    /// How often the registers of the core itself were used. They count time and have side effects.
+    system_uses: u32,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sleep {
     Awake,
@@ -82,6 +104,7 @@ pub struct Cpu {
     system: System,
     tick: SysTick,
     mpu: Mpu,
+    system_uses: u32,
 }
 
 impl Cpu {
@@ -115,8 +138,51 @@ impl Cpu {
             system: System::new(&config),
             tick: SysTick::new(),
             mpu: Mpu::new(),
+            system_uses: 0,
             config,
         }
+    }
+
+    /// If the core comes back to the same state, without `Bus` accesses that matter, it goes round
+    /// in circles until something outside changes. None with a floating-point unit, whose
+    /// registers are left out.
+    pub fn state(&self) -> Option<State> {
+        (!self.config.fpu).then(|| State {
+            pc: self.pc,
+            // R15 is written before every use.
+            r: std::array::from_fn(|register| self.r[register]),
+            other_sp: self.other_sp,
+            flags: self.flags,
+            ipsr: self.ipsr,
+            control: self.control,
+            primask: self.primask,
+            faultmask: self.faultmask,
+            basepri: self.basepri,
+            event: self.event,
+            it: self.it,
+            exclusive: self.exclusive,
+            changed: self.nvic.changed,
+            system_uses: self.system_uses,
+        })
+    }
+
+    /// Puts the core into a state it had since its last reset. Time and the registers of the core
+    /// itself stay as they are.
+    pub fn restore(&mut self, state: &State) {
+        self.pc = state.pc;
+        self.r[..15].copy_from_slice(&state.r);
+        self.other_sp = state.other_sp;
+        self.flags = state.flags;
+        self.ipsr = state.ipsr;
+        self.control = state.control;
+        self.primask = state.primask;
+        self.faultmask = state.faultmask;
+        self.basepri = state.basepri;
+        self.event = state.event;
+        self.it = state.it;
+        self.exclusive = state.exclusive;
+        self.nvic.changed = state.changed;
+        self.reported = false;
     }
 
     /// Resets the core and reads stack pointer and start address from the vector table. Time goes on.

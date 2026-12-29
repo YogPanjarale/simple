@@ -54,12 +54,18 @@ pub struct Pins {
     pub with_pwm: u64,
     /// Pads that show each PIO block.
     pub with_pio: [u64; 2],
+    /// Pads of each I2C block.
+    with_i2c: [u64; 2],
+    /// Pads whose interrupt is there exactly when nothing asks for it (INTR_OVER).
+    contrary: u64,
     /// Voltage of the pads' supply.
     pub supply: f64,
     /// What reaches the pads.
     out: u64,
     enable: u64,
     shown: [Pad; PADS],
+    /// Pads that show a voltage above zero, which is that of the supply.
+    lifted: u64,
     /// Pads the board has given a level, and the level.
     wired: u64,
     outside: u64,
@@ -82,10 +88,13 @@ impl Pins {
             sio_enable: 0,
             with_pwm: 0,
             with_pio: [0; 2],
+            with_i2c: [0; 2],
+            contrary: 0,
             supply: 3.3,
             out: 0,
             enable: 0,
             shown: [Pad::default(); PADS],
+            lifted: 0,
             wired: 0,
             outside: 0,
             level: 0,
@@ -108,6 +117,11 @@ impl Pins {
         late & !bypass | self.input & bypass
     }
 
+    /// The processors see the present input, and will until it changes.
+    pub fn settled(&self, now: u64) -> bool {
+        self.last_change() + SYNCHRONISER <= now
+    }
+
     /// The cycle in which an input last changed.
     pub fn last_change(&self) -> u64 {
         self.history[self.latest].0
@@ -126,6 +140,7 @@ impl Pins {
     pub fn all_released(&mut self) {
         (self.out, self.enable) = (0, 0);
         self.shown = [Pad::default(); PADS];
+        self.lifted = 0;
     }
 
     pub fn flash_connected(&self) -> bool {
@@ -155,6 +170,9 @@ fn places(pad: usize) -> ((usize, u32), (usize, u32)) {
 fn all_pads() -> impl Iterator<Item = usize> {
     (0..GPIOS).chain(HIGH_PADS..PADS)
 }
+
+/// Pads with an even number.
+const SDA_PADS: u64 = 0x5555_5555_5555_5555;
 
 /// The I2C block of a pad and whether it is its SCL, datasheet table 278.
 fn i2c_signal(pad: usize) -> (usize, bool) {
@@ -285,22 +303,14 @@ impl Soc {
         self.refresh_pads(pads);
     }
 
-    fn i2c_pads(&self, n: usize) -> impl Iterator<Item = usize> + '_ {
-        (0..GPIOS).filter(move |&pad| i2c_signal(pad).0 == n && self.control(pad) & 31 == I2C)
-    }
-
     /// SDA and SCL of an I2C block: high if any of its pads is, low without one.
     pub fn i2c_lines(&self, n: usize) -> (bool, bool) {
-        let high = |clock| {
-            let mut pads = self.i2c_pads(n).filter(|&pad| i2c_signal(pad).1 == clock);
-            pads.any(|pad| self.pins.input >> pad & 1 != 0)
-        };
-        (high(false), high(true))
+        let high = self.pins.input & self.pins.with_i2c[n];
+        (high & SDA_PADS != 0, high & !SDA_PADS != 0)
     }
 
     pub fn refresh_i2c_pads(&mut self, n: usize) {
-        let pads = self.i2c_pads(n).fold(0, |pads, pad| pads | 1 << pad);
-        self.refresh_pads(pads);
+        self.refresh_pads(self.pins.with_i2c[n]);
     }
 
     /// A pad that detects VBUS (GPIO1 and every third one after it, datasheet table 278) is high.
@@ -362,16 +372,13 @@ impl Soc {
         self.pins.out = self.pins.out & !bit | (out as u64) << pad;
         self.pins.enable = self.pins.enable & !bit | (enable as u64) << pad;
         let before = std::mem::replace(&mut self.pins.shown[pad], shown);
-        if before != shown && pad < GPIOS {
-            let event = Event::Pad {
-                pin: pad as u8,
-                pad: shown,
-            };
-            self.emit(event);
-            if self.pins.stop_on & bit != 0 {
-                self.pins.stopped = Some(pad as u8);
-                self.attention = true;
-            }
+        let lifted = [shown.drive, shown.pull]
+            .into_iter()
+            .flatten()
+            .any(|source| source.volts != 0.0);
+        self.pins.lifted = self.pins.lifted & !bit | (lifted as u64) << pad;
+        if before != shown {
+            self.pad_shows(pad, shown);
         }
         // Until the board says otherwise, a driven pad has the level it is driven to.
         let level = match pull {
@@ -416,7 +423,11 @@ impl Soc {
         let (block, word, shift) = Self::interrupt_place(pad);
         let edges = self.value(block, word) | (if input { 8 } else { 4 }) << shift;
         self.set_value(block, word, edges);
-        self.pad_interrupts();
+        // The input counts only for who enabled one of the four bits.
+        let enabled = (0..3).any(|listener| self.interrupt_choice(listener, pad).0 >> shift & 0xF != 0);
+        if enabled || self.is_dormant() {
+            self.pad_interrupts();
+        }
         if pad < GPIOS {
             self.pio_input_changed(pad, input);
         }
@@ -461,7 +472,15 @@ impl Soc {
 
     /// The same for one of three listeners: both processors and the wake-up from dormant mode.
     fn wanted_interrupts(&self, listener: u32, pad: usize) -> u32 {
-        let (block, word, shift) = Self::interrupt_place(pad);
+        let (enable, force) = self.interrupt_choice(listener, pad);
+        let shift = Self::interrupt_place(pad).2;
+        self.raw_interrupts(pad) & (enable >> shift & 0xF) | force >> shift & 0xF
+    }
+
+    /// The registers of a listener that enable and force the interrupts of a pad and its up to
+    /// seven neighbours.
+    fn interrupt_choice(&self, listener: u32, pad: usize) -> (u32, u32) {
+        let (block, word, _) = Self::interrupt_place(pad);
         let (enable, force) = match block {
             id::IO_BANK0 => {
                 let first = io_bank0::PROC0_INTE0 + 0x30 * listener + (word - io_bank0::INTR0);
@@ -472,17 +491,25 @@ impl Soc {
                 (first, first + 4)
             }
         };
-        let read = |offset| self.value(block, offset) >> shift & 0xF;
-        self.raw_interrupts(pad) & read(enable) | read(force)
+        (self.value(block, enable), self.value(block, force))
+    }
+
+    /// Whether any of up to eight pads that share a register asks a processor for attention.
+    fn pads_ask(&self, core: u32, mut pads: std::ops::Range<usize>) -> bool {
+        if self.interrupt_choice(core, pads.start) == (0, 0) {
+            return self.pins.contrary & ((1 << pads.end) - (1 << pads.start)) != 0;
+        }
+        pads.any(|pad| {
+            let asks = self.wanted_interrupts(core, pad) != 0;
+            overridden(asks, self.control(pad) >> 28)
+        })
     }
 
     fn pad_interrupts(&mut self) {
         for (line, first, end) in [(irq::IO_IRQ_BANK0, 0, GPIOS), (irq::IO_IRQ_QSPI, HIGH_PADS, PADS)] {
             for core in 0..2 {
-                let high = (first..end).any(|pad| {
-                    let asks = self.wanted_interrupts(core as u32, pad) != 0;
-                    overridden(asks, self.control(pad) >> 28)
-                });
+                let mut groups = (first..end).step_by(8);
+                let high = groups.any(|pad| self.pads_ask(core as u32, pad..end.min(pad + 8)));
                 self.set_line_of(core, line, high);
             }
         }
@@ -493,6 +520,9 @@ impl Soc {
 
     pub fn reset_pins(&mut self) {
         (self.pins.with_pwm, self.pins.with_pio) = (0, [0; 2]);
+        for pad in all_pads() {
+            self.control_changed(pad);
+        }
         for pad in all_pads() {
             self.refresh_pad(pad);
         }
@@ -543,6 +573,17 @@ impl Soc {
             | (overridden(asks, self.control(pad) >> 28) as u32) << 26
     }
 
+    /// Keeps the masks that follow from the CTRL register of a pad.
+    fn control_changed(&mut self, pad: usize) {
+        let (control, bit) = (self.control(pad), 1u64 << pad);
+        for (n, pads) in self.pins.with_i2c.iter_mut().enumerate() {
+            let shows = pad < GPIOS && control & 31 == I2C && i2c_signal(pad).0 == n;
+            *pads = *pads & !bit | (shows as u64) << pad;
+        }
+        // Inverted, or always high.
+        self.pins.contrary = self.pins.contrary & !bit | (control as u64 >> 28 & 1) << pad;
+    }
+
     pub fn write_io(&mut self, block: usize, offset: u32) {
         let (first, count) = match block {
             id::IO_BANK0 => (0, GPIOS),
@@ -555,6 +596,7 @@ impl Soc {
             let others = !(1 << pad);
             self.pins.with_pwm = self.pins.with_pwm & others | pwm;
             self.pins.with_pio = [0, 1].map(|n| self.pins.with_pio[n] & others | pio[n]);
+            self.control_changed(pad);
             self.refresh_pad(pad);
             self.plan_pwm();
             self.clock_outputs_due();
@@ -573,10 +615,52 @@ impl Soc {
         }
     }
 
-    /// All levels again, after the supply changed.
-    pub fn supply_changed(&mut self) {
-        for pad in all_pads() {
-            self.refresh_pad(pad);
+    /// The supply of the pads is no longer `before`. Boards change it a little all the time, so
+    /// only the pads that show it are worked out again.
+    pub fn supply_changed(&mut self, before: f64) {
+        if before == self.pins.supply {
+            return;
+        }
+        // Without supply no pad shows a voltage.
+        if before == 0.0 || self.pins.supply == 0.0 {
+            return self.refresh_pads(!0 >> (64 - PADS));
+        }
+        let mut pads = self.pins.lifted;
+        while pads != 0 {
+            let pad = pads.trailing_zeros() as usize;
+            pads &= pads - 1;
+            self.lift_pad(pad);
+        }
+    }
+
+    /// What `refresh_pad` does if nothing but the supply changed.
+    fn lift_pad(&mut self, pad: usize) {
+        let mut shown = self.pins.shown[pad];
+        for source in [&mut shown.drive, &mut shown.pull].into_iter().flatten() {
+            if source.volts != 0.0 {
+                source.volts = self.pins.supply;
+            }
+        }
+        let driven = shown.drive != self.pins.shown[pad].drive;
+        self.pins.shown[pad] = shown;
+        self.pad_shows(pad, shown);
+        if driven {
+            self.set_level(pad, true);
+        }
+    }
+
+    /// Tells the board what a pad shows now.
+    fn pad_shows(&mut self, pad: usize, shown: Pad) {
+        if pad >= GPIOS {
+            return;
+        }
+        self.emit(Event::Pad {
+            pin: pad as u8,
+            pad: shown,
+        });
+        if self.pins.stop_on >> pad & 1 != 0 {
+            self.pins.stopped = Some(pad as u8);
+            self.attention = true;
         }
     }
 }

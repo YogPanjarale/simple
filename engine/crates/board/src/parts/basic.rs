@@ -4,6 +4,7 @@ use super::{Spec, boxed, value, with_unit};
 use crate::design::Part;
 use crate::device::{Build, Context, Device, ElId, ElementDef, Limit, Seen};
 use serde_json::{Value, json};
+use silicon::chip::Severity;
 use silicon::time::{MS, Ps};
 use solver::{Bipolar, Diode, Mosfet, Polarity};
 
@@ -71,18 +72,22 @@ pub(super) fn make(spec: &Spec, part: &Part) -> Option<Result<Box<dyn Device>, S
                         .and_then(|text| with_unit(text, 'V').or_else(|| value(text).map(|number| number.0)))
                 })
                 .or_else(|| with_unit(&part.value, 'V'));
-            match volts {
+            // `2000mAh` beside the part. A cell with a capacity gets its voltage from its charge.
+            let capacity = || value(part.field(&["Capacity"])?).map(|ampere_hours| ampere_hours.0 * 1000.0);
+            let capacity = spec.opt("mah").or_else(capacity).filter(|_| spec.kind == "battery");
+            match volts.or(capacity.map(|_| 3.7)) {
                 Some(volts) if volts.is_finite() => {
-                    let cell = match (spec.kind.as_str(), spec.opt("mah")) {
-                        ("battery", Some(mah)) if mah.is_finite() && mah > 0.0 => {
+                    let cell = match capacity {
+                        Some(mah) if mah.is_finite() && mah > 0.0 => {
                             let soc = spec.num("soc", 0.8);
                             Some(Cell {
                                 mah,
                                 soc: if soc > 1.5 { soc / 100.0 } else { soc },
                                 at: 0,
+                                told: [false; 2],
                             })
                         }
-                        ("battery", Some(_)) => return bad("the capacity"),
+                        Some(_) => return bad("the capacity"),
                         _ => None,
                     };
                     boxed(Source {
@@ -525,6 +530,31 @@ struct Cell {
     mah: f64,
     soc: f64,
     at: Ps,
+    /// Damage that has been reported: charged too far, discharged too far.
+    told: [bool; 2],
+}
+
+impl Cell {
+    fn check(&mut self, context: &mut Context, at_pins: f64) {
+        // IEC 62133: 4.20 V +/- 50 mV at the end of the charge.
+        if at_pins > 4.25 && self.soc > 0.98 && !std::mem::replace(&mut self.told[0], true) {
+            context.note(
+                Severity::Error,
+                "cell-overcharge",
+                format!("the cell is charged to {at_pins:.2} V, a lithium-ion cell stands 4.25 V; IEC 62133"),
+            );
+        }
+        let rest = cell_ocv(self.soc);
+        if rest < 2.45 && !std::mem::replace(&mut self.told[1], true) {
+            context.note(
+                Severity::Error,
+                "cell-deep-discharge",
+                format!(
+                    "the cell is discharged to {rest:.2} V; below 2.5 V, the lower limit of the cell, its copper dissolves and it is no longer safe to charge"
+                ),
+            );
+        }
+    }
 }
 
 struct Source {
@@ -539,13 +569,18 @@ struct Source {
 
 impl Source {
     fn ohms(&self) -> f64 {
-        if self.on { self.ohms } else { OPEN }
+        // The last tenth of a cell's charge comes through a growing resistance.
+        let empty = self
+            .cell
+            .as_ref()
+            .map_or(0.0, |cell| 2.0 * (-cell.soc.max(0.0) / 0.05).exp());
+        if self.on { self.ohms * (1.0 + empty) } else { OPEN }
     }
 }
 
 impl Device for Source {
     fn build(&mut self, build: &mut Build) {
-        let (plus, minus) = (build.pin("+|1"), build.pin("-|2"));
+        let (plus, minus) = (build.pin("+|VBUS|1"), build.pin("-|GND|2"));
         let internal = build.fresh();
         if let Some(cell) = &self.cell {
             self.volts = cell_ocv(cell.soc);
@@ -564,13 +599,19 @@ impl Device for Source {
     }
 
     fn timer(&mut self, context: &mut Context, _id: u32) {
+        let ohms = self.ohms();
         let Some(cell) = &mut self.cell else {
             return;
         };
         let elapsed = (context.t - cell.at) as f64 * 1e-12;
         cell.at = context.t;
-        cell.soc -= context.amps(self.series) * elapsed / (cell.mah * 3.6);
+        let amps = context.amps(self.series);
+        cell.soc -= amps * elapsed / (cell.mah * 3.6);
         self.volts = cell_ocv(cell.soc);
+        // Nothing flows through a cell that is taken out.
+        let drop = if self.on { amps * ohms } else { 0.0 };
+        cell.check(context, self.volts - drop);
+        context.resistance(self.series, self.ohms());
         context.voltage(self.source, self.volts);
         context.timer(0, 10 * MS);
     }
@@ -591,6 +632,7 @@ impl Device for Source {
                 cell.soc = if soc > 1.5 { soc / 100.0 } else { soc };
                 self.volts = cell_ocv(cell.soc);
                 context.voltage(self.source, self.volts);
+                context.resistance(self.series, self.ohms());
             }
             _ => return Err(format!("understands plug, unplug, soc and volts, not {name:?}")),
         }

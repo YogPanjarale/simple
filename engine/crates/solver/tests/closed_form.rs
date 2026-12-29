@@ -610,3 +610,47 @@ fn changes_reach_the_kept_equations() {
     circuit.remove(source);
     near(now(&mut circuit), 0.0, 1e-9);
 }
+
+/// A net without memory gives the same bits again when its values come back, whatever happened in
+/// between and however much time passes.
+#[test]
+fn a_state_seen_before_has_the_same_solution() {
+    let mut circuit = Circuit::new();
+    let (supply, line) = (circuit.node(), circuit.node());
+    circuit.voltage_source(supply, GROUND, Wave::Constant(3.3));
+    circuit.resistor(supply, line, 4700.0);
+    let driver = circuit.resistor(line, GROUND, f64::INFINITY);
+    let load = circuit.current_source(line, GROUND, Wave::Constant(0.0));
+    circuit.settle().unwrap();
+    let mut seen = Vec::new();
+    for round in 0..600u64 {
+        let (low, amps) = (round % 2 == 0, (round % 3) as f64 * 1e-6);
+        circuit.set_resistance(driver, if low { 30.0 } else { f64::INFINITY });
+        circuit.set_source(load, Wave::Constant(amps));
+        circuit.run_to(1000 * round).unwrap();
+        let volts = circuit.voltage(line);
+        let expected = (3.3 / 4700.0 - amps) / (1.0 / 4700.0 + if low { 1.0 / 30.0 } else { 0.0 });
+        assert!((volts - expected).abs() < 1e-9, "{volts} {expected}");
+        assert!((circuit.current(driver, 0) - if low { volts / 30.0 } else { 0.0 }).abs() < 1e-12);
+        seen.push(volts.to_bits());
+        assert_eq!(seen[round as usize], seen[round as usize % 6]);
+    }
+}
+
+/// A change of a part's place among the others is another circuit, even with the same values.
+#[test]
+fn a_changed_circuit_is_not_taken_for_a_known_one() {
+    let mut circuit = Circuit::new();
+    let (a, b) = (circuit.node(), circuit.node());
+    circuit.voltage_source(a, GROUND, Wave::Constant(1.0));
+    let first = circuit.resistor(a, b, 1000.0);
+    circuit.resistor(b, GROUND, 1000.0);
+    circuit.run_to(10).unwrap();
+    assert!((circuit.voltage(b) - 0.5).abs() < 1e-12);
+    circuit.remove(first);
+    circuit.run_to(20).unwrap();
+    assert!(circuit.voltage(b).abs() < 1e-12);
+    circuit.resistor(a, b, 3000.0);
+    circuit.run_to(30).unwrap();
+    assert!((circuit.voltage(b) - 0.25).abs() < 1e-12);
+}

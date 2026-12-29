@@ -1,11 +1,24 @@
 //! Rules that choose a part model, and the basic electrical models.
 
 mod basic;
+mod charge;
+mod contacts;
 mod display;
+mod encoder;
+mod fan;
+mod fat;
+mod heat;
 mod i2c;
 mod onewire;
 mod power;
+mod rgb;
+mod sd;
+pub mod sound;
 mod spi;
+mod st7920;
+mod stepper;
+mod tmc2209;
+mod transceiver;
 
 use crate::design::Part;
 use crate::device::Device;
@@ -228,9 +241,17 @@ impl Table {
                 }
             }
         }
+        // Settings beside the part itself win over the rule: `Sim.Params=ohm=8,w=5`.
+        let mut params = rule.params.clone();
+        let own = part.field(&["Sim.Params"]).unwrap_or("");
+        params.extend(
+            own.split([',', ' '])
+                .filter_map(|word| word.split_once('='))
+                .map(|(key, value)| (key.to_string(), value.to_string())),
+        );
         Some(Spec {
             kind: rule.kind.clone(),
-            params: rule.params.clone(),
+            params,
             source: rule.source.clone(),
             by: format!("rule {}", rule.line),
         })
@@ -252,10 +273,22 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
     }
     basic::make(spec, part)
         .or_else(|| power::make(spec, part))
+        .or_else(|| charge::make(spec, part))
+        .or_else(|| contacts::make(spec, part))
+        .or_else(|| rgb::make(spec, part))
+        .or_else(|| sound::make(spec, part))
         .or_else(|| i2c::make(spec, part))
         .or_else(|| spi::make(spec, part))
         .or_else(|| display::make(spec, part))
         .or_else(|| onewire::make(spec, part))
+        .or_else(|| heat::make(spec, part))
+        .or_else(|| encoder::make(spec, part))
+        .or_else(|| fan::make(spec, part))
+        .or_else(|| st7920::make(spec, part))
+        .or_else(|| sd::make(spec, part))
+        .or_else(|| stepper::make(spec, part))
+        .or_else(|| tmc2209::make(spec, part))
+        .or_else(|| transceiver::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

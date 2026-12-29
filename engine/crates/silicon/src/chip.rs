@@ -134,6 +134,14 @@ pub trait Chip: Send {
     fn power(&mut self, t: Ps, on: bool);
     /// Asserts or releases the external reset input.
     fn reset(&mut self, t: Ps, asserted: bool);
+    /// What the program has sent over its USB serial port since the last call.
+    fn serial_read(&mut self) -> Vec<u8> {
+        Vec::new()
+    }
+    /// Sends text to the program over its USB serial port; `false` without such a port.
+    fn serial_write(&mut self, _t: Ps, _data: &[u8]) -> bool {
+        false
+    }
     /// Loads a parsed firmware image into the chip.
     fn load(&mut self, image: &Image) -> Result<(), String>;
     /// Removes and returns all pending events in time order.

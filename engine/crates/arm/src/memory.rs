@@ -11,6 +11,17 @@ fn is_private(addr: u32) -> bool {
     addr >> 20 == 0xE00
 }
 
+/// Data watchpoint unit, ARMv6-M C1.8. A program may look for a cycle counter here: there is
+/// none, only the two comparators of the Cortex-M0+ in the RP2040 (datasheet 2.4), and writes
+/// change nothing.
+fn small_watchpoint_unit(addr: u32) -> Option<u32> {
+    match addr & !3 {
+        0xE000_1000 => Some(2 << 28),
+        0xE000_1004..=0xE000_1FFF => Some(0),
+        _ => None,
+    }
+}
+
 /// Addresses that never hold code in the default memory map, ARMv7-M table B3-1: peripherals,
 /// external devices and everything from the private peripheral bus on.
 fn never_executes(addr: u32) -> bool {
@@ -135,7 +146,11 @@ impl Cpu {
         if self.mpu.control & 1 != 0 && !self.allowed(addr, Access::Read, privileged) {
             return Err(Trap::memory(system::DACCVIOL, addr, true));
         }
+        if let (Arch::V6M, Some(value)) = (self.config.arch, small_watchpoint_unit(addr)) {
+            return Ok(value >> (8 * (addr & 3)) & (!0 >> (32 - 8 * size)));
+        }
         if is_private(addr) && system::is_control_space(addr) {
+            self.system_uses = self.system_uses.wrapping_add(1);
             return self
                 .read_system(addr, size, privileged)
                 .ok_or(Trap::bus(system::PRECISERR, addr, true));
@@ -168,7 +183,11 @@ impl Cpu {
         if self.mpu.control & 1 != 0 && !self.allowed(addr, Access::Write, privileged) {
             return Err(Trap::memory(system::DACCVIOL, addr, true));
         }
+        if self.config.arch == Arch::V6M && small_watchpoint_unit(addr).is_some() {
+            return Ok(());
+        }
         if is_private(addr) && system::is_control_space(addr) {
+            self.system_uses = self.system_uses.wrapping_add(1);
             return self
                 .write_system(addr, size, value, privileged)
                 .ok_or(Trap::bus(system::PRECISERR, addr, true));

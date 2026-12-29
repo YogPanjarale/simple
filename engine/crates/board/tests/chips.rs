@@ -272,6 +272,81 @@ SW1 PTS645: 1=BUTTON 2=GND";
     no_errors(&session);
 }
 
+/// What the script in U2 received.
+fn heard(session: &Session) -> String {
+    let lines = session.board.console.iter().filter(|line| line.part == "U2");
+    let bytes: Vec<u8> = lines
+        .filter_map(|line| line.text.strip_prefix("rx1 ["))
+        .flat_map(|line| line.trim_end_matches("]\n").split_whitespace())
+        .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// A button from the reset pin to ground, with 10 kohm and 1 uF as Espressif's
+/// boards have them: nothing while it is held, a new start 14 ms after it.
+#[test]
+fn a_reset_button_starts_the_chip_again() {
+    for (chip, program, tx, boot) in [("ESP32-WROOM-32", "esp32", 1, 0), ("ESP32-C3", "c3", 21, 9)] {
+        let design = format!(
+            "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+             U1 {chip}: 3V3=3V3 GND=GND EN=EN GPIO{tx}=TX GPIO{boot}=BOOT\n\
+             U2 script: VDD=3V3 GND=GND IO1=TX\n\
+             R1 10k: 3V3 EN\n\
+             C1 1uF: EN GND\n\
+             SW1 PTS645: 1=EN 2=GND\n\
+             R2 10k: 3V3 BOOT"
+        );
+        let mut side = Sidecar::default();
+        let script = "uarton 1 115200\nin 1\nwait 4s".to_string();
+        side.parts
+            .insert("U2".into(), BTreeMap::from([("script".into(), script)]));
+        let mut session = configured(&design, &side);
+        let path = format!("{}/../esp/fixtures/hello-{program}.bin", env!("CARGO_MANIFEST_DIR"));
+        let image = elf::raw(&std::fs::read(path).unwrap(), 0);
+        session.board.load("U1", &image).unwrap();
+        session.run(1.0).unwrap();
+        let hellos = |session: &Session| heard(session).matches("Hello world!").count();
+        assert_eq!(hellos(&session), 1, "{chip}");
+        let press = |session: &mut Session, what: &str| {
+            session.command(&json!({"part": "SW1", "do": what})).unwrap();
+        };
+        press(&mut session, "press");
+        session.run(0.05).unwrap();
+        let before = heard(&session).len();
+        session.run(1.5).unwrap();
+        assert_eq!(heard(&session).len(), before, "{chip} talks in reset");
+        press(&mut session, "release");
+        // 1 uF behind 10 kohm needs ln 4 = 1.39 time constants to three quarters.
+        session.run(0.013).unwrap();
+        assert_eq!(heard(&session).len(), before, "{chip} starts too early");
+        session.run(1.0).unwrap();
+        assert_eq!(hellos(&session), 2, "{chip}: {}", heard(&session));
+    }
+}
+
+/// The RP2040 pulls RUN up itself, so a button alone is enough.
+#[test]
+fn a_run_button_stops_the_rp2040() {
+    const DESIGN: &str = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+U1 RP2040: IOVDD=3V3 VREGIN=3V3 GND=GND RUN=RUN GPIO25=LED\n\
+SW1 PTS645: 1=RUN 2=GND\n\
+R1 330: LED A\n\
+D1 RED Rating=2V_20mA Symbol=Device:LED: A=A K=GND";
+    let Some(mut session) = session(DESIGN) else { return };
+    load_rp2(&mut session, "blink");
+    wait_for_led(&mut session, true);
+    session.command(&json!({"part": "SW1", "do": "press"})).unwrap();
+    for _ in 0..100 {
+        session.run(0.01).unwrap();
+        assert!(amps(&mut session, "D1") < 1e-4);
+    }
+    session.command(&json!({"part": "SW1", "do": "release"})).unwrap();
+    for on in [true, false, true] {
+        wait_for_led(&mut session, on);
+    }
+}
+
 #[test]
 fn every_esp32_says_hello_on_its_serial_wire() {
     // Name, program, serial pin, boot pin.
@@ -297,17 +372,33 @@ fn every_esp32_says_hello_on_its_serial_wire() {
         let image = elf::raw(&std::fs::read(path).unwrap(), 0);
         session.board.load("U1", &image).unwrap();
         session.run(1.0).unwrap();
-        let heard: Vec<u8> = session
-            .board
-            .console
-            .iter()
-            .filter(|line| line.part == "U2")
-            .filter_map(|line| line.text.strip_prefix("rx1 ["))
-            .flat_map(|line| line.trim_end_matches("]\n").split_whitespace())
-            .map(|byte| u8::from_str_radix(byte, 16).unwrap())
-            .collect();
-        let heard = String::from_utf8_lossy(&heard);
+        let heard = heard(&session);
         assert!(heard.contains("Hello world!"), "{chip} says {heard:?}");
         no_errors(&session);
     }
+}
+
+/// The console has what a program sends over USB, once, and a chip without USB takes no text.
+#[test]
+fn usb_text_is_on_the_console() {
+    const DESIGN: &str = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+U1 RP2040: IOVDD=3V3 VREGIN=3V3 GND=GND\n\
+U2 script: 3V3=3V3 GND=GND";
+    let Some(mut session) = session(DESIGN) else { return };
+    load_rp2(&mut session, "hello_usb");
+    let mut text = String::new();
+    for _ in 0..5 {
+        session.run(0.5).unwrap();
+        for line in session.snapshot()["console"].as_array().unwrap() {
+            assert_eq!(line["part"], "U1");
+            text += line["text"].as_str().unwrap();
+        }
+    }
+    assert_eq!(text, "Hello, world!\r\n".repeat(2));
+    session
+        .command(&json!({"do": "send", "part": "U1", "text": "typed by me\r"}))
+        .unwrap();
+    let send = json!({"do": "send", "part": "U2", "text": "hi"});
+    assert!(session.command(&send).unwrap_err().contains("no USB serial port"));
+    no_errors(&session);
 }

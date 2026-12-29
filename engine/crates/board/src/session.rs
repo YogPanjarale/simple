@@ -67,6 +67,11 @@ impl Sidecar {
 
 impl Session {
     pub fn open(files: Files, registry: Registry) -> Result<Self, String> {
+        Self::open_with(files, registry, &[])
+    }
+
+    /// Opens a project with more defects than its own file lists.
+    pub fn open_with(files: Files, registry: Registry, faults: &[Value]) -> Result<Self, String> {
         let mut project = None;
         for file in files.iter().filter(|file| file.0.ends_with(".json")) {
             let value: Value = serde_json::from_str(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?;
@@ -89,15 +94,22 @@ impl Session {
             (wanted.is_none_or(|name| name.is_empty() || file.0 == name || file.0.ends_with(&format!("/{name}"))))
                 && (file.0.ends_with(".kicad_pcb") || file.0.ends_with(".txt") || file.0.ends_with(".net"))
         });
+        let mut side = Sidecar::parse(&configuration)?;
+        side.faults.extend_from_slice(faults);
         let design = match board_file {
             Some(file) if file.0.ends_with(".kicad_pcb") => {
                 let board = copper::Board::read(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?;
-                Design::from_copper(&board)
+                let mut design = Design::from_copper(&board);
+                for track in side.faults.iter().map(|fault| &fault["track"]) {
+                    if let (Some(x), Some(y)) = (track[0].as_f64(), track[1].as_f64()) {
+                        design.cut_track(&board, x, y)?;
+                    }
+                }
+                design
             }
             Some(file) => Design::from_text(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?,
             None => return Err("no board text or copper file".into()),
         };
-        let side = Sidecar::parse(&configuration)?;
         Session::new(design, &side, registry)
     }
 
@@ -119,7 +131,21 @@ impl Session {
 
     pub fn command(&mut self, command: &Value) -> Result<Value, String> {
         let action = command["do"].as_str().ok_or("a command needs \"do\"")?;
+        if action == "fault" {
+            self.board.fault(command)?;
+            return Ok(Value::Null);
+        }
         let part = command["part"].as_str().ok_or("a part command needs \"part\"")?;
+        let chip = self
+            .board
+            .design
+            .part(part)
+            .is_some_and(|part| self.board.placed[part].status == Status::Chip);
+        if chip && action == "send" {
+            self.board
+                .send(part, command["text"].as_str().ok_or("send needs a text")?)?;
+            return Ok(Value::Null);
+        }
         let value = command
             .get("value")
             .or_else(|| command.get("text"))
@@ -127,6 +153,11 @@ impl Session {
             .unwrap_or(Value::Null);
         self.board.command(part, action, value)?;
         Ok(Value::Null)
+    }
+
+    /// Samples a page can play; ask again with the number after the last one.
+    pub fn sound(&self, part: &str, from: u64) -> Option<(u32, u64, Vec<f32>)> {
+        self.board.sound(part, from)
     }
 
     fn shown_nets(&self) -> Vec<usize> {
@@ -149,6 +180,7 @@ impl Session {
                 let (status, why) = match &placed.status {
                     Status::Simulated => ("simulated", ""),
                     Status::Chip => ("chip", ""),
+                    Status::Module => ("module", ""),
                     Status::Open => ("open", ""),
                     Status::Dnp => ("dnp", ""),
                     Status::Missing(why) => ("not simulated", why.as_str()),

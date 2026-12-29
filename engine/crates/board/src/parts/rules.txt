@@ -1,6 +1,12 @@
+# A switch on wires stands on the board as a connector, but its symbol says what it is.
+switch | s:Switch:SW_SPST*
+# A card socket is a connector, but what counts is the card in it.
+sd | s:Connector:Micro_SD* s:Connector:SD_Card* f:Connector_Card:* *microSD* | bytes=4000000000 | | SD physical layer specification, SPI mode
 # Connectors come first: their value names what is plugged in, not a model of it.
 open | s:Connector:* s:Connector_Generic:* f:Connector_* f:TerminalBlock* r:J r:P
 open | f:MountingHole* f:Fiducial* f:TestPoint* r:TP r:H r:FID
+# The oscillator is part of the chip.
+open | s:Device:Crystal*
 mcu | script&!s:Connector* | chip=script
 mcu | Pico* RP2040* SC0914* | chip=pico | | | Raspberry Pi Pico datasheet
 mcu | ESP32-C3* ESP32C3* | chip=esp32c3 | | | ESP32-C3 datasheet
@@ -8,28 +14,63 @@ mcu | ESP32-C6* ESP32C6* | chip=esp32c6 | | | ESP32-C6 datasheet
 mcu | ESP32-S3* ESP32S3* | chip=esp32s3 | | | ESP32-S3 datasheet
 mcu | ESP32-WROOM-32* ESP32-WROVER* | chip=esp32 | | | ESP32-WROOM-32 datasheet
 ldo | AP2112K-3.3* AP2112-3.3* | v=3.3 drop=250m@600m i=600m iq=55u max=6.5 en=1.5 rout=20m | 1=VIN 2=GND 3=EN 4=NC 5=VOUT | AP2112 datasheet rev 2
+ldo | LM1117T*3.3* | v=3.3 drop=1.1@100m,1.2@800m i=800m iq=5m max=15 rout=20m back=1 | 1=GND 2=VOUT 3=VIN | LM1117 datasheet SNOS412
 ldo | AMS1117-3.3* LM1117*3.3* LD1117*33* | v=3.3 drop=1.1@800m i=1 iq=5m max=15 rout=20m | 1=GND 2=VOUT 3=VIN | AMS1117 datasheet
+ldo | ME6211*33* | v=3.3 drop=120m@100m i=500m iq=40u max=6.5 en=1.2 rout=100m | 1=VIN 2=GND 3=EN 4=NC 5=VOUT | ME6211 datasheet
 ldo | LM7805* L7805* UA7805* MC7805* | v=5 drop=2@1 i=1.5 iq=5m max=35 rout=17m | 1=VIN 2=GND 3=VOUT | L78 datasheet
+charger | TP4056* TC4056* | v=4.2 i=1 min=3.8 max=8 rth=60 | 1=TEMP 2=PROG 3=GND 4=VCC 5=BAT 6=STDBY 7=CHRG 8=CE 9=GND | TP4056 datasheet
+protect | DW01* | ovp=4.3 ovr=4.1 uvp=2.4 uvr=3.0 oc=150m sc=1.35 max=10 | 1=OD 2=CS 3=OC 4=TD 5=VCC 6=GND | DW01A datasheet
+mos2 | FS8205*&f:*SOT* 8205*&f:*SOT* | rds=25m@4.5 vt=0.7 i=6 | 1=S1 2=D 3=S2 4=G2 5=D 6=G1 | FS8205A datasheet
+mos2 | FS8205* 8205* | rds=25m@4.5 vt=0.7 i=6 | 1=D 2=S1 3=S1 4=G1 5=G2 6=S2 7=S2 8=D | FS8205A datasheet
+# Before the battery, because a button can be called BT1.
+button | *Push_Button* f:*Push_Button* | | | datasheet of the switch
 battery | s:Device:Battery* f:Battery:* r:BT | | 1=+ 2=- | user
+source | s:Module:USB | v=5 r=150m | | USB 2.0, 7.2.2
 source | s:Simulation_SPICE:VDC r:V r:PWR | | 1=+ 2=- | user
-button | *Push_Button* f:*:Push_Button* s:Switch:SW_Push* f:Button_Switch_*:SW_Push* f:Button_Switch_THT:SW_PUSH* PTS645* PTS810* B3F* | | | datasheet of the switch
-switch | s:Switch:SW_SPST* s:Switch:SW_DIP* s:Switch:SW_Slide*
+# Before the passive parts, because a heater can be called R1.
+heater | s:Device:Heater* *HeaterCartridge* *HeatedBed* | v=24 w=40 heat=9 loss=0.12 lag=1.5 max=300 | | 40 W cartridge in an aluminium block
+ntc | s:Device:Thermistor_NTC* *NTC* | beta=3950
+encoder | s:Device:RotaryEncoder* s:Device:Rotary_Encoder* f:Rotary_Encoder:* EC11* | | | EC11 datasheet
+fan | s:Motor:Fan* Fan | v=24 r=60 l=1.5m i0=50m rpm=5000 j=0.5u | | small 24 V axial fan, typical
+st7920 | *ST7920* *12864B* *LCD12864* *QC12864* | min=2.7 max=5.5 | | ST7920 datasheet
+tmc2209 | *TMC2209* | min=4.75 max=29 rds=170m sense=110m vref=1.13 i=2.8 trip=4 rth=45 warm=4 ohm=1.65 l=2.8m | | TMC2209 datasheet rev 1.08
+steppermotor | s:Motor:Stepper_Motor_bipolar* *17HS* *NEMA17* | nm=0.4 i=1.5 ohm=1.65 l=2.8m j=5.4u steps=200 kg=0.3 load=0.02 mm=40 at=50 trigger=0.5 | | 17HS4401 class motor, 42 mm
+button | s:Switch:SW_Push* f:Button_Switch_*:SW_Push* f:Button_Switch_THT:SW_PUSH* PTS645* PTS810* B3F* | | | datasheet of the switch
+switch | s:Switch:SW_DIP* s:Switch:SW_Slide*
 pot | s:Device:R_Potentiometer* f:Potentiometer* r:RV
+selector | s:Switch:SW_SPDT* *SLIDE*SWITCH*SPDT* f:*SLIDE*SWITCH*SPDT* f:Button_Switch_*:*SPDT* | rest=23
+jumper | s:Jumper:* f:Jumper:* r:JP
+ws2812 | WS2812* WS2813* WS2815* | min=3.7 works=2.7 max=5.3 led=12m reset=280u | 1=VDD 2=DOUT 3=VSS 4=DIN | WS2812B datasheet
+ws2812 | SK6812* | min=3.7 works=2.7 max=5.3 led=12m reset=80u | 1=VDD 2=DOUT 3=VSS 4=DIN | SK6812 datasheet
+buzzer | PKMCS* PKLCS* s:Device:Buzzer&*piezo* | type=piezo ohm=1000 | | Murata PKMCS datasheet
+buzzer | *active*buzzer* TMB12A05* | type=active i=25m hz=2300 | | TMB12A05 datasheet
+buzzer | s:Device:Buzzer* f:Buzzer_Beeper:* MLT-8530* | type=magnetic ohm=16 max=110m | | MLT-8530 datasheet
+amplifier | *PAM8403* | gain=15.8 rin=18k ron=160m iq=16m i=850m trip=2 min=2.5 max=5.5 | 1=+OUT_L 2=PGND 3=-OUT_L 4=PVDD 5=MUTE 6=VDD 7=INL 8=VREF 9=NC 10=INR 11=GND 12=SHDN 13=PVDD 14=-OUT_R 15=PGND 16=+OUT_R | PAM8403 datasheet
+speaker | s:Device:Speaker* f:Speaker* | ohm=8 w=1 l=60u f0=300 db=85 | | typical 40 mm speaker
 resistor | s:Device:R s:Device:R_Small* s:Device:R_US* s:Device:R_Shunt* f:Resistor_SMD:* f:Resistor_THT:* r:R
 capacitor | s:Device:C s:Device:C_Small* s:Device:C_Polar* s:Device:CP* f:Capacitor_SMD:* f:Capacitor_THT:* r:C
 inductor | s:Device:L s:Device:L_* f:Inductor_SMD:* f:Inductor_THT:* r:L
 diode | 1N4148* 1N914* | f=0.62@1m,0.72@10m,1.0@100m i=300m vr=100 | | 1N4148W datasheet
 diode | 1N400? 1N4001* 1N4007* M7 | f=0.6@10m,0.75@100m,0.93@1 i=1 vr=1000 | | 1N4007 datasheet
+diode | BAT60* | f=0.12@10m,0.2@100m,0.28@1 i=3 vr=10 | | approximate, not checked against a data sheet
 diode | 1N5819* SS14* | f=0.2@10m,0.3@100m,0.5@1 i=1 vr=40 | | 1N5819 datasheet
 led | LED&!s:Connector* s:Device:LED* f:LED_SMD:LED_0* f:LED_THT:LED_D*
 diode | s:Device:D* f:Diode_SMD:* f:Diode_THT:* r:D
 bjt | 2N3904* MMBT3904* | type=npn is=6.7f bf=250 vaf=74 ikf=70m | | 2N3904 datasheet
 bjt | 2N3906* MMBT3906* | type=pnp is=1.4f bf=180 vaf=19 ikf=80m | | 2N3906 datasheet
+bjt | S8050* SS8050* MMSS8050* | type=npn is=30f bf=200 vaf=60 ikf=600m | | SS8050 datasheet
 bjt | BC846* BC847* BC848* BC547* BC817* | type=npn is=18f bf=300 vaf=80 ikf=100m | | BC847 datasheet
 mos | 2N7002* | type=n vt=2.1 rds=2.8@5 | | 2N7002 datasheet
+mos | AO3400* SI2302* | type=n vt=1.05 rds=26m@4.5 | | AO3400A datasheet
+mos | IRLZ44* IRLZ34* | type=n vt=1.5 rds=25m@5 | 1=G 2=D 3=S | IRLZ44N datasheet
 mos | BSS138* | type=n vt=1.3 rds=1.0@4.5 | | BSS138 datasheet
+# drive: ohm of each half of the driver, so that a sender reaches 2 V into 60 ohm; rest: the lines without a sender
+can | SN65HVD23* | min=3 max=3.6 iq=10m drive=19.5 rest=2.3 release=0 | | SN65HVD230 datasheet
+can | TJA1051* TJA1042* TJA1044* MCP2562* TCAN1042* TCAN1051* | min=4.5 max=5.5 iq=5m vio=1 cmin=-12 cmax=12 | | TJA1051 datasheet
+can | TJA1050* MCP2551* | min=4.5 max=5.5 iq=10m cmin=-12 cmax=12 | | MCP2551 datasheet
+can | TCAN33* SN65HVD25* | min=3 max=3.6 iq=10m drive=19.5 rest=2.3 | | TCAN330 datasheet
 eeprom | *24LC256* | bytes=32768 page=64 addr=0x50 | | 24LC256 datasheet
 flash | *W25Q16* | bytes=2097152 id=0xef4015 mode=0 | | W25Q16JV datasheet
-ssd1306 | *SSD1306*128x32* *128x32*SSD1306* | w=128 h=32 addr=0x3c | | SSD1306 datasheet rev 1.5
-ssd1306 | *SSD1306* | w=128 h=64 addr=0x3c | | SSD1306 datasheet rev 1.5
+ssd1306 | *ER*OLEDM0.91* *SSD1306*128x32* *128x32*SSD1306* | w=128 h=32 addr=0x3c | 1=GND 2=VCC 3=SCL 4=SDA | SSD1306 datasheet rev 1.5
+ssd1306 | *SSD1306* | w=128 h=64 addr=0x3c | 1=GND 2=VCC 3=SCL 4=SDA | SSD1306 datasheet rev 1.5
 ds18b20 | *DS18B20* | | | DS18B20 datasheet

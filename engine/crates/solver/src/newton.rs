@@ -57,7 +57,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub(crate) struct Solution {
     /// By node; ground comes first and stays zero.
     pub volts: Vec<f64>,
@@ -273,6 +273,7 @@ impl Circuit {
     /// repeats until no part wants another tangent. Starts from the present
     /// solution and spoils it on failure.
     pub(crate) fn solve(&mut self, moment: Moment, shunt: f64) -> Result<(), Error> {
+        self.calculated += 1;
         let time = self.time;
         let mut plan = std::mem::take(&mut self.plan);
         let result = loop {

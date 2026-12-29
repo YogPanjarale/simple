@@ -9,7 +9,7 @@ use crate::i2c::I2c;
 use crate::pins::Pins;
 use crate::pio::Pio;
 use crate::pwm::{Slice, SLICES};
-use crate::registers::{id, vreg_and_chip_reset, BLOCKS};
+use crate::registers::{i2c0, id, sio, uart0, vreg_and_chip_reset, BLOCKS};
 use crate::rtc::Rtc;
 use crate::sio::Sio;
 use crate::spi::Spi;
@@ -17,6 +17,7 @@ use crate::ssi::Ssi;
 use crate::timer::Timer;
 use crate::uart::Uart;
 use crate::usb::Usb;
+use crate::waiting::Read;
 use crate::watchdog::Watchdog;
 use silicon::chip::{Event, Finding, Severity, Stamped};
 use silicon::core::Bus;
@@ -37,6 +38,10 @@ const CACHE_SIZE: u32 = 16 * 1024;
 pub(crate) const USB_RAM: u32 = 0x5010_0000;
 const USB_RAM_SIZE: u32 = 4 * 1024;
 const SIO: u32 = 0xD000_0000;
+
+/// Room for the events of a moment, so that the list need not grow each time: as many as there
+/// are pads with a pull-up on most boards. Own choice.
+const EVENTS: usize = 8;
 
 /// Things that happen by themselves at a time known in advance.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -120,6 +125,8 @@ pub struct Soc {
     /// The first cycle in which the DMA can move something again.
     pub dma_free_at: u64,
     deadlines: [Ps; SOURCES.len()],
+    /// The first of them.
+    first: Ps,
     /// The cycle of the first deadline.
     pub next: u64,
     /// Interrupt lines of each processor, and as it last saw them.
@@ -127,6 +134,12 @@ pub struct Soc {
     seen: [Option<u32>; 2],
     /// Something happened that the run loop has to look at.
     pub attention: bool,
+    /// A core did something since this was last cleared that could come out differently if done
+    /// again at once: any write, or a read that has an effect or depends on the time.
+    pub disturbed: bool,
+    /// Each core writes down what it reads now, with the answers.
+    pub writes_down: bool,
+    pub reads: [Vec<Read>; 2],
     /// Both processors are in deep sleep, so SLEEP_EN decides which clocks run.
     pub deep_sleep: bool,
     /// Reset of the stages in PSM.WDSEL, by the watchdog.
@@ -187,14 +200,18 @@ impl Soc {
             usb: Usb::default(),
             dma_free_at: 0,
             deadlines: [NEVER; SOURCES.len()],
+            first: NEVER,
             next: u64::MAX,
             lines: [0; 2],
             seen: [None; 2],
             attention: true,
+            disturbed: true,
+            writes_down: false,
+            reads: Default::default(),
             deep_sleep: false,
             bitten: false,
             silent: false,
-            events: Vec::new(),
+            events: Vec::with_capacity(EVENTS),
             findings: Vec::new(),
             noted: HashSet::new(),
         };
@@ -216,6 +233,7 @@ impl Soc {
         self.forget_lines(0);
         self.forget_lines(1);
         self.deadlines = [NEVER; SOURCES.len()];
+        self.first = NEVER;
         self.next = u64::MAX;
         self.clocks.power_on();
         self.settle_clocks();
@@ -236,10 +254,16 @@ impl Soc {
 
     /// Asks for `happen` at a time; `NEVER` takes the request back.
     pub fn arm(&mut self, source: Source, at: Ps) {
-        if self.deadlines[source as usize] != at {
-            self.deadlines[source as usize] = at;
-            self.deadlines_moved();
+        let before = std::mem::replace(&mut self.deadlines[source as usize], at);
+        if before == at {
+            return;
         }
+        if at <= self.first {
+            self.first = at;
+        } else if before == self.first {
+            self.first = self.deadlines.into_iter().min().unwrap_or(NEVER);
+        }
+        self.deadlines_moved();
     }
 
     pub fn deadlines_moved(&mut self) {
@@ -255,7 +279,7 @@ impl Soc {
     }
 
     pub fn deadline(&self) -> Ps {
-        self.deadlines.into_iter().min().unwrap_or(NEVER)
+        self.first
     }
 
     /// Lets everything happen that is due now.
@@ -293,6 +317,7 @@ impl Soc {
             }
         }
         self.requests_moved();
+        self.first = self.deadlines.into_iter().min().unwrap_or(NEVER);
         self.deadlines_moved();
     }
 
@@ -307,6 +332,13 @@ impl Soc {
 
     pub fn emit(&mut self, event: Event) {
         self.events.push(Stamped { t: self.time(), event });
+    }
+
+    pub fn take_events(&mut self) -> Vec<Stamped> {
+        if self.events.is_empty() {
+            return Vec::new();
+        }
+        std::mem::replace(&mut self.events, Vec::with_capacity(EVENTS))
     }
 
     pub fn noted(&self, code: &'static str, key: u32) -> bool {
@@ -492,7 +524,16 @@ impl Soc {
     }
 
     pub fn load(&mut self, core: usize, address: u32, size: u32) -> Result<(u32, u32), Fault> {
+        let answer = self.look_up(core, address, size);
+        if let (true, Ok((value, _))) = (self.writes_down, answer) {
+            self.reads[core].push((address, size, false, value));
+        }
+        answer
+    }
+
+    fn look_up(&mut self, core: usize, address: u32, size: u32) -> Result<(u32, u32), Fault> {
         let plain = |memory: &Mem, address| memory.read(address, size).map(|value| (value, 0));
+        self.disturbed |= !self.repeatable(address);
         let word = match address >> 24 {
             0x20 | 0x21 => return plain(&self.mem, Self::unstriped(address)),
             0x00 => return plain(&self.mem, address),
@@ -522,7 +563,47 @@ impl Soc {
         Ok((value, bridge(address, 2)))
     }
 
+    /// Whether a read has no effect and gives the same again until an event of the chip, a change
+    /// from outside or a write. Only what programs wait for in loops is listed.
+    pub fn repeatable(&self, address: u32) -> bool {
+        if address >> 28 < 4 {
+            // Memory, but for the registers of flash cache and controller.
+            return !matches!(address >> 24, 0x14 | 0x18);
+        }
+        if address >> 24 == 0xD0 {
+            return match (address - SIO) & !3 {
+                sio::CPUID | sio::FIFO_ST => true,
+                sio::GPIO_IN | sio::GPIO_HI_IN => self.pins.settled(self.now),
+                _ => false,
+            };
+        }
+        // After each read of a register the DMA looks for requests.
+        if self.dma.active() {
+            return false;
+        }
+        let Some((block, offset)) = Self::find(address) else {
+            return false;
+        };
+        match block {
+            id::I2C0 | id::I2C1 => matches!(
+                offset % SPAN,
+                i2c0::IC_INTR_STAT
+                    | i2c0::IC_RAW_INTR_STAT
+                    | i2c0::IC_STATUS
+                    | i2c0::IC_TXFLR
+                    | i2c0::IC_RXFLR
+                    | i2c0::IC_TX_ABRT_SOURCE
+                    | i2c0::IC_ENABLE_STATUS
+            ),
+            id::UART0 | id::UART1 => {
+                matches!(offset % SPAN, uart0::UARTFR | uart0::UARTRIS | uart0::UARTMIS)
+            }
+            _ => false,
+        }
+    }
+
     pub fn store(&mut self, core: usize, address: u32, size: u32, value: u32) -> Result<u32, Fault> {
+        self.disturbed = true;
         match address >> 24 {
             0x20 | 0x21 => return self.mem.write(Self::unstriped(address), size, value).map(|()| 0),
             0x00 if address < ROM_SIZE => {
@@ -563,6 +644,10 @@ impl Soc {
         }
         self.requests_moved();
         Ok(bridge(address, 3))
+    }
+
+    pub fn has_new_lines(&self, core: usize) -> bool {
+        self.seen[core] != Some(self.lines[core])
     }
 
     /// The interrupt lines, if a processor has not seen them yet.
@@ -609,16 +694,28 @@ impl Bus for Port<'_> {
     }
 
     fn fetch(&mut self, address: u32) -> Result<(u16, u32), Fault> {
-        match address >> 24 {
-            0x00 | 0x20 => self.soc.mem.read(address, 2).map(|value| (value as u16, 0)),
-            _ => self
-                .soc
-                .load(self.core, address, 2)
-                .map(|(value, cycles)| (value as u16, cycles)),
+        let answer = self.look_up_code(address);
+        if let (true, Ok((half, _))) = (self.soc.writes_down, answer) {
+            self.soc.reads[self.core].push((address, 2, true, half as u32));
         }
+        answer
     }
 
     fn interrupts(&mut self) -> Option<u128> {
         self.soc.new_lines(self.core)
+    }
+}
+
+impl Port<'_> {
+    fn look_up_code(&mut self, address: u32) -> Result<(u16, u32), Fault> {
+        match address >> 24 {
+            0x00 | 0x20 => self.soc.mem.read(address, 2).map(|value| (value as u16, 0)),
+            // Reading the flash is never more than reading memory.
+            0x10 if self.soc.ssi.blocked.is_none() => self.soc.mem.read(address, 2).map(|value| (value as u16, 0)),
+            _ => self
+                .soc
+                .look_up(self.core, address, 2)
+                .map(|(value, cycles)| (value as u16, cycles)),
+        }
     }
 }

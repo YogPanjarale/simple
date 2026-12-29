@@ -33,7 +33,7 @@ pub struct Ssi {
     rest: Option<(Option<u32>, u32)>,
     errors: u32,
     /// Why the flash cannot be read like memory.
-    blocked: Option<&'static str>,
+    pub(crate) blocked: Option<&'static str>,
     /// Words the cache's own streaming still has to give, and those it holds.
     stream: VecDeque<u32>,
 }

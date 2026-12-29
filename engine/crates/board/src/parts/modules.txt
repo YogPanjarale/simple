@@ -1,0 +1,137 @@
+# Ready-made modules: one part on the board that is a small circuit itself.
+#
+# module <name> | <patterns as in rules.txt> | <where the circuit comes from>
+#   net <net> = <names a pin of the module may have for it>
+#   pads <number>=<net> ...   used when the board file names no pins
+#   part <id> <symbol> <value> <pin>=<net> ...   [setting:value ...]
+#
+# `IO4` answers to GPIO4, IO4, GP4 and 4 without being told. The parts inside
+# are called `U2.LDO`; rules.txt says what they are, as for any other part.
+
+module ESP32-C3-SuperMini | *ESP32*C3*SUPERMINI* *C3*SUPERMINI* *SUPERMINI*C3* f:*C3*SUPERMINI* | published descriptions of the board: ME6211 behind a BAT60J Schottky diode from USB, blue LED with 5.1 kohm on GPIO8, 10 kohm on GPIO9. Assumed: 10 kohm and 1 uF on EN, 10 uF at the regulator, power LED with 5.1 kohm
+  net 5V = 5V VBUS VCC5 VIN 5V0
+  net GND = GND G
+  net 3V3 = 3V3 3.3 3.3V VCC VDD
+  pads 1=5V 2=GND 3=3V3 4=IO4 5=IO3 6=IO2 7=IO1 8=IO0 9=IO21 10=IO20 11=IO10 12=IO9 13=IO8 14=IO7 15=IO6 16=IO5
+  part MCU MCU:ESP32-C3 ESP32-C3FH4 VDD=3V3 GND=GND CHIP_EN=EN GPIO0=IO0 GPIO1=IO1 GPIO2=IO2 GPIO3=IO3 GPIO4=IO4 GPIO5=IO5 GPIO6=IO6 GPIO7=IO7 GPIO8=IO8 GPIO9=IO9 GPIO10=IO10 GPIO20=IO20 GPIO21=IO21 GPIO18=DM GPIO19=DP
+  part USB Module:USB USB VBUS=5V GND=GND CC1=CC1 CC2=CC2 D-=DM D+=DP plugged:0
+  part RC1 Device:R 5.1k 1=CC1 2=GND
+  part RC2 Device:R 5.1k 1=CC2 2=GND
+  part D1 Device:D_Schottky BAT60J K=VREG A=5V
+  part LDO Regulator_Linear:ME6211 ME6211C33 VIN=VREG GND=GND EN=VREG VOUT=3V3
+  part C1 Device:C 10uF 1=VREG 2=GND
+  part C2 Device:C 10uF 1=3V3 2=GND
+  part C3 Device:C 100nF 1=3V3 2=GND
+  part Y1 Device:Crystal 40MHz 1=XP 2=XN
+  part C4 Device:C 10pF 1=XP 2=GND
+  part C5 Device:C 10pF 1=XN 2=GND
+  part R1 Device:R 10k 1=3V3 2=EN
+  part C6 Device:C 1uF 1=EN 2=GND
+  part RESET Switch:SW_Push RESET 1=EN 2=GND
+  part R2 Device:R 10k 1=3V3 2=IO9
+  part BOOT Switch:SW_Push BOOT 1=IO9 2=GND
+  part R3 Device:R 5.1k 1=3V3 2=LA
+  part LED Device:LED blue A=LA K=IO8
+  part R4 Device:R 5.1k 1=3V3 2=PA
+  part POWER Device:LED red A=PA K=GND
+
+module ESP32-DevKitC | *ESP32*DEVKITC* *ESP32*DEVKIT*V1* *ESP32*DEVKIT*V4* f:*ESP32*DEVKITC* | Espressif ESP32-DevKitC V4: AMS1117-3.3 behind a Schottky diode from USB, CP2102N, two transistors for EN and GPIO0. Values of small parts are the usual ones, not read off the schematic
+  net 5V = 5V VIN VBUS EXT_5V
+  net GND = GND G
+  net 3V3 = 3V3 3.3V VCC VDD
+  net EN = EN CHIP_PU RST
+  net IO11 = CMD
+  net IO36 = VP SENSOR_VP
+  net IO39 = VN SENSOR_VN
+  net IO1 = TX TX0 TXD0 U0TXD
+  net IO3 = RX RX0 RXD0 U0RXD
+  pads 1=3V3 2=EN 3=IO36 4=IO39 5=IO34 6=IO35 7=IO32 8=IO33 9=IO25 10=IO26 11=IO27 12=IO14 13=IO12 14=GND 15=IO13 16=IO9 17=IO10 18=IO11 19=5V 20=IO6 21=IO7 22=IO8 23=IO15 24=IO2 25=IO0 26=IO4 27=IO16 28=IO17 29=IO5 30=IO18 31=IO19 32=GND 33=IO21 34=IO3 35=IO1 36=IO22 37=IO23 38=GND
+  part MCU RF_Module:ESP32-WROOM-32E ESP32-WROOM-32E 3V3=3V3 GND=GND EN=EN GPIO0=IO0 GPIO1=IO1 GPIO2=IO2 GPIO3=IO3 GPIO4=IO4 GPIO5=IO5 GPIO12=IO12 GPIO13=IO13 GPIO14=IO14 GPIO15=IO15 GPIO16=IO16 GPIO17=IO17 GPIO18=IO18 GPIO19=IO19 GPIO21=IO21 GPIO22=IO22 GPIO23=IO23 GPIO25=IO25 GPIO26=IO26 GPIO27=IO27 GPIO32=IO32 GPIO33=IO33 GPIO34=IO34 GPIO35=IO35 GPIO36=IO36 GPIO39=IO39
+  # The flash bus leaves the module on older versions; nothing simulated hangs on it.
+  part TP1 Connector:TestPoint flash 1=IO6
+  part TP2 Connector:TestPoint flash 1=IO7
+  part TP3 Connector:TestPoint flash 1=IO8
+  part TP4 Connector:TestPoint flash 1=IO9
+  part TP5 Connector:TestPoint flash 1=IO10
+  part TP6 Connector:TestPoint flash 1=IO11
+  part USB Module:USB USB VBUS=VUSB GND=GND D-=DM D+=DP plugged:0
+  part D1 Device:D_Schottky 1N5819 K=5V A=VUSB
+  part LDO Regulator_Linear:AMS1117-3.3 AMS1117-3.3 VI=5V GND=GND VO=3V3
+  part C1 Device:C 22uF 1=5V 2=GND
+  part C2 Device:C 22uF 1=3V3 2=GND
+  part C3 Device:C 100nF 1=3V3 2=GND
+  part UART Interface_USB:CP2102N CP2102N VDD=3V3 GND=GND TXD=IO3 RXD=TXR DTR=DTR RTS=RTS
+  part R5 Device:R 470 1=IO1 2=TXR
+  part Q1 Transistor_BJT:SS8050 SS8050 B=B1 E=RTS C=EN
+  part R1 Device:R 10k 1=DTR 2=B1
+  part Q2 Transistor_BJT:SS8050 SS8050 B=B2 E=DTR C=IO0
+  part R2 Device:R 10k 1=RTS 2=B2
+  part R3 Device:R 10k 1=3V3 2=EN
+  part C4 Device:C 100nF 1=EN 2=GND
+  part EN Switch:SW_Push EN 1=EN 2=GND
+  part R6 Device:R 10k 1=3V3 2=IO0
+  part BOOT Switch:SW_Push BOOT 1=IO0 2=GND
+  part R4 Device:R 2k 1=5V 2=PA
+  part POWER Device:LED red A=PA K=GND
+
+module TP4056-Module | *TP4056*MODULE* f:*TP4056*MODULE* | the module sold everywhere: 1 A charger, DW01A and FS8205A in the negative lead, two status LEDs. Values as printed on it
+  net GND = OUT- IN-
+  net BM = B- BAT-
+  net BP = B+ OUT+ BAT+
+  net VIN = IN+
+  pads 1=VIN 2=GND 3=BP 4=BP 5=BM 6=GND
+  part USB Module:USB USB VBUS=VIN GND=GND CC1=CC1 CC2=CC2 D-=DM D+=DP plugged:0
+  part RC1 Device:R 5.1k 1=CC1 2=GND
+  part RC2 Device:R 5.1k 1=CC2 2=GND
+  part C1 Device:C 10uF 1=VIN 2=GND
+  part CHG Battery_Management:TP4056 TP4056 TEMP=GND PROG=PROG GND=GND VCC=VIN BAT=BP STDBY=FULL CHRG=BUSY CE=VIN
+  part R1 Device:R 1.2k 1=PROG 2=GND
+  part R2 Device:R 1k 1=VIN 2=LR
+  part RED Device:LED red A=LR K=BUSY Color:red
+  part R3 Device:R 1k 1=VIN 2=LB
+  part BLUE Device:LED blue A=LB K=FULL Color:blue
+  part C2 Device:C 10uF 1=BP 2=GND
+  part GUARD Battery_Management:DW01A DW01A OD=OD CS=CS OC=OC TD=NC VCC=VC GND=BM
+  part R4 Device:R 100 1=BP 2=VC
+  part C3 Device:C 100nF 1=VC 2=BM
+  part R5 Device:R 1k 1=CS 2=GND
+  part SW Transistor_FET:FS8205A FS8205A S1=BM G1=OD S2=GND G2=OC D=MID
+
+module PAM8403-Module | *PAM8403*MODULE* f:*PAM8403*MODULE* | the red module with a volume knob and eleven pads (GF1002): 50 kohm knob, coupling capacitors, PAM8403. Values typical, not measured
+  net 5V = VCC VDD 5V
+  net GND = GND G
+  net RN = R-
+  net RP = R+
+  net LP = L+ SP+
+  net LN = L- SP-
+  net L = LIN L_IN
+  net R = RIN R_IN
+  pads 1=RN 2=RP 3=LP 4=LN 6=GND 7=5V 9=L 10=GND 11=R
+  part KNOBL Device:R_Potentiometer 50k 1=GND 2=WL 3=L
+  part KNOBR Device:R_Potentiometer 50k 1=GND 2=WR 3=R
+  part C1 Device:C 470nF 1=WL 2=IL
+  part C2 Device:C 470nF 1=WR 2=IR
+  part C3 Device:C 1uF 1=VR 2=GND
+  part C4 Device:C 470uF 1=5V 2=GND
+  part C5 Device:C 1uF 1=5V 2=GND
+  part AMP Amplifier_Audio:PAM8403D PAM8403 +OUT_L=LP PGND=GND -OUT_L=LN PVDD=5V VDD=5V INL=IL VREF=VR INR=IR GND=GND SHDN=5V MUTE=5V +OUT_R=RP -OUT_R=RN
+
+module WS2812-Strip-7 | *WS2812*STRIP*7* *NEOPIXEL*STRIP*7* | seven WS2812B on a strip, each with 100 nF
+  net 5V = VCC VDD 5V
+  net DIN = DATA DI
+  net GND = GND G
+  pads 1=5V 2=DIN 3=GND
+  part D1 LED:WS2812B WS2812B VDD=5V DOUT=D1 VSS=GND DIN=DIN
+  part C1 Device:C 100nF 1=5V 2=GND
+  part D2 LED:WS2812B WS2812B VDD=5V DOUT=D2 VSS=GND DIN=D1
+  part C2 Device:C 100nF 1=5V 2=GND
+  part D3 LED:WS2812B WS2812B VDD=5V DOUT=D3 VSS=GND DIN=D2
+  part C3 Device:C 100nF 1=5V 2=GND
+  part D4 LED:WS2812B WS2812B VDD=5V DOUT=D4 VSS=GND DIN=D3
+  part C4 Device:C 100nF 1=5V 2=GND
+  part D5 LED:WS2812B WS2812B VDD=5V DOUT=D5 VSS=GND DIN=D4
+  part C5 Device:C 100nF 1=5V 2=GND
+  part D6 LED:WS2812B WS2812B VDD=5V DOUT=D6 VSS=GND DIN=D5
+  part C6 Device:C 100nF 1=5V 2=GND
+  part D7 LED:WS2812B WS2812B VDD=5V DOUT=NC VSS=GND DIN=D6
+  part C7 Device:C 100nF 1=5V 2=GND

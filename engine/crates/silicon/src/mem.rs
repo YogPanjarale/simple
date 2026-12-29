@@ -134,13 +134,14 @@ impl Mem {
         let last = self.access_end(addr, size)?;
         if last / PAGE_SIZE == addr / PAGE_SIZE {
             let (bank, index) = self.at(addr)?;
-            let bytes = self.banks[bank.0]
-                .data
-                .get(index..index + size as usize)
-                .ok_or(Fault::Unmapped)?;
-            let mut value = [0; 4];
-            value[..size as usize].copy_from_slice(bytes);
-            return Ok(u32::from_le_bytes(value));
+            let bytes = &self.banks[bank.0].data[index..];
+            // One case for each size: a copy of variable length would cost a call.
+            let value = match size {
+                1 => bytes.first().map(|&byte| byte as u32),
+                2 => bytes.first_chunk().map(|&half| u16::from_le_bytes(half) as u32),
+                _ => bytes.first_chunk().map(|&word| u32::from_le_bytes(word)),
+            };
+            return value.ok_or(Fault::Unmapped);
         }
         let mut value = 0;
         for i in 0..size {
@@ -164,7 +165,12 @@ impl Mem {
         let bytes = value.to_le_bytes();
         if last / PAGE_SIZE == addr / PAGE_SIZE {
             let (bank, index) = self.at(addr)?;
-            self.banks[bank.0].data[index..index + size as usize].copy_from_slice(&bytes[..size as usize]);
+            let data = &mut self.banks[bank.0].data[index..];
+            match size {
+                1 => data[0] = bytes[0],
+                2 => data[..2].copy_from_slice(&bytes[..2]),
+                _ => data[..4].copy_from_slice(&bytes),
+            }
         } else {
             for i in 0..size {
                 let (bank, index) = self.at(addr + i)?;
