@@ -37,8 +37,8 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 
 ## Try it
 
-**[Open the Studio in your browser](https://yogpanjarale.github.io/simple/)**, choose
-**Two knobs (Wokwi)**, press **Run** and turn a knob. Everything runs on your own computer; your
+**[Open the Studio in your browser](https://yogpanjarale.github.io/simple/)**,
+press **Run** and turn a knob. Everything runs on your own computer; your
 files are not sent anywhere.
 
 To build it yourself you need [Rust](https://rustup.rs), Python 3 and a browser.

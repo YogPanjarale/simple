@@ -12,35 +12,50 @@
 <body>
 <header>
   <h1>SIMPLE <span>Studio</span></h1>
+  <div class="bar" role="group" aria-label="Simulation">
+    <button id="run" class="main" type="button" disabled><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z"/></svg>Run</button>
+    <button id="pause" class="main" type="button" disabled hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>Pause</button>
+    <button id="reset" type="button" disabled>Reset</button>
+    <p id="status" role="status">Choose an example.</p>
+  </div>
+  <dl class="times">
+    <div><dt>Simulated</dt><dd id="t-simulated">-</dd></div>
+    <div><dt>Real, while running</dt><dd id="t-real">-</dd></div>
+    <div><dt>Speed</dt><dd id="t-speed">-</dd></div>
+  </dl>
   <p id="demo" class="demo" hidden>demo data, no simulation</p>
 </header>
 <main>
-  <nav aria-labelledby="h-projects">
-    <div id="drop">
-      <h2>Your own project</h2>
-      <p>Drop a KiCad or Wokwi folder here, or choose the board (<code>.kicad_pcb</code> or <code>diagram.json</code>) together with the compiled program (.bin, .elf or .uf2). A <code>test.json</code> beside them is a run-through that you can watch.</p>
-      <label class="button">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
-      <p id="own-files" class="quiet"></p>
-    </div>
-    <p id="rom" hidden><label>Boot ROM file from your computer <input id="rom-file" type="file"></label></p>
-    <h2 id="h-projects">Projects</h2>
-    <ul id="projects"></ul>
+  <nav aria-label="Projects">
+    <details id="library" open>
+      <summary>Projects</summary>
+      <div id="drop">
+        <h2>Your own project</h2>
+        <p>Drop its folder anywhere on this page, or</p>
+        <label class="button">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
+        <p id="own-files" class="quiet"></p>
+        <details>
+          <summary>Which files?</summary>
+          <p>The board: <code>.kicad_pcb</code> from KiCad or <code>diagram.json</code> from Wokwi.</p>
+          <p>The compiled program: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>.</p>
+          <p>If you have one: <code>test.json</code>, a run-through that you can watch.</p>
+          <p>The files stay on your computer.</p>
+        </details>
+      </div>
+      <h2 id="h-projects">Examples</h2>
+      <ul id="projects"></ul>
+    </details>
   </nav>
   <div class="bench">
-    <div class="bar">
-      <button id="run" type="button" disabled>Run</button>
-      <button id="pause" type="button" disabled>Pause</button>
-      <button id="reset" type="button" disabled>Reset</button>
-      <p id="status" role="status">Choose a project.</p>
-    </div>
     <p id="error" class="error" role="alert" hidden></p>
-    <dl class="times">
-      <div><dt>Simulated</dt><dd id="t-simulated">-</dd></div>
-      <div><dt>Real, while running</dt><dd id="t-real">-</dd></div>
-      <div><dt>Speed</dt><dd id="t-speed">-</dd></div>
-    </dl>
+    <section id="rom" aria-labelledby="h-rom" hidden>
+      <h2 id="h-rom">One file is needed first: the boot ROM of the Pico</h2>
+      <p>Its licence does not let us include it. Raspberry Pi offers it for download: <a href="https://github.com/raspberrypi/pico-bootrom-rp2040/releases/download/b2/b2.elf">b2.elf</a>. Then choose it here. This browser remembers it, and it stays on your computer.</p>
+      <label class="button">Choose the boot ROM<input id="rom-file" type="file"></label>
+    </section>
     <section aria-labelledby="h-circuit">
       <h2 id="h-circuit">Circuit</h2>
+      <p id="hint" class="quiet"></p>
       <div id="board-bar" class="bar" hidden>
         <button id="turn" type="button">Show the back</button>
         <label>Power at <select id="supply-net"></select></label>
@@ -58,22 +73,16 @@
       </div>
       <ol id="steps"></ol>
     </section>
-    <section id="display-section" aria-labelledby="h-display" hidden>
-      <h2 id="h-display">Display</h2>
-      <div id="displays"></div>
-    </section>
-    <section aria-labelledby="h-serial">
-      <h2 id="h-serial">Serial output</h2>
-      <div id="serial"><p class="quiet">Nothing yet.</p></div>
-    </section>
     <section id="text-section" hidden>
       <details>
         <summary>The diagram as board text</summary>
         <pre id="board-text" tabindex="0"></pre>
       </details>
     </section>
+  </div>
+  <div class="results">
     <section aria-labelledby="h-findings">
-      <h2 id="h-findings">Findings</h2>
+      <h2 id="h-findings">Findings <span id="finding-count" class="count" hidden></span></h2>
       <ul id="findings" aria-live="polite"></ul>
       <p id="no-findings" class="quiet">Nothing noticed so far.</p>
       <details id="note-section" hidden>
@@ -81,8 +90,17 @@
         <ul id="notes"></ul>
       </details>
     </section>
+    <section id="display-section" aria-labelledby="h-display" hidden>
+      <h2 id="h-display">Display</h2>
+      <div id="displays"></div>
+    </section>
+    <section class="serial" aria-labelledby="h-serial">
+      <h2 id="h-serial">Serial output</h2>
+      <div id="serial"><p class="quiet">Nothing yet.</p></div>
+    </section>
   </div>
 </main>
+<p id="drop-here" aria-hidden="true">Drop the folder or the files here</p>
 <noscript><p>This page needs JavaScript.</p></noscript>
 </body>
 </html>
