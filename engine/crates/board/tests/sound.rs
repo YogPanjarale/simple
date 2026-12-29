@@ -78,6 +78,57 @@ fn amplifier_and_speaker() {
     assert_eq!((first, new.len()), (24_000, 480));
 }
 
+/// Strength of one frequency, by Goertzel's recurrence: amplitude of that sine.
+fn goertzel(samples: &[f32], rate: f64, hertz: f64) -> f64 {
+    let turn = 2.0 * (2.0 * PI * hertz / rate).cos();
+    let (mut last, mut before) = (0.0, 0.0);
+    for &sample in samples {
+        (last, before) = (sample as f64 + turn * last - before, last);
+    }
+    2.0 * (last * last + before * before - turn * last * before).sqrt() / samples.len() as f64
+}
+
+/// Two square waves, 400 and 1000 Hz, added by two equal resistors: a chord.
+/// Both are in the samples a player takes piece by piece.
+#[test]
+fn a_chord_arrives_in_the_samples() {
+    let mut script = String::from("loopstart\n");
+    // All 5000 us both are where they began.
+    let edges: Vec<u32> = (0..=5000).filter(|t| t % 500 == 0 || t % 1250 == 0).collect();
+    for pair in edges.windows(2) {
+        let [from, to] = [pair[0], pair[1]];
+        let wait = to - from - u32::from(to == 5000);
+        let (low, high) = (u32::from(from / 1250 % 2 == 0), u32::from(from / 500 % 2 == 0));
+        script += &format!("out 1 {low}\nout 2 {high}\nwait {wait}us\n");
+    }
+    script += "loop";
+    let text = format!(
+        "{}R5 4.7k: P2 FL\nLS1 Speaker Symbol=Device:Speaker Sim.Params=ohm=8,f0=100: 1=LP 2=LN",
+        AMPLIFIER.replace("IO1=P1", "IO1=P1 IO2=P2")
+    );
+    let mut session = board(&text, &script);
+    let mut heard = Vec::new();
+    for _ in 0..50 {
+        session.run(0.01).unwrap();
+        let (rate, first, piece) = session.sound("LS1", heard.len() as u64).unwrap();
+        assert_eq!((rate, first, piece.len()), (48_000, heard.len() as u64, 480));
+        heard.extend(piece);
+    }
+    let late = &heard[heard.len() - 9600..];
+    let [low, high, between] = [400.0, 1000.0, 700.0].map(|hertz| goertzel(late, 48_000.0, hertz));
+    assert!((low / high - 1.0).abs() < 0.08, "{low} {high}");
+    assert!(low > 0.02 && between < low / 50.0, "{low} {between}");
+}
+
+/// Samples that nobody takes do not pile up: the last four seconds stay.
+#[test]
+fn samples_nobody_takes_do_not_pile_up() {
+    let mut session = board("LS1 Speaker Symbol=Device:Speaker: 1=A 2=GND", "");
+    session.run(6.0).unwrap();
+    let (_, first, all) = session.sound("LS1", 0).unwrap();
+    assert_eq!((first, all.len()), (96_000, 192_000));
+}
+
 /// One wire of the speaker on ground: direct current through the coil. And a
 /// piece of wire instead of a speaker.
 #[test]

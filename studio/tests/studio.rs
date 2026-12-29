@@ -256,3 +256,24 @@ fn an_import_says_what_it_cannot_do() {
     let sounds = engine.snapshot()["parts"].get("bz1").is_some();
     assert_ne!(sounds, missing.contains("bz1 (wokwi-buzzer)"), "{missing}");
 }
+
+#[test]
+fn a_speaker_hands_over_each_sample_once() {
+    let board = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=A 2=GND\nLS1 8R Symbol=Device:Speaker Sim.Params=w=2: 1=A 2=GND";
+    let mut engine = Engine::open(Project {
+        id: "speaker".into(),
+        files: vec![
+            ("board.txt".into(), board.into()),
+            ("project.json".into(), "{}".into()),
+        ],
+        rom: None,
+    })
+    .unwrap();
+    engine.run(0.01).unwrap();
+    let (rate, first) = engine.sound("LS1").unwrap();
+    assert_eq!((rate, first.len()), (48_000, 480));
+    engine.run(0.005).unwrap();
+    assert_eq!(engine.sound("LS1").unwrap().1.len(), 240);
+    assert!(engine.sound("LS1").unwrap().1.is_empty());
+    assert!(engine.sound("V1").is_none());
+}

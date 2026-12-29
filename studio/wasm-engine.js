@@ -50,6 +50,12 @@ export function createWasmEngine(module) {
       answer(wasm.command());
     },
     snapshot() { return answer(wasm.snapshot()); },
+    sound(part) {
+      give(encoder.encode(part));
+      const data = bytes(wasm.sound());
+      if (!data.length) return null;
+      return { rate: new DataView(data.buffer).getUint32(0, true), samples: new Float32Array(data.buffer, 4) };
+    },
     screen(part) {
       give(encoder.encode(part));
       const data = bytes(wasm.screen());

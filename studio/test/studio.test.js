@@ -328,3 +328,108 @@ test('lamps that take turns are seen together, and a dark one goes dark', () => 
   applySnapshot(view, { t: 0, parts: { a: { kind: 'led', amps: 0 } } });
   assert.equal(view.parts.a.amps, 0);
 });
+
+/** An audio context that notes what is played and when. */
+function ears() {
+  const log = { started: [], stopped: [], gain: [] };
+  const context = {
+    currentTime: 0, destination: {}, state: 'running', log,
+    createOscillator: () => ({ connect() {}, start() {}, stop() {}, frequency: { setValueAtTime() {} } }),
+    createGain: () => ({ connect() {}, gain: {
+      value: 1,
+      setTargetAtTime: gain => log.gain.push(['tone', gain]),
+      setValueAtTime: (value, at) => log.gain.push(['set', value, at]),
+      linearRampToValueAtTime: (value, at) => log.gain.push(['ramp', value, at]),
+      cancelScheduledValues: at => log.gain.push(['cancel', at]),
+    } }),
+    createBuffer: (channels, length, rate) => {
+      const data = new Float32Array(length);
+      return { length, rate, getChannelData: () => data };
+    },
+    createBufferSource: () => {
+      const source = { connect() {}, start: at => log.started.push({ at, buffer: source.buffer }), stop: at => log.stopped.push(at) };
+      return source;
+    },
+  };
+  return context;
+}
+
+const speaker = { LS1: { kind: 'speaker', hz: 440, db: 90 } };
+const piece = (length = 768, value = 1) => ({ LS1: { rate: 48000, samples: new Float32Array(length).fill(value) } });
+
+test('samples of a speaker are played one behind the other, without holes', () => {
+  const context = ears(), sound = createSound(() => context);
+  sound.allow();
+  for (let i = 0; i < 20; i++) {
+    context.currentTime = i * 0.016;
+    sound.update(speaker, piece(), 1);
+  }
+  const { started, gain } = context.log;
+  assert.equal(started.length, 20);
+  assert.equal(started[0].at, 0.1);
+  for (let i = 1; i < 20; i++) assert.ok(Math.abs(started[i].at - started[i - 1].at - 0.016) < 1e-9);
+  // Only the very first piece fades in; the fade out at the end is taken back each time.
+  assert.equal(started[0].buffer.getChannelData(0)[0], 0);
+  assert.ok(Math.abs(started[1].buffer.getChannelData(0)[0] - 0.073) < 1e-6);
+  assert.equal(gain.filter(([what]) => what === 'cancel').length, 19);
+  assert.equal(gain.at(-1)[1], 0);
+  assert.ok(!gain.some(([what]) => what === 'tone'), 'no tone beside the samples');
+  // Too loud is cut off.
+  sound.update(speaker, piece(768, 100), 1);
+  assert.equal(Math.max(...started.at(-1).buffer.getChannelData(0)), 0.5);
+});
+
+test('pause, mute and another board end the samples at once', () => {
+  for (const end of [sound => sound.quiet(), sound => sound.mute(true), sound => sound.clear()]) {
+    const context = ears(), sound = createSound(() => context);
+    sound.allow();
+    sound.update(speaker, piece(), 1);
+    sound.update(speaker, piece(), 1);
+    context.currentTime = 0.11;
+    end(sound);
+    assert.equal(context.log.stopped.length, 2);
+    for (const at of context.log.stopped) assert.ok(at < 0.12);
+  }
+});
+
+test('a board too slow for samples is heard as a tone, and the two do not take turns', () => {
+  const context = ears(), sound = createSound(() => context);
+  const { started } = context.log;
+  sound.allow();
+  const step = (time, factor) => { context.currentTime = time; sound.update(speaker, piece(), factor); };
+  step(0, 0.5);
+  assert.equal(started.length, 0);
+  step(0.1, 0.99);
+  assert.equal(started.length, 1);
+  step(0.2, 0.93);
+  assert.equal(started.length, 2);
+  step(0.3, 0.8);
+  assert.equal(started.length, 2);
+  for (let t = 0.4; t < 3.3; t += 0.1) step(t, 1);
+  assert.equal(started.length, 2, 'not back before three good seconds');
+  step(3.5, 1);
+  assert.equal(started.length, 3);
+  // Two holes close together send it back to the tone as well.
+  step(4, 1);
+  step(4.5, 1);
+  const before = started.length;
+  step(4.51, 1);
+  assert.equal(started.length, before);
+});
+
+test('when too much waits, pieces are left out until the delay is short again', () => {
+  const context = ears(), sound = createSound(() => context);
+  sound.allow();
+  for (let i = 0; i < 40; i++) sound.update(speaker, piece(), 1);
+  const { started } = context.log;
+  assert.ok(started.at(-1).at < 0.32 && started.length < 20, `${started.length}`);
+  const count = started.length, end = started.at(-1).at + 0.016;
+  context.currentTime = end - 0.2;
+  sound.update(speaker, piece(), 1);
+  assert.equal(started.length, count, 'still more than a tenth of a second ahead');
+  context.currentTime = end - 0.09;
+  sound.update(speaker, piece(), 1);
+  assert.equal(started.length, count + 1);
+  assert.ok(Math.abs(started.at(-1).at - end) < 1e-9, 'behind what waits, without a pause');
+  assert.equal(started.at(-1).buffer.getChannelData(0)[0], 0);
+});

@@ -129,6 +129,27 @@ pub extern "C" fn snapshot() -> usize {
     answer(with_board(|engine| Ok(engine.snapshot())))
 }
 
+/// The rate and then the new samples of a speaker; nothing for other parts.
+#[no_mangle]
+pub extern "C" fn sound() -> usize {
+    let part = String::from_utf8(take_input()).unwrap_or_default();
+    let sound = BOARD.with(|board| {
+        board
+            .borrow_mut()
+            .as_mut()
+            .and_then(|engine| engine.sound(&part))
+    });
+    let Some((rate, samples)) = sound else {
+        return output(Vec::new());
+    };
+    let mut bytes = Vec::with_capacity(4 + 4 * samples.len());
+    bytes.extend_from_slice(&rate.to_le_bytes());
+    for sample in samples {
+        bytes.extend_from_slice(&sample.to_le_bytes());
+    }
+    output(bytes)
+}
+
 #[no_mangle]
 pub extern "C" fn screen() -> usize {
     let part = String::from_utf8(take_input()).unwrap_or_default();

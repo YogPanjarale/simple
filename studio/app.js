@@ -44,7 +44,7 @@ const drawn = new Map(), canvases = new Map(), serialBoxes = new Map(), findingI
 /** Findings with one cause, which are shown as one. */
 const causes = new Map();
 
-const sound = createSound(() => new AudioContext());
+const sound = createSound(() => new AudioContext({ sampleRate: 48000 }));
 const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
   opened(message) {
     $('demo').hidden = message.demo !== true;
@@ -465,7 +465,7 @@ function paint({ part, width, height, rgb }) {
   canvas.getContext('2d').putImageData(new ImageData(rgbToRgba(rgb, width, height), width, height), 0, 0);
 }
 
-function show({ snapshot, screens, pace }) {
+function show({ snapshot, screens, sounds, pace }) {
   applySnapshot(view, snapshot);
   for (const [id, { group, lamp, amps }] of drawn) {
     const state = view.parts[id];
@@ -480,7 +480,7 @@ function show({ snapshot, screens, pace }) {
       group.setAttribute('aria-pressed', state.closed);
     }
   }
-  if (running) sound.update(view.parts);
+  if (running) sound.update(view.parts, sounds, pace?.factor);
   screens.forEach(paint);
   for (const screen of screens) pictures.set(screen.part, screen);
   updatePcb?.(view.parts, screens);
