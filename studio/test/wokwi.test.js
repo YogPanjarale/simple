@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { hole, holes, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
-import { bands } from '../bench.js';
+import { bands } from '../looks.js';
 import { PROJECTS } from '../projects.js';
 
 const file = (name, content = 'x') => ({ name, bytes: new TextEncoder().encode(content) });
