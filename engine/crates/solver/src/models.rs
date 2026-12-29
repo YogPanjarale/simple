@@ -74,6 +74,11 @@ pub struct Mosfet {
     pub body: Diode,
 }
 
+/// Amperes that need not fit: default of the option ABSTOL (ngspice manual).
+const CURRENT_ABSOLUTE: f64 = 1e-12;
+/// Volts within which a tangent still tells the current of a junction, well below kT/q = 26 mV.
+const CLOSE: f64 = 0.01;
+
 /// An element seen as linear: the current into pin `k` is
 /// `offset[k] + sum(slope[k][j] * voltage[j])`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -85,6 +90,12 @@ pub(crate) struct Tangent {
 }
 
 impl Tangent {
+    /// The working point is this many volts off, and the currents fit all the same.
+    pub fn hardly_moves(&self, volts: f64) -> bool {
+        let slopes = self.slope.as_flattened().iter();
+        volts < CLOSE && slopes.fold(0.0, |most: f64, slope| most.max(slope.abs())) * volts < CURRENT_ABSOLUTE
+    }
+
     /// Adds a current from pin `from` to pin `to` that is `current` at the
     /// controlling voltages `at`, each measured between a pair of pins, and
     /// changes by `slope` with them.
