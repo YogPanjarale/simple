@@ -37,7 +37,11 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 
 ## Try it
 
-You need [Rust](https://rustup.rs), Python 3 and a browser.
+**[Open the Studio in your browser](https://yogpanjarale.github.io/simple/)**, choose
+**Two knobs (Wokwi)**, press **Run** and turn a knob. Everything runs on your own computer; your
+files are not sent anywhere.
+
+To build it yourself you need [Rust](https://rustup.rs), Python 3 and a browser.
 
 ```sh
 git clone https://github.com/YogPanjarale/simple.git
@@ -48,7 +52,7 @@ cp target/wasm32-unknown-unknown/release/studio.wasm .
 python start.py
 ```
 
-Open the address it prints, choose **Two knobs (Wokwi)**, press **Run** and turn a knob.
+Then open the address it prints.
 
 The ESP32 projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
 be passed on here; `engine/scripts/rp2040-rom.sh` fetches it from Raspberry Pi. More about the

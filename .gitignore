@@ -4,3 +4,5 @@
 .DS_Store
 /engine/crates/rp2/rom/
 /engine/crates/esp/fixtures/spin-*.bin
+/studio/target/
+/studio/studio.wasm
