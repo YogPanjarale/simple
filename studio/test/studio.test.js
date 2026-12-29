@@ -5,7 +5,7 @@ import { createEngine } from '../engine.js';
 import { createHost, MAX_DEBT_MS, SLICE_MS } from '../host.js';
 import { createDemoEngine } from '../demo-engine.js';
 import { PROJECTS, missing } from '../projects.js';
-import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText } from '../view.js';
+import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText, echoes } from '../view.js';
 import { layout, railName } from '../circuit.js';
 
 test('LED light follows the current', () => {
@@ -262,4 +262,9 @@ test('messages wait while a board is still being opened', async () => {
 
 test('colour codes of terminals are left out of serial text', () => {
   assert.equal(plainText('\x1b[0;32mI (21) boot: ok\x1b[0m\r\n[0;32m]'), 'I (21) boot: ok\r\n[0;32m]');
+});
+
+test('a serial text that only repeats another one is recognised', () => {
+  assert.deepEqual(echoes(['hello', 'hel', 'help', '', '']), [false, true, false, false, false]);
+  assert.deepEqual(echoes(['hel', 'hello']), [false, true]);
 });

@@ -15,14 +15,14 @@ cp target/wasm32-unknown-unknown/release/studio.wasm .
 python start.py
 ```
 
-Open the `http://127.0.0.1:8765/` address printed by the server. Choose a
-project and press **Run**. **Pause** stops simulated time; **Reset** opens the
-same project again at zero. The server listens only on `127.0.0.1`.
+Open the `http://127.0.0.1:8765/` address printed by the server. The first
+example is open already: press **Run**. **Pause** takes its place and stops
+simulated time; **Reset** opens the same project again at zero. The server listens only on `127.0.0.1`.
 
-The ESP32 projects open immediately. Projects with an RP2040 ask for the
-`rp2040-b2.elf` boot ROM from the user's own computer. The ROM is not included
-in the source, page or wasm. A project that needs it explains why it cannot open
-until a file is chosen.
+The ESP32 projects open immediately. Projects with an RP2040 ask for its
+boot ROM, a file from the user's own computer. The ROM is not included in the
+source, page or wasm; the page says where Raspberry Pi offers it. A file that
+worked is kept in this browser (IndexedDB) and is not asked for again.
 
 ## Your own KiCad board
 

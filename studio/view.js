@@ -98,6 +98,19 @@ export function timeText(simulated, pace) {
   };
 }
 
+/**
+ * Which of these serial texts say nothing new: an ESP32 prints the same on its
+ * wire and on USB. One of the two may be a few letters behind.
+ */
+export function echoes(texts) {
+  const news = [];
+  return texts.map(text => {
+    const echo = text !== '' && news.some(other => other.startsWith(text) || text.startsWith(other));
+    if (text !== '' && !echo) news.push(text);
+    return echo;
+  });
+}
+
 /** Serial text without the colour codes that programs send for terminals. */
 export function plainText(text) {
   return text.replace(/\x1b\[[0-9;]*m/g, '');

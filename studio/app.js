@@ -1,7 +1,7 @@
 // The page: puts what view.js and circuit.js work out on the screen.
 import { createEngine } from './engine.js';
 import { PROJECTS, missing } from './projects.js';
-import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
+import { applySnapshot, createView, echoes, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
 import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
 import { drawPcb, supplyOf, withSupply } from './pcb.js';
@@ -23,6 +23,7 @@ const draw = (tag, attributes, parent, text) => {
   return element;
 };
 
+const narrow = matchMedia('(max-width: 760px)');
 let view = createView();
 let describe = { parts: [] };
 let chosen = null, loaded = null, rom = null, open = false, running = false;
@@ -46,6 +47,7 @@ const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
     build(message.snapshot);
     show(message);
     setRunning(false, 'Ready. Press Run.');
+    if (chosen.needsRom && rom) keepRom(rom);
     if (playNext) {
       engine.command(undefined, 'play');
       engine.run();
@@ -59,6 +61,8 @@ const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
     $('error').hidden = false;
     if (message.fatal) {
       open = false;
+      // Perhaps it was the wrong file: another one can be chosen.
+      if (chosen?.needsRom) $('rom').hidden = false;
       setRunning(false, 'Stopped.');
     }
   },
@@ -68,8 +72,21 @@ function setRunning(now, words) {
   running = now;
   $('run').disabled = !open || running;
   $('pause').disabled = !open || !running;
+  swap(running);
   $('reset').disabled = !loaded || loaded !== chosen;
   $('status').textContent = words ?? (running ? 'Running.' : 'Paused.');
+}
+
+/** Run and Pause share one place in the bar; the focus goes along. */
+function swap(now) {
+  const [shown, gone] = now ? [$('pause'), $('run')] : [$('run'), $('pause')];
+  const focused = document.activeElement === gone;
+  shown.hidden = false;
+  if (focused) {
+    shown.disabled = false;
+    shown.focus();
+  }
+  gone.hidden = true;
 }
 
 function clear() {
@@ -80,6 +97,7 @@ function clear() {
   make('p', 'Nothing yet.', $('serial')).className = 'quiet';
   $('display-section').hidden = true;
   $('no-findings').hidden = false;
+  $('finding-count').hidden = true;
   $('error').hidden = true;
   $('text-section').hidden = true;
   $('note-section').hidden = true;
@@ -103,7 +121,10 @@ async function choose(project) {
   playNext = false;
   engine.drop();
   for (const button of $('projects').querySelectorAll('button')) button.setAttribute('aria-current', button.dataset.id === project.id);
-  $('rom').hidden = !project.needsRom;
+  $('rom').hidden = !project.needsRom || rom !== null;
+  $('h-circuit').textContent = project.name;
+  $('hint').textContent = project.hint ?? '';
+  if (narrow.matches && project !== PROJECTS[0]) $('library').open = false;
   imported = null;
   clear();
   setRunning(false, 'Opening the board...');
@@ -209,6 +230,12 @@ function supply() {
   choose(project);
 }
 
+/** What an own project is called: its board file, or the folder of its diagram. */
+function titleOf(files, ending, other) {
+  const path = files.find(file => file.name.endsWith(ending))?.name.split('/') ?? [];
+  return (ending.startsWith('.') ? path.at(-1)?.slice(0, -ending.length) : path.at(-2)) || other;
+}
+
 /** Opens what was chosen or dropped; files given before stay unless a new diagram came. */
 function take(files) {
   if (!files.length) return;
@@ -219,10 +246,10 @@ function take(files) {
   $('own-files').textContent = given.map(file => file.name.split('/').pop()).join(', ');
   if (board) {
     back = false;
-    choose({ id: 'own', name: 'This board', given, kicad: true, needsRom: board.needsRom });
+    choose({ id: 'own', name: titleOf(given, '.kicad_pcb', 'Your board'), given, kicad: true, needsRom: board.needsRom });
     return;
   }
-  choose({ id: 'own', name: 'This project', given, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
+  choose({ id: 'own', name: titleOf(given, 'diagram.json', 'Your project'), given, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
 }
 
 const read = async (file, name) => ({ name, bytes: new Uint8Array(await file.arrayBuffer()) });
@@ -360,8 +387,8 @@ function showPlay(play) {
 }
 
 /** A line to send to the program, as the serial monitor of a computer does. */
-function typeInto(part) {
-  const form = make('form', '', $('serial'));
+function typeInto(part, holder) {
+  const form = make('form', '', holder);
   form.className = 'send';
   const input = make('input', '', form);
   input.setAttribute('aria-label', `Text for ${part}`);
@@ -390,6 +417,9 @@ function addFinding(key, { severity, text, where }, list = 'findings') {
   $('note-section').hidden = !notes;
   $('note-count').textContent = notes === 1 ? '1 note about the chip' : `${notes} notes about the chip`;
   $('no-findings').hidden = $('findings').childElementCount > 0;
+  const count = $('findings').querySelectorAll('.Error, .Warning').length;
+  $('finding-count').hidden = !count;
+  $('finding-count').textContent = count;
 }
 
 function paint({ part, width, height, rgb }) {
@@ -438,16 +468,21 @@ function show({ snapshot, screens, pace }) {
     let box = serialBoxes.get(key);
     if (!box) {
       if (!serialBoxes.size) $('serial').replaceChildren();
-      make('h3', key, $('serial'));
-      box = make('pre', '', $('serial'));
+      const holder = make('div', '', $('serial'));
+      make('h3', key, holder);
+      box = make('pre', '', holder);
       box.tabIndex = 0;
-      if (key.endsWith(' console')) typeInto(key.slice(0, -' console'.length));
+      if (key.endsWith(' console')) typeInto(key.slice(0, -' console'.length), holder);
       serialBoxes.set(key, box);
     }
     // Follow the end only while the reader is there.
     const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
     box.textContent = plainText(view.serial.get(key));
     if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+  if (changed.size && serialBoxes.size > 1) {
+    const keys = [...serialBoxes.keys()];
+    echoes(keys.map(key => view.serial.get(key))).forEach((echo, index) => { serialBoxes.get(keys[index]).parentElement.hidden = echo; });
   }
   for (const finding of snapshot.findings ?? []) {
     const words = findingText(finding);
@@ -466,7 +501,7 @@ for (const project of PROJECTS) {
   button.type = 'button';
   button.dataset.id = project.id;
   make('strong', project.name, button);
-  make('small', project.summary, button);
+  make('small', project.chip + (project.needsRom ? ', needs the boot ROM' : ''), button);
   button.addEventListener('click', () => choose(project));
 }
 $('own').addEventListener('change', async event => {
@@ -477,9 +512,12 @@ $('own').addEventListener('change', async event => {
 });
 addEventListener('dragover', event => {
   event.preventDefault();
-  $('drop').classList.add('over');
+  document.body.classList.add('over');
 });
-for (const name of ['dragleave', 'drop', 'dragend']) addEventListener(name, () => $('drop').classList.remove('over'));
+for (const name of ['dragleave', 'drop', 'dragend']) addEventListener(name, event => {
+  // Leaving one element for the next is not leaving the window.
+  if (name !== 'dragleave' || !event.relatedTarget) document.body.classList.remove('over');
+});
 addEventListener('drop', async event => {
   event.preventDefault();
   // The list is empty as soon as this function waits for something.
@@ -516,8 +554,8 @@ $('rom-file').addEventListener('change', async event => {
 });
 $('turn').addEventListener('click', () => { back = !back; if (describe.pcb) showPcb(); });
 for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change', supply);
-$('run').addEventListener('click', () => { engine.run(); $('pause').disabled = false; $('pause').focus(); });
-$('pause').addEventListener('click', () => { engine.pause(); $('run').disabled = false; $('run').focus(); });
+$('run').addEventListener('click', () => engine.run());
+$('pause').addEventListener('click', () => engine.pause());
 function reset(play) {
   if (!loaded) return;
   playNext = play;
@@ -527,3 +565,24 @@ function reset(play) {
 }
 $('reset').addEventListener('click', () => reset(false));
 $('play').addEventListener('click', () => reset(true));
+
+/** The boot ROM that worked last stays in this browser, and only here. */
+const store = (mode, act) => new Promise((done, fail) => {
+  const asked = indexedDB.open('simple-studio', 1);
+  asked.onupgradeneeded = () => asked.result.createObjectStore('files');
+  asked.onerror = () => fail(asked.error);
+  asked.onsuccess = () => {
+    const request = act(asked.result.transaction('files', mode).objectStore('files'));
+    request.onsuccess = () => done(request.result);
+    request.onerror = () => fail(request.error);
+  };
+});
+// A private window may refuse to keep anything: then the file is asked for again.
+const keepRom = bytes => store('readwrite', files => files.put(bytes, 'rom')).catch(() => {});
+
+const fold = () => { $('library').open = !narrow.matches; };
+narrow.addEventListener('change', fold);
+fold();
+const kept = await store('readonly', files => files.get('rom')).catch(() => null);
+rom ??= kept ?? null;
+if (!chosen) choose(PROJECTS[0]);
