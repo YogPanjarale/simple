@@ -1,0 +1,632 @@
+//! Writes a Wokwi diagram as the text form of a board, with the settings that belong to it.
+
+use crate::controllers::{self, Controller, Role};
+use crate::{Diagram, Part, Pin, find, merge};
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A board that can be opened, and what became of the diagram.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Imported {
+    /// One part per line: `NAME VALUE: PIN=NET ...`.
+    pub board: String,
+    /// The settings file that belongs to it.
+    pub settings: Value,
+    /// Name of the part that takes the program, and its chip.
+    pub controller: String,
+    pub chip: String,
+    /// Names on the board by the ids of the diagram.
+    pub names: BTreeMap<String, String>,
+    /// Parts without a translation, as `id (kind)`. They are not on the board.
+    pub missing: Vec<String>,
+    /// What was assumed or works differently.
+    pub notes: Vec<String>,
+}
+
+/// The serial monitor of the diagram, which is not a part.
+const MONITOR: &str = "$serialMonitor";
+
+/// Listens to the serial output for as long as the board runs. The inputs of USB converters pull
+/// an open line high; on the RP2040 that would fight the pull-down its pins start with.
+fn listen(chip: &str) -> String {
+    let pull = if chip == "pico" { "" } else { " up" };
+    format!("uarton 1 115200\nin 1{pull}\nloopstart\nwait 1s\nloop")
+}
+
+/// Pull-up resistors on the usual display module.
+const DISPLAY_PULL: &str = "4.7k";
+
+/// Translates every part or says by its id and kind why not. An error lists what makes the
+/// whole diagram impossible to run; parts without a model only end up in `missing`.
+pub fn to_board(diagram: &Diagram) -> Result<Imported, Vec<String>> {
+    let controllers: Vec<_> = diagram
+        .parts
+        .iter()
+        .filter_map(|part| controllers::find(&part.kind).map(|found| (part, found)))
+        .collect();
+    let (part, controller) = match &controllers[..] {
+        [only] => only,
+        [] => {
+            let mut problems = vec!["the diagram has no controller board that can be simulated".to_owned()];
+            problems.extend(diagram.parts.iter().map(|part| format!("not known: {}", label(part))));
+            return Err(problems);
+        }
+        several => {
+            return Err(several
+                .iter()
+                .map(|(part, _)| format!("more than one controller: {}", label(part)))
+                .collect());
+        }
+    };
+    let mut translation = Translation::new(diagram);
+    translation.join_pins(part, controller);
+    translation.name_nets(part, controller);
+    translation.controller(part, controller);
+    for part in &diagram.parts {
+        translation.part(part);
+    }
+    translation.finish(part, controller)
+}
+
+fn label(part: &Part) -> String {
+    format!("{} ({})", part.id, part.kind)
+}
+
+/// The pins that a kind has. Pins joined inside the part stand together.
+fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
+    Some(match kind {
+        "wokwi-led" => &[&["A"], &["C"]],
+        "wokwi-resistor" | "wokwi-buzzer" => &[&["1"], &["2"]],
+        "wokwi-pushbutton" | "wokwi-pushbutton-6mm" => &[&["1.l", "1.r"], &["2.l", "2.r"]],
+        "wokwi-potentiometer" | "wokwi-slide-potentiometer" => &[&["GND"], &["SIG"], &["VCC"]],
+        "wokwi-slide-switch" => &[&["1"], &["2"], &["3"]],
+        "board-ssd1306" => &[&["GND"], &["VCC"], &["SCL"], &["SDA"]],
+        "wokwi-ssd1306" => &[
+            &["GND"],
+            &["VIN"],
+            &["3V3"],
+            &["CLK"],
+            &["DATA"],
+            &["DC"],
+            &["RST"],
+            &["CS"],
+        ],
+        "wokwi-ds18b20" | "board-ds18b20" => &[&["GND"], &["DQ"], &["VCC"]],
+        "wokwi-neopixel" => &[&["VDD"], &["DOUT"], &["VSS"], &["DIN"]],
+        "wokwi-gnd" => &[&["GND"]],
+        "wokwi-vcc" => &[&["VCC"]],
+        "wokwi-junction" => &[&["J"]],
+        // A label on the drawing.
+        "wokwi-text" => &[],
+        _ => return None,
+    })
+}
+
+struct Translation<'a> {
+    diagram: &'a Diagram,
+    indexes: BTreeMap<Pin, usize>,
+    parents: Vec<usize>,
+    ranks: Vec<u8>,
+    nets: BTreeMap<usize, String>,
+    taken: BTreeSet<String>,
+    lines: Vec<String>,
+    settings: Map<String, Value>,
+    start: Vec<Value>,
+    names: BTreeMap<String, String>,
+    missing: Vec<String>,
+    notes: Vec<String>,
+    problems: Vec<String>,
+}
+
+fn rail(name: &str) -> Pin {
+    // No part has an empty id.
+    Pin {
+        part: String::new(),
+        pin: name.to_owned(),
+    }
+}
+
+/// Only signs that the text form can hold.
+fn plain(text: &str) -> String {
+    let sign = |c: char| {
+        if c.is_alphanumeric() || "-_.".contains(c) {
+            c
+        } else {
+            '_'
+        }
+    };
+    text.chars().map(sign).collect()
+}
+
+/// `220`, `4.7k` or `1M`, also with a unit, in ohms.
+fn ohms(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let end = text
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(text.len());
+    let number: f64 = text[..end].parse().ok()?;
+    let factor = match text[end..].trim_start().trim_end_matches(['Ω', 'Ω']).trim_end() {
+        "" | "R" | "ohm" | "ohms" => 1.0,
+        "k" | "K" => 1e3,
+        "M" => 1e6,
+        "m" => 1e-3,
+        _ => return None,
+    };
+    Some(number * factor)
+}
+
+impl<'a> Translation<'a> {
+    fn new(diagram: &'a Diagram) -> Self {
+        let mut translation = Self {
+            diagram,
+            indexes: BTreeMap::new(),
+            parents: Vec::new(),
+            ranks: Vec::new(),
+            nets: BTreeMap::new(),
+            taken: BTreeSet::new(),
+            lines: Vec::new(),
+            settings: Map::new(),
+            start: Vec::new(),
+            names: BTreeMap::new(),
+            missing: Vec::new(),
+            notes: Vec::new(),
+            problems: Vec::new(),
+        };
+        for part in &diagram.parts {
+            let name = translation.free(plain(&part.id));
+            translation.names.insert(part.id.clone(), name);
+        }
+        for net in &diagram.nets {
+            for pin in &net.pins[1..] {
+                translation.join(&net.pins[0], pin);
+            }
+        }
+        translation
+    }
+
+    /// A name for a part or net that nothing else has.
+    fn free(&mut self, wanted: String) -> String {
+        let mut name = wanted.clone();
+        let mut count = 2;
+        while !self.taken.insert(name.clone()) {
+            name = format!("{wanted}_{count}");
+            count += 1;
+        }
+        name
+    }
+
+    fn at(&mut self, pin: &Pin) -> usize {
+        if let Some(&index) = self.indexes.get(pin) {
+            return index;
+        }
+        let index = self.parents.len();
+        self.parents.push(index);
+        self.ranks.push(0);
+        self.indexes.insert(pin.clone(), index);
+        index
+    }
+
+    fn join(&mut self, left: &Pin, right: &Pin) {
+        let (left, right) = (self.at(left), self.at(right));
+        merge(&mut self.parents, &mut self.ranks, left, right);
+    }
+
+    fn root(&mut self, pin: &Pin) -> usize {
+        let index = self.at(pin);
+        find(&mut self.parents, index)
+    }
+
+    /// The pins of a part that have wires.
+    fn wired(&self, part: &str) -> Vec<Pin> {
+        let all = self.diagram.nets.iter().flat_map(|net| &net.pins);
+        all.filter(|pin| pin.part == part).cloned().collect()
+    }
+
+    /// Joins what is connected inside the parts, and all grounds and supplies.
+    fn join_pins(&mut self, part: &Part, controller: &Controller) {
+        for pin in self.wired(&part.id) {
+            match controller.role(&pin.pin) {
+                Some(Role::Ground) => self.join(&pin, &rail("GND")),
+                Some(Role::Volts3) => self.join(&pin, &rail("3V3")),
+                Some(Role::Volts5) => self.join(&pin, &rail("5V")),
+                // Pins with one number are one pad, whatever the board calls them.
+                Some(Role::Gpio(number)) => self.join(&pin, &rail(&format!("GPIO{number}"))),
+                Some(Role::Reset) => self.join(&pin, &rail("reset")),
+                Some(Role::Unused) => self.notes.push(format!(
+                    "{}: pin {} is wired but does nothing here",
+                    label(part),
+                    pin.pin
+                )),
+                None => self.problems.push(format!("{} has no pin {}", label(part), pin.pin)),
+            }
+        }
+        for part in &self.diagram.parts {
+            let Some(groups) = pins(&part.kind) else {
+                continue;
+            };
+            for pin in self.wired(&part.id) {
+                if !groups.iter().any(|group| group.contains(&pin.pin.as_str())) {
+                    self.problems.push(format!("{} has no pin {}", label(part), pin.pin));
+                }
+            }
+            let pin = |name: &str| Pin {
+                part: part.id.clone(),
+                pin: name.to_owned(),
+            };
+            for group in groups {
+                for other in &group[1..] {
+                    self.join(&pin(group[0]), &pin(other));
+                }
+            }
+            match part.kind.as_str() {
+                "wokwi-gnd" => self.join(&pin("GND"), &rail("GND")),
+                "wokwi-vcc" => self.join(&pin("VCC"), &rail("5V")),
+                _ => {}
+            }
+        }
+        for (left, right) in [("GND", "3V3"), ("GND", "5V"), ("3V3", "5V")] {
+            if self.root(&rail(left)) == self.root(&rail(right)) {
+                self.problems
+                    .push(format!("a short circuit: {left} and {right} are wired together"));
+            }
+        }
+    }
+
+    /// Supplies by their volts, wires at the controller by its pin, all others by their first part.
+    fn name_nets(&mut self, part: &Part, controller: &Controller) {
+        for name in ["GND", "3V3", "5V"] {
+            let root = self.root(&rail(name));
+            self.taken.insert(name.to_owned());
+            self.nets.entry(root).or_insert_with(|| name.to_owned());
+        }
+        let mut numbers: BTreeSet<u8> = self
+            .wired(&part.id)
+            .iter()
+            .filter_map(|pin| match controller.role(&pin.pin) {
+                Some(Role::Gpio(number)) => Some(number),
+                _ => None,
+            })
+            .collect();
+        numbers.extend(controller.boot);
+        numbers.extend(controller.lamp.map(|lamp| lamp.0));
+        numbers.insert(controller.serial.0);
+        for number in numbers {
+            let name = format!("GPIO{number}");
+            let root = self.root(&rail(&name));
+            if !self.nets.contains_key(&root) {
+                let name = self.free(name);
+                self.nets.insert(root, name);
+            }
+        }
+        let root = self.root(&rail("reset"));
+        if !self.nets.contains_key(&root) {
+            let name = self.free(controller.reset.to_owned());
+            self.nets.insert(root, name);
+        }
+        for net in &self.diagram.nets {
+            let root = self.root(&net.pins[0]);
+            if self.nets.contains_key(&root) {
+                continue;
+            }
+            let pin = net.pins.iter().find(|pin| pin.part != MONITOR).unwrap_or(&net.pins[0]);
+            let name = plain(&format!("{}-{}", pin.part, pin.pin));
+            let name = self.free(name);
+            self.nets.insert(root, name);
+        }
+    }
+
+    /// The net at a pin; a pin without a wire gets a net of its own.
+    fn net(&mut self, part: &Part, pin: &str) -> String {
+        let root = self.root(&Pin {
+            part: part.id.clone(),
+            pin: pin.to_owned(),
+        });
+        self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned())
+    }
+
+    fn rail(&mut self, name: &str) -> String {
+        let root = self.root(&rail(name));
+        self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned())
+    }
+
+    fn write(&mut self, name: &str, value: &str, symbol: &str, pins: &[(&str, String)], settings: Value) {
+        let pins: Vec<_> = pins.iter().map(|(pin, net)| format!("{pin}={net}")).collect();
+        self.lines
+            .push(format!("{name} {value} Symbol={symbol}: {}", pins.join(" ")));
+        // The kind is written down, because a rule could take an id such as `p1` for a connector.
+        self.settings.insert(name.to_owned(), settings);
+    }
+
+    fn resistor(&mut self, name: String, value: &str, from: String, to: String) {
+        let name = self.free(name);
+        let settings = json!({"kind": "resistor", "value": value});
+        self.write(&name, value, "Device:R", &[("1", from), ("2", to)], settings);
+    }
+
+    fn supply(&mut self, volts: &str, net: &str) {
+        let name = self.free(format!("supply-{volts}"));
+        let pins = [("1", net.to_owned()), ("2", "GND".to_owned())];
+        let value = volts.replace("3V3", "3.3V");
+        let settings = json!({"kind": "source"});
+        self.write(&name, &value, "Simulation_SPICE:VDC", &pins, settings);
+    }
+
+    fn controller(&mut self, part: &Part, controller: &Controller) {
+        self.supply("3V3", "3V3");
+        let volts5 = rail("5V");
+        let uses_5v = {
+            let root = self.root(&volts5);
+            let pins: Vec<Pin> = self.diagram.nets.iter().map(|net| net.pins[0].clone()).collect();
+            pins.iter().any(|pin| self.root(pin) == root)
+        };
+        if uses_5v {
+            self.supply("5V", "5V");
+        }
+
+        let name = self.names[&part.id].clone();
+        let mut pins: Vec<(String, String)> = Vec::new();
+        for supply in controller.supplies {
+            pins.push(((*supply).to_owned(), "3V3".to_owned()));
+        }
+        pins.push(("GND".to_owned(), "GND".to_owned()));
+        pins.push((controller.reset.to_owned(), self.rail("reset")));
+        for number in 0..=u8::MAX {
+            let pad = format!("GPIO{number}");
+            if self.indexes.contains_key(&rail(&pad)) {
+                let net = self.rail(&pad);
+                pins.push((pad, net));
+            }
+        }
+        let pins: Vec<_> = pins.iter().map(|(pin, net)| (pin.as_str(), net.clone())).collect();
+        let settings = json!({"kind": "mcu", "chip": controller.chip});
+        self.write(&name, controller.value, "Wokwi:Controller", &pins, settings);
+
+        // What the board carries besides its chip.
+        let reset = self.rail("reset");
+        self.resistor(format!("{name}-{}", controller.reset), "10k", "3V3".to_owned(), reset);
+        if let Some(number) = controller.boot {
+            let net = self.rail(&format!("GPIO{number}"));
+            self.resistor(format!("{name}-BOOT"), "10k", "3V3".to_owned(), net);
+        }
+        if let Some((number, color, series)) = controller.lamp {
+            let net = self.rail(&format!("GPIO{number}"));
+            let middle = self.free(format!("{name}-LAMP"));
+            self.resistor(format!("{name}-R"), series, net, middle.clone());
+            let lamp = self.free(format!("{name}-LED"));
+            let pins = [("A", middle), ("K", "GND".to_owned())];
+            self.write(
+                &lamp,
+                color,
+                "Device:LED",
+                &pins,
+                json!({"kind": "led", "color": color}),
+            );
+            self.names.insert(format!("{}:led", part.id), lamp);
+        }
+        self.serial(part, controller);
+    }
+
+    /// Text goes to the monitor from the pin wired to it, else from the first serial port unless
+    /// the diagram uses that pin for something else.
+    fn serial(&mut self, part: &Part, controller: &Controller) {
+        let monitor = |pin: &str| Pin {
+            part: MONITOR.to_owned(),
+            pin: pin.to_owned(),
+        };
+        let wired = self.wired(MONITOR);
+        let output = rail(&format!("GPIO{}", controller.serial.0));
+        let from = if wired.contains(&monitor("RX")) {
+            monitor("RX")
+        } else {
+            let root = self.root(&output);
+            let others = self.diagram.nets.iter().flat_map(|net| net.pins.clone());
+            let others: Vec<_> = others
+                .filter(|pin| pin.part != part.id && pin.part != MONITOR)
+                .collect();
+            if others.iter().any(|pin| self.root(pin) == root) {
+                self.notes.push(format!(
+                    "GPIO{} is used by other parts, so no serial text is read from it",
+                    controller.serial.0
+                ));
+                return;
+            }
+            output
+        };
+        if wired.contains(&monitor("TX")) {
+            self.notes
+                .push("the serial monitor only shows text; nothing can be typed to the program yet".to_owned());
+        }
+        let root = self.root(&from);
+        let net = self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned());
+        let name = self.free("serial".to_owned());
+        let pins = [("VDD", "3V3".to_owned()), ("GND", "GND".to_owned()), ("IO1", net)];
+        let settings = json!({"kind": "mcu", "chip": "script", "script": listen(controller.chip)});
+        self.write(&name, "script", "Wokwi:Monitor", &pins, settings);
+    }
+
+    fn part(&mut self, part: &Part) {
+        if controllers::find(&part.kind).is_some() {
+            return;
+        }
+        if pins(&part.kind).is_none() {
+            self.missing.push(label(part));
+            self.lines
+                .push(format!(" // not simulated: {}", label(part).replace(['\n', '\r'], " ")));
+            return;
+        }
+        let name = self.names[&part.id].clone();
+        let attribute = |key: &str| {
+            part.attributes
+                .get(key)
+                .map(|text| text.trim())
+                .filter(|text| !text.is_empty())
+        };
+        match part.kind.as_str() {
+            "wokwi-led" => {
+                let color = self.led_color(part, attribute("color").unwrap_or("red"));
+                let pins = [("A", self.net(part, "A")), ("K", self.net(part, "C"))];
+                self.write(
+                    &name,
+                    color,
+                    "Device:LED",
+                    &pins,
+                    json!({"kind": "led", "color": color}),
+                );
+            }
+            "wokwi-resistor" => {
+                let text = attribute("value").unwrap_or("1000");
+                let Some(ohms) = ohms(text) else {
+                    self.problems
+                        .push(format!("{}: the value {text:?} is not a resistance", label(part)));
+                    return;
+                };
+                // The solver has no resistor of exactly zero.
+                let settings = json!({"kind": "resistor", "value": ohms.max(1e-3).to_string()});
+                let pins = [("1", self.net(part, "1")), ("2", self.net(part, "2"))];
+                self.write(&name, &plain(text), "Device:R", &pins, settings);
+            }
+            "wokwi-pushbutton" | "wokwi-pushbutton-6mm" => {
+                let pins = [("1", self.net(part, "1.l")), ("2", self.net(part, "2.l"))];
+                let mut settings = json!({"kind": "button"});
+                if attribute("bounce") == Some("0") {
+                    settings["bounce"] = json!("0");
+                }
+                self.write(&name, "button", "Switch:SW_Push", &pins, settings);
+            }
+            "wokwi-potentiometer" | "wokwi-slide-potentiometer" => {
+                // The position goes from 0 to 1023, the reading of a 10 bit converter.
+                let at = attribute("value").map_or(Some(0.0), |text| text.parse::<f64>().ok());
+                let Some(at) = at.filter(|at| at.is_finite()) else {
+                    self.problems
+                        .push(format!("{}: its value is not a number", label(part)));
+                    return;
+                };
+                let at = (at / 1023.0).clamp(0.0, 1.0);
+                let pins = [
+                    ("1", self.net(part, "GND")),
+                    ("2", self.net(part, "SIG")),
+                    ("3", self.net(part, "VCC")),
+                ];
+                let settings = json!({"kind": "pot", "value": "10k", "at": format!("{at:.4}")});
+                self.write(&name, "10k", "Device:R_Potentiometer", &pins, settings);
+            }
+            "wokwi-slide-switch" => {
+                let rest = if attribute("value") == Some("1") { "23" } else { "12" };
+                let pins = [
+                    ("1", self.net(part, "1")),
+                    ("2", self.net(part, "2")),
+                    ("3", self.net(part, "3")),
+                ];
+                let settings = json!({"kind": "selector", "rest": rest});
+                self.write(&name, "slide", "Switch:SW_SPDT", &pins, settings);
+            }
+            "wokwi-buzzer" => {
+                let pins = [("1", self.net(part, "1")), ("2", self.net(part, "2"))];
+                let settings = json!({"kind": "buzzer", "type": "piezo"});
+                self.write(&name, "piezo", "Device:Buzzer", &pins, settings);
+            }
+            "wokwi-neopixel" => {
+                let pins = ["VDD", "DOUT", "VSS", "DIN"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "WS2812B", "LED:WS2812B", &pins, json!({"kind": "ws2812"}));
+            }
+            "wokwi-ds18b20" | "board-ds18b20" => {
+                let pins = ["GND", "DQ", "VCC"].map(|pin| (pin, self.net(part, pin)));
+                self.write(
+                    &name,
+                    "DS18B20",
+                    "Sensor_Temperature:DS18B20",
+                    &pins,
+                    json!({"kind": "ds18b20"}),
+                );
+                if let Some(text) = attribute("temperature") {
+                    match text.parse::<f64>() {
+                        Ok(value) => self.start.push(json!({"part": name, "do": "temp", "value": value})),
+                        Err(_) => self
+                            .problems
+                            .push(format!("{}: its temperature is not a number", label(part))),
+                    }
+                }
+            }
+            "board-ssd1306" => self.display(part, "VCC", "SCL", "SDA"),
+            "wokwi-ssd1306" => {
+                // The module makes its 3.3 V from VIN; whichever of the two is wired feeds it.
+                let supply = if self.net(part, "3V3") == "-" { "VIN" } else { "3V3" };
+                self.display(part, supply, "CLK", "DATA");
+            }
+            _ => {}
+        }
+    }
+
+    fn display(&mut self, part: &Part, supply: &str, clock: &str, data: &str) {
+        let name = self.names[&part.id].clone();
+        let address = part.attributes.get("i2cAddress").map_or("0x3c", |text| text.trim());
+        let hex = address
+            .strip_prefix("0x")
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        if hex.is_none() {
+            self.problems
+                .push(format!("{}: {address:?} is not an I2C address", label(part)));
+        }
+        let (volts, clock, data) = (self.net(part, supply), self.net(part, clock), self.net(part, data));
+        let pins = [
+            ("GND", self.net(part, "GND")),
+            ("VCC", volts.clone()),
+            ("SCL", clock.clone()),
+            ("SDA", data.clone()),
+        ];
+        let settings = json!({"kind": "ssd1306", "addr": address});
+        self.write(&name, "SSD1306", "Display:SSD1306", &pins, settings);
+        if volts == "-" {
+            self.notes.push(format!("{} has no supply", label(part)));
+            return;
+        }
+        for (line, net) in [("SCL", clock), ("SDA", data)] {
+            if net != "-" {
+                self.resistor(format!("{name}-{line}"), DISPLAY_PULL, volts.clone(), net);
+            }
+        }
+        self.notes.push(format!(
+            "{}: with the {DISPLAY_PULL} pull-up resistors of the usual module",
+            label(part)
+        ));
+    }
+
+    /// The nearest colour that the LED model has a forward voltage for.
+    fn led_color(&mut self, part: &Part, color: &str) -> &'static str {
+        match color.to_ascii_lowercase().as_str() {
+            "red" => "red",
+            "orange" => "orange",
+            "yellow" | "gold" => "yellow",
+            "green" | "limegreen" | "lime" => "green",
+            "blue" => "blue",
+            "white" => "white",
+            "pink" | "purple" | "magenta" | "violet" => "pink",
+            _ => {
+                self.notes.push(format!(
+                    "{}: the colour {color:?} counts as red for its voltage",
+                    label(part)
+                ));
+                "red"
+            }
+        }
+    }
+
+    fn finish(self, part: &Part, controller: &Controller) -> Result<Imported, Vec<String>> {
+        if !self.problems.is_empty() {
+            return Err(self.problems);
+        }
+        let mut settings = json!({"board": "board.txt", "parts": self.settings});
+        if !self.start.is_empty() {
+            settings["start"] = json!(self.start);
+        }
+        Ok(Imported {
+            board: self.lines.join("\n") + "\n",
+            settings,
+            controller: self.names[&part.id].clone(),
+            chip: controller.chip.to_owned(),
+            names: self.names,
+            missing: self.missing,
+            notes: self.notes,
+        })
+    }
+}

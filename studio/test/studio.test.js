@@ -63,6 +63,51 @@ test('time and speed are shown as measured', () => {
   assert.deepEqual(timeText(1.5, { real: 3, factor: 0.5 }), { simulated: '1.50 s', real: '3.00 s', speed: '0.50 x real time' });
 });
 
+/** Straight pieces of a wire as [x1, y1, x2, y2]. */
+function pieces(d) {
+  const all = [];
+  let x = 0, y = 0;
+  for (const [, letter, numbers] of d.matchAll(/([MHV])([\d. ]+)/g)) {
+    const [a, b] = numbers.trim().split(' ').map(Number);
+    if (letter === 'M') [x, y] = [a, b];
+    else if (letter === 'H') { all.push([Math.min(x, a), y, Math.max(x, a), y]); x = a; }
+    else { all.push([x, Math.min(y, a), x, Math.max(y, a)]); y = a; }
+  }
+  return all;
+}
+
+/** No wire runs through a part or a written name, and every end is at its own pin. */
+function checkWires(plan) {
+  const names = plan.tags.map(t => {
+    const long = 10 + t.text.length * 6.2;
+    return { id: t.text, x: t.side ? t.x : t.x - long, y: t.y - 6, w: long, h: 12 };
+  });
+  for (const wire of plan.wires) {
+    for (const [x1, y1, x2, y2] of pieces(wire.d)) {
+      for (const box of [...plan.boxes, ...names]) {
+        const inside = x2 > box.x + 0.5 && x1 < box.x + box.w - 0.5 && y2 > box.y && y1 < box.y + box.h;
+        assert.ok(!inside, `${wire.net} runs over ${box.id}`);
+      }
+      assert.ok(x1 >= 0 && x2 <= plan.width && y1 >= 0 && y2 <= plan.height, `${wire.net} leaves the drawing`);
+    }
+    const ends = plan.boxes.flatMap(box => box.pins.filter(pin => pin.net === wire.net));
+    for (const pin of ends) assert.ok(wire.d.includes(`M${pin.x} ${pin.y}H`), `${wire.net} misses ${pin.name}`);
+  }
+}
+
+test('in the LED project the wire reaches GPIO2 at its pin and crosses no name', () => {
+  const part = (id, kind, pins, status = 'simulated') => ({ id, kind, status, pins });
+  const plan = layout({ parts: [
+    part('V1', 'source', [['1', '1', '3V3'], ['2', '2', 'GND']]),
+    part('U1', 'mcu', [['IOVDD', 'IOVDD', '3V3'], ['VREGIN', 'VREGIN', '3V3'], ['GND', 'GND', 'GND'], ['GPIO0', 'GPIO0', 'SERIAL_TX'], ['GPIO2', 'GPIO2', 'BUTTON']], 'chip'),
+    part('U2', 'mcu', [['VDD', 'VDD', '3V3'], ['GND', 'GND', 'GND'], ['IO1', 'IO1', 'SERIAL_TX']], 'chip'),
+    part('R1', 'resistor', [['1', '', '3V3'], ['2', '', 'BUTTON']]), part('R2', 'resistor', [['1', '', '3V3'], ['2', '', 'LED']]),
+    part('D1', 'led', [['A', 'A', 'LED'], ['K', 'K', 'BUTTON']]), part('SW1', 'button', [['1', '1', 'BUTTON'], ['2', '2', 'GND']]),
+  ] });
+  assert.deepEqual(plan.wires.map(w => w.net).sort(), ['BUTTON', 'LED', 'SERIAL_TX']);
+  checkWires(plan);
+});
+
 test('every part of the demo board is placed once, inside the drawing, with its wires', () => {
   const describe = createDemoEngine().open();
   const plan = layout(describe);
@@ -72,11 +117,7 @@ test('every part of the demo board is placed once, inside the drawing, with its 
     if (a !== b && a.x === b.x) assert.ok(a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} over ${b.id}`);
   }
   assert.deepEqual(plan.wires.map(w => w.net).sort(), ['BUTTON', 'LED', 'LED_A', 'SCL', 'SDA']);
-  // Upright lines run between the columns, never through a part.
-  for (const wire of plan.wires) {
-    const trunk = Number(wire.d.match(/^M[\d.]+ [\d.]+H([\d.]+)/)[1]);
-    assert.ok(plan.boxes.every(b => trunk <= b.x || trunk >= b.x + b.w), wire.net);
-  }
+  checkWires(plan);
   assert.ok(plan.tags.some(t => t.text === 'GND') && plan.tags.some(t => t.text === '+3V3'));
   assert.equal(railName('/GND'), 'GND');
   assert.equal(railName('LED'), null);

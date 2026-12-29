@@ -1,37 +1,8 @@
+mod common;
+
+use common::{project, root};
 use serde_json::Value;
-use std::path::PathBuf;
 use studio::{Engine, Project};
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn project(id: &str) -> Project {
-    let directory = root().join("projects").join(id);
-    let firmware = match id {
-        "esp-serial" => "hello-c3.bin",
-        "led-button" => "hello_gpio_irq.elf",
-        "display" => "handheld.elf",
-        _ => panic!("unknown test project"),
-    };
-    let files = ["board.txt", "project.json", firmware]
-        .into_iter()
-        .map(|name| {
-            let path = directory.join(name);
-            (
-                format!("projects/{id}/{name}"),
-                std::fs::read(path).unwrap(),
-            )
-        })
-        .collect();
-    let rom = (id != "esp-serial")
-        .then(|| std::fs::read(root().join("../engine/crates/rp2/rom/rp2040-b2.elf")).unwrap());
-    Project {
-        id: id.into(),
-        files,
-        rom,
-    }
-}
 
 fn serial(snapshot: &Value) -> String {
     snapshot["serial"]
@@ -78,11 +49,35 @@ fn button_reaches_firmware() {
 }
 
 #[test]
-fn esp32c3_serial_comes_from_firmware() {
-    let mut engine = Engine::open(project("esp-serial")).unwrap();
+fn serial_text_of_every_esp32_project_comes_from_firmware() {
+    for id in ["esp-serial", "esp32-serial", "s3-serial"] {
+        let mut engine = Engine::open(project(id)).unwrap();
+        engine.run(1.0).unwrap();
+        let snapshot = engine.snapshot();
+        assert!(serial(&snapshot).contains("Hello world!\r\n"), "{id}");
+    }
+}
+
+#[test]
+fn an_esp32_c6_opens_and_speaks() {
+    let board = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+                 U1 ESP32-C6: 3V3=3V3 GND=GND EN=3V3 GPIO16=TX GPIO9=3V3\n\
+                 U2 script: VDD=3V3 GND=GND IO1=TX";
+    let settings = r#"{"board": "board.txt", "firmware": {"U1": "hello-c6.bin"},
+        "parts": {"U2": {"script": "uarton 1 115200\nin 1\nwait 3s"}}}"#;
+    let program = root().join("../engine/crates/esp/fixtures/hello-c6.bin");
+    let mut engine = Engine::open(Project {
+        id: "c6".into(),
+        files: vec![
+            ("board.txt".into(), board.into()),
+            ("project.json".into(), settings.into()),
+            ("hello-c6.bin".into(), std::fs::read(program).unwrap()),
+        ],
+        rom: None,
+    })
+    .unwrap();
     engine.run(1.0).unwrap();
-    let snapshot = engine.snapshot();
-    assert!(serial(&snapshot).contains("Hello world!\r\n"));
+    assert!(serial(&engine.snapshot()).contains("Hello world!\r\n"));
 }
 
 #[test]
@@ -124,4 +119,140 @@ fn pico_project_without_a_rom_says_why() {
     let error = Engine::open(project).err().unwrap();
     assert!(error.contains("needs the RP2040 boot ROM file"));
     assert!(!root().join("projects/led-button/rp2040-b2.elf").exists());
+}
+
+/// Opens an example the way the page does: the diagram and the one program.
+fn imported(id: &str, program: &str) -> Engine {
+    let directory = root().join("projects").join(id);
+    let files = ["diagram.json", program].map(|name| {
+        (
+            format!("projects/{id}/{name}"),
+            std::fs::read(directory.join(name)).unwrap(),
+        )
+    });
+    let rom = std::fs::read(root().join("../engine/crates/rp2/rom/rp2040-b2.elf")).ok();
+    Engine::open(Project {
+        id: id.into(),
+        files: files.into(),
+        rom,
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_wokwi_breadboard_fades_its_leds() {
+    let mut engine = imported("wokwi-fade", "fade-c3.bin");
+    let about = engine.describe()["imported"].clone();
+    assert_eq!(about["missing"], serde_json::json!([]));
+    assert_eq!(about["names"]["led1"], "led1");
+    // The program goes up for three seconds, on GPIO8 and inverted on GPIO4. The current is
+    // averaged over one period of 250 us in ten steps that are no fraction of it.
+    let light = |engine: &mut Engine, led: &str| {
+        let mut sum = 0.0;
+        for _ in 0..40 {
+            engine.run(0.000_056).unwrap();
+            sum += engine.snapshot()["parts"][led]["amps"]
+                .as_f64()
+                .unwrap()
+                .max(0.0);
+        }
+        sum / 40.0
+    };
+    engine.run(1.0).unwrap();
+    let early = (light(&mut engine, "led1"), light(&mut engine, "led2"));
+    engine.run(1.5).unwrap();
+    let late = (light(&mut engine, "led1"), light(&mut engine, "led2"));
+    assert!(
+        late.0 > 1.5 * early.0 && early.0 > 1e-5,
+        "{early:?} {late:?}"
+    );
+    assert!(
+        late.1 < 0.9 * early.1 && late.1 > 1e-6,
+        "{early:?} {late:?}"
+    );
+}
+
+#[test]
+fn a_wokwi_knob_changes_what_the_program_measures() {
+    let mut engine = imported("wokwi-knob", "adc-c3.bin");
+    let last = |engine: &mut Engine| {
+        engine.run(2.1).unwrap();
+        let text = serial(&engine.snapshot());
+        let line = text
+            .lines()
+            .rfind(|line| line.contains("Channel[2] Cali Voltage"))
+            .unwrap_or_else(|| panic!("{text}"));
+        let value = line
+            .split("Voltage: ")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap();
+        value.parse::<f64>().unwrap()
+    };
+    // The diagram puts it at 700 of 1023.
+    let first = last(&mut engine);
+    assert!((first - 3300.0 * 700.0 / 1023.0).abs() < 40.0, "{first} mV");
+    engine
+        .command(&serde_json::json!({"part": "pot1", "do": "turn", "value": 0.25}))
+        .unwrap();
+    let second = last(&mut engine);
+    assert!((second - 825.0).abs() < 40.0, "{second} mV");
+}
+
+#[test]
+fn a_wokwi_button_reaches_a_pico() {
+    let mut engine = imported("wokwi-button", "hello_gpio_irq.elf");
+    engine.run(1.2).unwrap();
+    assert!(engine.snapshot()["parts"]["led1"]["amps"].as_f64().unwrap() < 1e-6);
+    engine
+        .command(&serde_json::json!({"part": "btn1", "do": "press"}))
+        .unwrap();
+    engine.run(0.05).unwrap();
+    let pressed = engine.snapshot();
+    assert!(pressed["parts"]["led1"]["amps"].as_f64().unwrap() > 1e-3);
+    assert!(serial(&pressed).contains("GPIO 2 EDGE_FALL"), "{pressed}");
+}
+
+#[test]
+fn an_import_says_what_it_cannot_do() {
+    let open = |diagram: &str, files: &[&str]| {
+        let mut all = vec![("diagram.json".to_string(), diagram.as_bytes().to_vec())];
+        all.extend(
+            files
+                .iter()
+                .map(|name| (name.to_string(), b"\xe9 no program".to_vec())),
+        );
+        Engine::open(Project {
+            id: "own".into(),
+            files: all,
+            rom: None,
+        })
+    };
+    let esp = r#"{"id":"esp","type":"board-esp32-c3-devkitm-1"}"#;
+    let uno = r#"{"parts":[{"id":"uno","type":"wokwi-arduino-uno"}],"connections":[]}"#;
+    let error = open(uno, &["a.bin"]).err().unwrap();
+    assert!(error.contains("uno (wokwi-arduino-uno)"), "{error}");
+    let alone = format!(r#"{{"parts":[{esp}],"connections":[]}}"#);
+    assert!(open(&alone, &[]).err().unwrap().contains("no program"));
+    assert!(open(&alone, &["a.bin", "b.elf"])
+        .err()
+        .unwrap()
+        .contains("more than one program"));
+    assert!(open("{", &["a.bin"])
+        .err()
+        .unwrap()
+        .contains("diagram.json"));
+
+    let more = format!(
+        r#"{{"parts":[{esp},{{"id":"arm","type":"wokwi-servo"}},{{"id":"bz1","type":"wokwi-buzzer"}}],
+            "connections":[["arm:PWM","esp:4","",[]],["bz1:1","esp:5","",[]],["bz1:2","esp:GND.1","",[]]]}}"#
+    );
+    let mut engine = open(&more, &["a.bin"]).unwrap();
+    let missing = engine.describe()["imported"]["missing"].to_string();
+    assert!(missing.contains("arm (wokwi-servo)"), "{missing}");
+    // A buzzer is either simulated or named, whatever this copy of the engine has.
+    let sounds = engine.snapshot()["parts"].get("bz1").is_some();
+    assert_ne!(sounds, missing.contains("bz1 (wokwi-buzzer)"), "{missing}");
 }

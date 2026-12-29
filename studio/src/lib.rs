@@ -2,12 +2,11 @@
 
 use board::Session;
 use serde_json::{json, Value};
-use silicon::chip::Chip;
 use std::cell::RefCell;
 
 mod abi;
-
-pub const PROJECTS: [&str; 3] = ["esp-serial", "led-button", "display"];
+mod load;
+mod wokwi;
 
 pub struct Project {
     pub id: String,
@@ -25,66 +24,41 @@ pub struct Screen {
 pub struct Engine {
     session: Session,
     next_finding: u64,
+    /// For the page: what became of an imported diagram.
+    imported: Value,
 }
 
 impl Engine {
     pub fn open(mut project: Project) -> Result<Self, String> {
-        if !PROJECTS.contains(&project.id.as_str()) {
-            return Err(format!("unknown project {:?}", project.id));
+        let imported = wokwi::translate(&mut project.files)?;
+        let rom = project.rom.as_deref().unwrap_or_default();
+        let trouble = RefCell::new(None);
+        let registry = |name: &str| {
+            load::chip(name, rom)
+                .map_err(|error| *trouble.borrow_mut() = Some(error))
+                .ok()
+                .flatten()
+        };
+        let session = Session::open(&project.files, &registry);
+        // The board only knows that a chip is missing; the reason matters more.
+        if let Some(error) = trouble.take() {
+            return Err(error);
         }
-        let needs_rom = project.id != "esp-serial";
-        if needs_rom && project.rom.as_deref().unwrap_or_default().is_empty() {
-            return Err("this project needs the RP2040 boot ROM file from your computer; it is not included".into());
-        }
-        let rp2040 = if needs_rom {
-            let rom = project.rom.as_deref().unwrap_or_default();
-            Some(
-                rp2::Rp2040::new(rom, rp2::Parts::PICO)
-                    .map_err(|error| format!("RP2040 boot ROM: {error}"))?,
-            )
-        } else {
-            None
-        };
-        let rp2040 = RefCell::new(rp2040);
-        let registry = |name: &str| -> Option<Box<dyn Chip>> {
-            match name {
-                "rp2040" | "pico" => rp2040
-                    .borrow_mut()
-                    .take()
-                    .map(|chip| Box::new(chip) as Box<dyn Chip>),
-                "esp32c3" => Some(Box::new(
-                    esp::Esp::new(esp::Model::C3, esp::Parts::default()).ok()?,
-                )),
-                _ => None,
-            }
-        };
-        let mut session = Session::open(&project.files, &registry)?;
-        let (firmware, part) = match project.id.as_str() {
-            "esp-serial" => ("hello-c3.bin", "U1"),
-            "led-button" => ("hello_gpio_irq.elf", "U1"),
-            "display" => ("handheld.elf", "U1"),
-            _ => return Err(format!("unknown project {:?}", project.id)),
-        };
-        let at = project
-            .files
-            .iter()
-            .position(|file| file.0 == firmware || file.0.ends_with(&format!("/{firmware}")))
-            .ok_or_else(|| format!("project firmware {firmware} is missing"))?;
-        let bytes = project.files.remove(at).1;
-        let image = if firmware.ends_with(".elf") {
-            silicon::elf::elf(&bytes).map_err(|error| format!("{firmware}: {error:?}"))?
-        } else {
-            silicon::elf::raw(&bytes, 0)
-        };
-        session.board.load(part, &image)?;
+        let mut session = session?;
+        load::prepare(&mut session, &project.files)?;
         Ok(Self {
             session,
             next_finding: 0,
+            imported,
         })
     }
 
     pub fn describe(&self) -> Value {
-        self.session.describe()
+        let mut describe = self.session.describe();
+        if !self.imported.is_null() {
+            describe["imported"] = self.imported.clone();
+        }
+        describe
     }
 
     pub fn run(&mut self, seconds: f64) -> Result<(), String> {
@@ -93,6 +67,11 @@ impl Engine {
 
     pub fn command(&mut self, command: &Value) -> Result<Value, String> {
         self.session.command(command)
+    }
+
+    /// How much work the board has done so far.
+    pub fn work(&self) -> board::board::Work {
+        self.session.board.work()
     }
 
     pub fn snapshot(&mut self) -> Value {

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "wokwi-breadboard-half", "id": "bb1", "top": 0, "left": 0, "attrs": {}},
+    {"type": "wokwi-pi-pico", "id": "pico", "top": 10, "left": -150, "attrs": {}},
+    {"type": "wokwi-pushbutton", "id": "btn1", "top": 71.8, "left": 49.6, "rotate": 90, "attrs": {"color": "green", "key": "b"}},
+    {"type": "wokwi-led", "id": "led1", "top": 28.4, "left": 144.8, "attrs": {"color": "red"}},
+    {"type": "wokwi-resistor", "id": "r1", "top": 83.9, "left": 169.4, "attrs": {"value": "330"}},
+    {"type": "wokwi-resistor", "id": "r2", "top": 141.5, "left": 92.6, "attrs": {"value": "10k"}}
+  ],
+  "connections": [
+    ["btn1:1.l", "bb1:9t.b", "", ["$bb"]],
+    ["btn1:2.l", "bb1:7t.b", "", ["$bb"]],
+    ["btn1:1.r", "bb1:9b.g", "", ["$bb"]],
+    ["btn1:2.r", "bb1:7b.g", "", ["$bb"]],
+    ["led1:C", "bb1:16t.c", "", ["$bb"]],
+    ["led1:A", "bb1:17t.c", "", ["$bb"]],
+    ["r1:1", "bb1:17t.e", "", ["$bb"]],
+    ["r1:2", "bb1:23t.e", "", ["$bb"]],
+    ["r2:1", "bb1:9b.i", "", ["$bb"]],
+    ["r2:2", "bb1:15b.i", "", ["$bb"]],
+    ["pico:GP2", "bb1:9b.j", "green", ["h-14", "v180", "h250.5"]],
+    ["bb1:9b.h", "bb1:16b.h", "green", ["v0"]],
+    ["bb1:16t.e", "bb1:16b.f", "green", ["v0"]],
+    ["bb1:7b.j", "bb1:bn.6", "black", ["v0"]],
+    ["bb1:15b.j", "bb1:bp.13", "red", ["v0"]],
+    ["bb1:23t.a", "bb1:tp.20", "red", ["v0"]],
+    ["bb1:tp.25", "bb1:bp.25", "red", ["h12", "v163.2"]],
+    ["pico:3V3", "bb1:tp.1", "red", ["h20", "v-53.6", "h72.5"]],
+    ["pico:GND.5", "bb1:bn.1", "black", ["h14", "v33.6", "h78.5"]]
+  ]
+}

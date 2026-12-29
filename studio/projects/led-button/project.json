@@ -1,5 +1,8 @@
 {
   "board": "board.txt",
+  "firmware": {
+    "U1": "hello_gpio_irq.elf"
+  },
   "parts": {
     "U2": {
       "script": "uarton 1 115200\nin 1\nwait 3s"

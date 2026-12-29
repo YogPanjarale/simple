@@ -5,19 +5,26 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'">
 <title>SIMPLE Studio</title>
+<link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
   <h1>SIMPLE <span>Studio</span></h1>
-  <p id="demo" class="demo">demo data, no simulation</p>
+  <p id="demo" class="demo" hidden>demo data, no simulation</p>
 </header>
 <main>
   <nav aria-labelledby="h-projects">
+    <div id="drop">
+      <h2>Your own Wokwi project</h2>
+      <p>Drop its folder here, or choose <code>diagram.json</code> together with the compiled program (.bin, .elf or .uf2).</p>
+      <label class="button">Choose files<input id="own" type="file" multiple accept=".json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
+      <p id="own-files" class="quiet"></p>
+    </div>
+    <p id="rom" hidden><label>Boot ROM file from your computer <input id="rom-file" type="file"></label></p>
     <h2 id="h-projects">Projects</h2>
     <ul id="projects"></ul>
-    <p id="rom" hidden><label>Boot ROM file from your computer <input id="rom-file" type="file"></label></p>
   </nav>
   <div class="bench">
     <div class="bar">
@@ -44,10 +51,20 @@
       <h2 id="h-serial">Serial output</h2>
       <div id="serial"><p class="quiet">Nothing yet.</p></div>
     </section>
+    <section id="text-section" hidden>
+      <details>
+        <summary>The diagram as board text</summary>
+        <pre id="board-text" tabindex="0"></pre>
+      </details>
+    </section>
     <section aria-labelledby="h-findings">
       <h2 id="h-findings">Findings</h2>
       <ul id="findings" aria-live="polite"></ul>
       <p id="no-findings" class="quiet">Nothing noticed so far.</p>
+      <details id="note-section" hidden>
+        <summary id="note-count"></summary>
+        <ul id="notes"></ul>
+      </details>
     </section>
   </div>
 </main>

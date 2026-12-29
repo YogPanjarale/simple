@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "wokwi-breadboard-half", "id": "bb1", "top": 0, "left": 0, "attrs": {}},
+    {"type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 20, "left": -170, "attrs": {}},
+    {"type": "wokwi-potentiometer", "id": "pot1", "top": 49.9, "left": 44.4, "attrs": {"value": "700"}},
+    {"type": "wokwi-potentiometer", "id": "pot2", "top": 49.9, "left": 159.6, "attrs": {"value": "200"}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["pot1:GND", "bb1:7b.f", "", ["$bb"]],
+    ["pot1:SIG", "bb1:8b.f", "", ["$bb"]],
+    ["pot1:VCC", "bb1:9b.f", "", ["$bb"]],
+    ["pot2:GND", "bb1:19b.f", "", ["$bb"]],
+    ["pot2:SIG", "bb1:20b.f", "", ["$bb"]],
+    ["pot2:VCC", "bb1:21b.f", "", ["$bb"]],
+    ["bb1:7b.j", "bb1:bn.6", "black", ["v0"]],
+    ["bb1:19b.j", "bb1:bn.16", "black", ["v0"]],
+    ["bb1:9b.j", "bb1:bp.8", "red", ["v0"]],
+    ["bb1:21b.j", "bb1:bp.18", "red", ["v0"]],
+    ["esp:2", "bb1:8b.h", "green", ["h-14", "v161.2", "h262"]],
+    ["esp:3", "bb1:20b.h", "gold", ["h-24", "v161.6", "h387.2"]],
+    ["esp:GND.10", "bb1:bn.1", "black", ["h16", "v45.6", "h78.8"]],
+    ["esp:3V3.1", "bb1:bp.2", "red", ["h-34", "v200.4", "h224.4"]]
+  ]
+}

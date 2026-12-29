@@ -26,6 +26,13 @@ name = "copper"
 version = "0.1.0"
 
 [[package]]
+name = "diagram"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "esp"
 version = "0.1.0"
 dependencies = [
@@ -134,6 +141,7 @@ name = "studio"
 version = "0.1.0"
 dependencies = [
  "board",
+ "diagram",
  "esp",
  "rp2",
  "serde_json",

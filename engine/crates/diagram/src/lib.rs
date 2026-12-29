@@ -1,6 +1,10 @@
 //! Reads the parts and wire endpoints from a Wokwi diagram.
 
+mod board;
 mod breadboard;
+mod controllers;
+
+pub use board::{Imported, to_board};
 
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -98,7 +102,8 @@ pub fn wokwi(text: &str) -> Result<Diagram, Error> {
             .ok_or_else(|| Error::Json("each connection needs two endpoints".to_owned()))?;
         let pins = [parse_pin(&connection[0])?, parse_pin(&connection[1])?];
         for pin in &pins {
-            if !kinds.contains_key(&pin.part) {
+            // `$serialMonitor` belongs to the editor and is not in the list of parts.
+            if !pin.part.starts_with('$') && !kinds.contains_key(&pin.part) {
                 return Err(Error::UnknownPart(pin.part.clone()));
             }
         }
