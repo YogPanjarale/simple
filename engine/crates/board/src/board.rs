@@ -20,6 +20,8 @@ const QUANTUM: Ps = 250_000;
 
 /// Answers of parts to each other at one moment; more means that they chase each other for ever.
 const ROUNDS: usize = 10_000;
+/// So many of the last rounds tell which parts those are.
+const NAMED: usize = 10;
 
 /// A smaller change of a voltage is noise of the solution, and nobody is told.
 /// Without it a chip and its supply can answer each other for ever.
@@ -169,6 +171,8 @@ pub struct Board {
     device_volts: Vec<f64>,
     /// Nodes that may have another voltage than `device_volts`.
     moved: Vec<NodeId>,
+    /// The devices that answered to the last changes.
+    acted: Vec<usize>,
     /// An empty list for the next answer of a device, so that its memory is used again.
     spare: Vec<Action>,
     chips: Vec<ChipSlot>,
@@ -677,6 +681,7 @@ impl Board {
             devices,
             listeners,
             moved: Vec::new(),
+            acted: Vec::new(),
             spare: Vec::new(),
             device_volts: vec![0.0; node_count],
             chips,
@@ -1126,6 +1131,7 @@ impl Board {
     }
 
     fn sync_device_inputs(&mut self) -> bool {
+        self.acted.clear();
         if self.moved.is_empty() {
             return false;
         }
@@ -1152,7 +1158,10 @@ impl Board {
                     actions: &mut actions,
                 };
                 self.devices[device].device.input(&mut context, node, self.volts[node]);
-                acted |= !actions.is_empty();
+                if !actions.is_empty() {
+                    acted = true;
+                    self.acted.push(device);
+                }
                 self.apply_device_actions(device, actions);
             }
         }
@@ -1264,6 +1273,7 @@ impl Board {
     fn settle(&mut self) -> Result<(), String> {
         self.faults_due();
         self.work.moments += 1;
+        let mut restless = BTreeSet::new();
         for round in 0..ROUNDS {
             self.work.rounds += 1;
             self.process_chip_events();
@@ -1278,6 +1288,9 @@ impl Board {
             self.solve(self.t)?;
             let inputs_changed = self.sync_inputs();
             let devices_changed = self.sync_device_inputs();
+            if round + NAMED >= ROUNDS {
+                restless.extend(self.acted.iter().copied());
+            }
             for index in 0..self.chips.len() {
                 let slot = &mut self.chips[index];
                 if (inputs_changed || slot.scripted) && slot.chip.wake() <= self.t {
@@ -1295,8 +1308,17 @@ impl Board {
                 return Ok(());
             }
         }
+        let names: Vec<_> = restless
+            .iter()
+            .map(|&device| self.design.parts[self.devices[device].part].id.as_str())
+            .collect();
+        let who = if names.is_empty() {
+            String::new()
+        } else {
+            format!(" (still changing: {})", names.join(", "))
+        };
         Err(format!(
-            "the circuit does not come to rest at {} s",
+            "the circuit does not come to rest at {} s{who}",
             self.t as f64 * 1e-12
         ))
     }

@@ -279,3 +279,29 @@ fn campaigns_do_not_depend_on_workers() {
     // Every fault gets an answer.
     assert!(one["count"]["error"].is_null(), "{}", one["count"]);
 }
+
+/// A light and the display with their ground joint broken: each stays off, and the circuit of
+/// the whole console comes to rest.
+#[test]
+fn a_part_without_its_ground_stays_off() {
+    let copper = include_bytes!("../fixtures/console/console.kicad_pcb").to_vec();
+    for (part, pin) in [("D9", "3"), ("M1", "1")] {
+        let settings = json!({
+            "board": "console.kicad_pcb",
+            "parts": {
+                "BT1": {"kind": "battery", "mah": 2000, "soc": 0.8},
+                "U1.MCU": {"kind": "mcu", "chip": "script", "script": "amps 0.03"},
+            },
+            "faults": [{"kind": "open", "part": part, "pin": pin}],
+        });
+        let files = [
+            ("console.kicad_pcb".to_string(), copper.clone()),
+            ("project.json".to_string(), settings.to_string().into_bytes()),
+        ];
+        let mut session = Session::open(&files, &board::chips::registry).unwrap();
+        session.command(&json!({"part": "SW9", "do": "press"})).unwrap();
+        session.run(0.002).unwrap_or_else(|error| panic!("{part}: {error}"));
+        let supply = session.board.net_volts("+3V3");
+        assert!(supply.is_some_and(|volts| volts > 3.0), "{part}: {supply:?}");
+    }
+}
