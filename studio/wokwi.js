@@ -170,6 +170,9 @@ const EYE = { size: [174, 62], pins: Object.fromEntries('VCC GND DO AO'.split(' 
 const NTC = { size: [136, 72], pins: Object.fromEntries('GND VCC OUT'.split(' ').map((name, i) => [name, [4, 26 + i * PITCH]])), shape: 'ntc' };
 const PIR = { size: [91, 100], pins: line('VCC OUT GND', 36, 96), shape: 'motion' };
 const RELAY = { size: [138, 70], pins: { VCC: [4, 25], GND: [4, 34.6], IN: [4, 44.2], NC: [134, 21], COM: [134, 35], NO: [134, 49] }, shape: 'relay' };
+// The GY-521 board of the motion sensor, and the clock board with its coin cell.
+const IMU = { size: [86, 68], pins: line('INT AD0 XCL XDA SDA SCL GND VCC', 9.4, 5), shape: 'imu' };
+const RTC = { size: [116, 84], pins: Object.fromEntries('GND 5V SDA SCL SQW'.split(' ').map((name, i) => [name, [4, 23 + i * PITCH]])), shape: 'rtc' };
 /** A chip on its side: pins 1 to 8 below from the left, 9 to 16 above from the right. */
 const HC595 = { size: [82, 42], pins: { ...line('Q1 Q2 Q3 Q4 Q5 Q6 Q7 GND', 7.4, 40), ...line('VCC Q0 DS OE STCP SHCP MR Q7S', 7.4, 2) }, shape: 'dip' };
 const DIP = { size: [84, 54], pins: { ...line('1a 2a 3a 4a 5a 6a 7a 8a', 8.4, 52), ...line('1b 2b 3b 4b 5b 6b 7b 8b', 8.4, 2) }, shape: 'switches' };
@@ -213,6 +216,8 @@ const KINDS = {
   'wokwi-ntc-temperature-sensor': NTC,
   'wokwi-pir-motion-sensor': PIR,
   'wokwi-relay-module': RELAY,
+  'wokwi-mpu6050': IMU,
+  'wokwi-ds1307': RTC,
   'wokwi-74hc595': HC595,
   'wokwi-dip-switch-8': DIP,
   'wokwi-led-bar-graph': BAR,
@@ -435,11 +440,27 @@ export const SLIDERS = {
   ntc: [{ do: 'temp', label: 'temperature', min: -24, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 }],
   // Light is felt by its power of ten.
   light: [{ do: 'lux', label: 'light', min: 0.1, max: 100000, step: 0.05, unit: 'lux', attr: 'lux', start: 500, powers: true }],
+  // The state of the motion sensor has the names of its commands. The ranges are those it starts with.
+  imu: [
+    ...['X', 'Y', 'Z'].map(axis => ({ do: `accel${axis}`, label: `acceleration ${axis}`, min: -2, max: 2, step: 0.01, unit: 'g', attr: `accel${axis}`, start: axis === 'Z' ? 1 : 0 })),
+    ...['X', 'Y', 'Z'].map(axis => ({ do: `rotation${axis}`, label: `rotation ${axis}`, min: -250, max: 250, step: 1, unit: '°/s', attr: `rotation${axis}`, start: 0 })),
+    { do: 'temp', label: 'temperature', min: -40, max: 85, step: 0.1, unit: '°C', attr: 'temperature', start: 24 },
+  ],
   dht: [
     { do: 'temp', label: 'temperature', min: -40, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 },
     { do: 'humidity', label: 'humidity', min: 0, max: 100, step: 0.1, unit: '%', attr: 'humidity', start: 40 },
   ],
 };
+
+/**
+ * The clocks that start at the time of this computer, as `[id, time]`: those without an `initTime`
+ * of their own. The engine itself knows no time of day, so the page tells it.
+ */
+export function clockStarts(diagram, now) {
+  const two = n => String(n).padStart(2, '0');
+  const time = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}T${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`;
+  return diagram.parts.filter(p => p.type === 'wokwi-ds1307' && String(p.attrs.initTime || 'now').trim() === 'now').map(p => [p.id, time]);
+}
 
 /** Angle of a knob for a place between 0 and 1, and back; it turns 270 degrees. */
 export const knobAngle = at => -135 + 270 * at;

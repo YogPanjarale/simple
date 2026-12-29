@@ -6,6 +6,7 @@ mod charge;
 mod contacts;
 mod dht;
 mod display;
+mod ds1307;
 mod encoder;
 mod fan;
 mod fat;
@@ -13,6 +14,7 @@ mod heat;
 mod i2c;
 mod keypad;
 mod lcd;
+mod mpu6050;
 mod onewire;
 mod power;
 mod rgb;
@@ -303,6 +305,8 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| terminal::make(spec, part))
         .or_else(|| tmc2209::make(spec, part))
         .or_else(|| transceiver::make(spec, part))
+        .or_else(|| ds1307::make(spec, part))
+        .or_else(|| mpu6050::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

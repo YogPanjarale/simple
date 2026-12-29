@@ -580,10 +580,11 @@ impl Board {
         let node_count = design.nodes.len();
         let mut parents: Vec<_> = (0..node_count).collect();
         for element in &elements {
-            let nodes = element.nodes();
-            for pair in nodes.windows(2) {
-                if pair[0] != ground && pair[1] != ground {
-                    join(&mut parents, pair[0], pair[1]);
+            // Ground joins nothing. An element with ground at its middle pin still joins the others.
+            let mut nodes = element.nodes().into_iter().filter(|node| *node != ground);
+            if let Some(first) = nodes.next() {
+                for other in nodes {
+                    join(&mut parents, first, other);
                 }
             }
         }
@@ -717,6 +718,13 @@ impl Board {
             board.queue_chip_output(index);
         }
         board.run(0)?;
+        // Straps have a level only now that the board stands.
+        for (part, address) in &mut i2c_devices {
+            let strap = board.placed[*part]
+                .at
+                .and_then(|at| board.devices[at].device.i2c_strap());
+            address.address |= strap.is_some_and(|node| board.volts(node) >= 1.0) as u8;
+        }
         board.check_i2c(&i2c_devices);
         Ok(board)
     }
