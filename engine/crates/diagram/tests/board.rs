@@ -211,6 +211,22 @@ fn servo_distance_climate_and_keypad_are_simulated() {
     assert_eq!(states["keys1"]["held"], "3");
 }
 
+#[test]
+fn text_displays_with_both_kinds_of_pins() {
+    let imported = with_c3(
+        r#"{"id":"lcd1","type":"wokwi-lcd1602","attrs":{"pins":"i2c"}},{"id":"lcd2","type":"wokwi-lcd2004"}"#,
+        r#"["lcd1:GND","esp:GND.1","",[]],["lcd1:VCC","esp:5V.1","",[]],["lcd1:SDA","esp:4","",[]],["lcd1:SCL","esp:5","",[]],
+           ["lcd2:VSS","esp:GND.1","",[]],["lcd2:VDD","esp:5V.1","",[]],["lcd2:RS","esp:6","",[]],["lcd2:E","esp:7","",[]]"#,
+    );
+    assert_eq!(
+        line(&imported, "lcd1"),
+        "lcd1 LCD1602 Symbol=Display_Character:HD44780: GND=GND VCC=5V SDA=GPIO4 SCL=GPIO5"
+    );
+    let states = open(&imported).states();
+    assert_eq!(states["lcd1"]["lines"].as_array().unwrap().len(), 2);
+    assert_eq!(states["lcd2"]["lines"][3], " ".repeat(20));
+}
+
 /// Their models are not in this copy of the board crate yet, so only the text is looked at.
 #[test]
 fn switch_buzzer_and_neopixel_are_written_for_their_models() {

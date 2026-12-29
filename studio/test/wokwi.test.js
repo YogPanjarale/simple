@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { SLIDERS, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
-import { SHAPES, bands } from '../looks.js';
+import { SHAPES, bands, lcdRows } from '../looks.js';
 import { drawBench } from '../bench.js';
 import { PROJECTS } from '../projects.js';
 
@@ -202,4 +202,37 @@ test('keys are held by pointer and keyboard; sensors get their sliders', () => w
   assert.deepEqual(sliders.map(s => `${s.id} ${s.do} ${s.value}`).sort(), ['h humidity 40', 'h temp -5', 's distance 400']);
   assert.deepEqual(SLIDERS.dht.map(s => [s.min, s.max]), [[-40, 80], [0, 100]]);
   assert.deepEqual([SLIDERS.sonar[0].min, SLIDERS.sonar[0].max], [2, 400]);
+}));
+
+test('character displays have their pins and size', () => {
+  const [full, wires] = lay([{ id: 'a', type: 'wokwi-lcd1602' }, { id: 'b', type: 'wokwi-lcd2004', attrs: { pins: 'i2c' } }]);
+  assert.deepEqual(Object.keys(full.pins), 'VSS VDD V0 RS RW E D0 D1 D2 D3 D4 D5 D6 D7 A K'.split(' '));
+  assert.deepEqual(Object.keys(wires.pins), ['GND', 'VCC', 'SDA', 'SCL']);
+  assert.deepEqual([full.columns, full.lines, wires.columns, wires.lines], [16, 2, 20, 4]);
+  assert.ok(Object.values(full.pins).every(([x]) => x < full.size[0]));
+});
+
+test('characters are made of dots, and only changed cells are drawn again', () => withDocument(() => {
+  assert.deepEqual(lcdRows(65), [14, 17, 17, 17, 31, 17, 17, 0]);
+  assert.deepEqual(lcdRows(0xff), Array(8).fill(31));
+  assert.deepEqual(lcdRows(9, [[], [1, 2, 3, 4, 5, 6, 7, 255]]), [1, 2, 3, 4, 5, 6, 7, 31]);
+  assert.deepEqual(lcdRows(200), Array(8).fill(0));
+  for (let code = 33; code < 127; code++) assert.ok(lcdRows(code).some(Boolean), String(code));
+
+  const [part] = lay([{ id: 'l', type: 'wokwi-lcd1602' }]), g = element('g');
+  const update = SHAPES.lcd(part, g);
+  let drawnAgain = 0;
+  for (const path of all(g).filter(e => e.tag === 'path')) {
+    const set = path.setAttribute;
+    path.setAttribute = (name, value) => { drawnAgain++; set(name, value); };
+  }
+  const state = { on: true, light: true, glyphs: [[31]], lines: [`Hi 21${String.fromCharCode(0xdf)}C`.padEnd(16), '\0'.padEnd(16)] };
+  update({ state });
+  // H i 2 1, degree, C and the program's own character.
+  assert.equal(drawnAgain, 7);
+  update({ state });
+  assert.equal(drawnAgain, 7);
+  assert.equal(g.getAttribute('aria-label'), 'l, display: Hi 21\u00b0C / ?');
+  update({ state: { ...state, on: false } });
+  assert.equal(drawnAgain, 14);
 }));

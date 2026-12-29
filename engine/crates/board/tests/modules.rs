@@ -1,4 +1,4 @@
-//! Small modules that people wire to a board: servo, distance sensor, keypad.
+//! Small modules that people wire to a board: servo, distance sensor, keypad, text display.
 
 use board::{Design, Session, Sidecar};
 use serde_json::{Value, json};
@@ -6,7 +6,7 @@ use silicon::chip::Chip;
 use std::collections::BTreeMap;
 
 const POWER: &str = "V1 5V Symbol=Simulation_SPICE:VDC: 1=5V 2=GND\nV2 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
-                     U1 script: VDD=3V3 GND=GND IO2=P2 IO3=P3 IO4=P4 IO5=P5\n";
+                     U1 script: VDD=3V3 GND=GND IO2=P2 IO3=P3 IO4=P4 IO5=P5 IO6=P6 IO7=P7\n";
 
 fn no_chips(_name: &str) -> Option<Box<dyn Chip>> {
     None
@@ -98,4 +98,109 @@ fn a_keypad_joins_a_row_and_a_column() {
         act(&mut session, "K1", "press", json!("A")).is_err(),
         "three columns have no A"
     );
+}
+
+/// One transfer: RS on pin 6, E on pin 7, the data on pins 2 to 5 as D4 to D7.
+fn nibble(script: &mut String, character: bool, half: u8) {
+    script.push_str(&format!("out 6 {}\n", character as u8));
+    for bit in 0..4 {
+        script.push_str(&format!("out {} {}\n", 2 + bit, half >> bit & 1));
+    }
+    script.push_str("out 7 1\nwait 1us\nout 7 0\nwait 1us\n");
+}
+
+fn send(script: &mut String, character: bool, byte: u8) {
+    nibble(script, character, byte >> 4);
+    nibble(script, character, byte & 15);
+    let wait = if character || byte > 3 { "40us" } else { "2ms" };
+    script.push_str(&format!("wait {wait}\n"));
+}
+
+/// The start of figure 24 of the HD44780U data sheet, with four data lines.
+fn begin() -> String {
+    let mut script = "wait 50ms\n".to_string();
+    for (half, wait) in [(3, "4.5ms"), (3, "150us"), (3, "150us"), (2, "150us")] {
+        nibble(&mut script, false, half);
+        script.push_str(&format!("wait {wait}\n"));
+    }
+    for command in [0x28, 0x08, 0x01, 0x06, 0x0c] {
+        send(&mut script, false, command);
+    }
+    script
+}
+
+fn text_display(script: &str) -> Session {
+    let mut session = session(
+        "M1 LCD1602: VSS=GND VDD=5V RS=P6 RW=GND E=P7 D4=P2 D5=P3 D6=P4 D7=P5 A=5V K=GND",
+        script,
+    );
+    session.run(0.12).unwrap();
+    session
+}
+
+#[test]
+fn a_text_display_shows_what_it_is_sent() {
+    let mut script = begin();
+    for byte in *b"Hello" {
+        send(&mut script, true, byte);
+    }
+    // An own character, then the second line with it.
+    send(&mut script, false, 0x48);
+    for row in [0, 10, 31, 31, 14, 4, 0, 0] {
+        send(&mut script, true, row);
+    }
+    send(&mut script, false, 0xc0);
+    for byte in *b"I \x01 2" {
+        send(&mut script, true, byte);
+    }
+    let session = text_display(&script);
+    let state = session.states()["M1"].clone();
+    assert_eq!(state["lines"], json!(["Hello           ", "I \u{1} 2           "]));
+    assert_eq!(state["glyphs"][1], json!([0, 10, 31, 31, 14, 4, 0, 0]));
+    assert_eq!((&state["on"], &state["light"]), (&json!(true), &json!(true)));
+    let busy = session.board.findings.iter().find(|finding| finding.code == "lcd-busy");
+    assert!(busy.is_none(), "{busy:?}");
+
+    // Shifted one place to the left.
+    send(&mut script, false, 0x18);
+    assert_eq!(text_display(&script).states()["M1"]["lines"][0], "ello            ");
+}
+
+#[test]
+fn a_text_display_that_is_not_waited_for_is_noticed() {
+    let mut script = begin();
+    nibble(&mut script, false, 0);
+    nibble(&mut script, false, 1);
+    send(&mut script, true, b'A');
+    let session = text_display(&script);
+    assert!(session.board.findings.iter().any(|finding| finding.code == "lcd-busy"));
+}
+
+/// The same behind a PCF8574: every half is written with E high, then with E low.
+#[test]
+fn a_text_display_on_i2c() {
+    let mut bytes = Vec::new();
+    let mut half = |character: bool, half: u8| {
+        let port = half << 4 | 8 | character as u8;
+        bytes.push(vec![port | 4, port]);
+    };
+    for start in [3, 3, 3, 2, 2, 8, 0, 12] {
+        half(false, start);
+    }
+    for byte in *b"Hi" {
+        half(true, byte >> 4);
+        half(true, byte & 15);
+    }
+    let mut script = "wait 50ms\n".to_string();
+    for pair in bytes {
+        script.push_str(&format!(
+            "i2c 4 5 100k 0x27 w {:02x} {:02x}\nwait 5ms\n",
+            pair[0], pair[1]
+        ));
+    }
+    let mut session = session("M1 LCD1602 I2C: VCC=5V GND=GND SCL=P4 SDA=P5", &script);
+    session.run(0.15).unwrap();
+    let state = session.states()["M1"].clone();
+    assert_eq!(state["lines"][0], "Hi              ");
+    assert_eq!(state["light"], true);
 }

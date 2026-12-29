@@ -89,6 +89,26 @@ fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
             &["CS"],
         ],
         "wokwi-ds18b20" | "board-ds18b20" => &[&["GND"], &["DQ"], &["VCC"]],
+        "wokwi-lcd1602" | "wokwi-lcd2004" => &[
+            &["VSS", "GND"],
+            &["VDD", "VCC"],
+            &["V0"],
+            &["RS"],
+            &["RW"],
+            &["E"],
+            &["D0"],
+            &["D1"],
+            &["D2"],
+            &["D3"],
+            &["D4"],
+            &["D5"],
+            &["D6"],
+            &["D7"],
+            &["A"],
+            &["K"],
+            &["SDA"],
+            &["SCL"],
+        ],
         "wokwi-servo" => &[&["GND"], &["V+"], &["PWM"]],
         "wokwi-hc-sr04" => &[&["VCC"], &["TRIG"], &["ECHO"], &["GND"]],
         "wokwi-dht22" => &[&["VCC"], &["SDA"], &["NC"], &["GND"]],
@@ -587,6 +607,21 @@ impl<'a> Translation<'a> {
                 self.write(&name, "DHT22", "Sensor:DHT22", &pins, json!({"kind": "dht"}));
                 self.starts_at(part, "temperature", "temp");
                 self.starts_at(part, "humidity", "humidity");
+            }
+            "wokwi-lcd1602" | "wokwi-lcd2004" => {
+                let (columns, rows) = if part.kind == "wokwi-lcd2004" { (20, 4) } else { (16, 2) };
+                let mut settings = json!({"kind": "lcd", "cols": columns, "rows": rows});
+                let names: &[&str] = if attribute("pins") == Some("i2c") {
+                    settings["addr"] = json!(attribute("i2cAddress").unwrap_or("0x27"));
+                    &["GND", "VCC", "SDA", "SCL"]
+                } else {
+                    &[
+                        "VSS", "VDD", "RS", "RW", "E", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "A", "K",
+                    ]
+                };
+                let pins: Vec<_> = names.iter().map(|&pin| (pin, self.net(part, pin))).collect();
+                let value = if rows == 4 { "LCD2004" } else { "LCD1602" };
+                self.write(&name, value, "Display_Character:HD44780", &pins, settings);
             }
             "wokwi-membrane-keypad" => {
                 let columns = if attribute("columns") == Some("3") { 3 } else { 4 };

@@ -50,8 +50,8 @@ Studio does not compile: with source code alone it draws the diagram and says
 what is missing. A forgotten file can be added afterwards.
 
 Simulated: LED, resistor, push button, slide switch, buzzer, potentiometer,
-NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, breadboards,
-Pi Pico, ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. The sensors have sliders below
+NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
+LCD2004, breadboards, Pi Pico, ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. The sensors have sliders below
 the drawing. Every other part is drawn as a dashed box and named under
 Findings.
 

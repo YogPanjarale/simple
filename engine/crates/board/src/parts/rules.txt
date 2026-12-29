@@ -81,3 +81,7 @@ dht | *DHT22* *AM2302* | type=dht22 min=3.3 max=5.5 | 1=VDD 2=DATA 3=NC 4=GND | 
 dht | *DHT11* | type=dht11 min=3 max=5.5 | 1=VDD 2=DATA 3=NC 4=GND | DHT11 data sheet
 keypad | *Keypad*4x4* *4x4*Keypad* | rows=4 cols=4 | | membrane keypad, no data sheet
 keypad | *Keypad*4x3* *3x4*Keypad* | rows=4 cols=3 | | membrane keypad, no data sheet
+lcd | *LCD*2004*I2C* *2004A*I2C* | cols=20 rows=4 addr=0x27 | | HD44780U data sheet table 6, PCF8574 data sheet
+lcd | *LCD*1602*I2C* *1602A*I2C* | cols=16 rows=2 addr=0x27 | | HD44780U data sheet table 6, PCF8574 data sheet
+lcd | *2004A* *LCD*2004* | cols=20 rows=4 | | HD44780U data sheet table 6
+lcd | *LCD*1602* *1602A* *HD44780* s:Display_Character:WC1602* s:Display_Character:RC1602* | cols=16 rows=2 | | HD44780U data sheet table 6
