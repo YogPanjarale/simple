@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pickBoard } from '../wokwi.js';
-import { playText, stepStates, stepText } from '../steps.js';
+import { coverageText, playText, stepStates, stepText } from '../steps.js';
 
 const fixtures = new URL('../../engine/crates/board/fixtures/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, fixtures), 'utf8'));
@@ -35,4 +35,18 @@ test('the script goes to the engine with the board', () => {
   const file = name => ({ name, bytes: new TextEncoder().encode('{}') });
   const { files } = pickBoard(['k/a.kicad_pcb', 'k/test.json', 'k/other.json', 'k/a.bin'].map(file));
   assert.deepEqual(files.map(({ name }) => name), ['k/a.kicad_pcb', 'k/test.json', 'k/a.bin']);
+});
+
+test('what a script leaves unchecked is put into words', () => {
+  assert.equal(coverageText(undefined), null);
+  const none = { checked: [], volts: {}, used: [], never: [], no_behaviour: ['J1'] };
+  assert.equal(coverageText(none), null);
+  assert.equal(coverageText({ ...none, checked: ['D1'] }).summary, 'An expectation names every part');
+  const some = coverageText({ checked: ['U2'], volts: { R2: ['3V3', 'BTN'] }, used: ['SW1'], never: ['R1', 'D1'], no_behaviour: [] });
+  assert.equal(some.summary, 'Left unchecked: 4 of 5 parts are named by no expectation');
+  assert.deepEqual(some.lines, [
+    'Never looked at: D1, R1',
+    'Operated, but nothing is expected of them: SW1',
+    'Seen only through the voltage of a net: R2 (3V3, BTN)',
+  ]);
 });

@@ -6,7 +6,7 @@ import { applySnapshot, cause, createView, echoes, findingText, formatMilliamps,
 import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
 import { drawPcb, supplyOf, withSupply } from './pcb.js';
-import { playText, stepStates, stepText } from './steps.js';
+import { coverageText, playText, stepStates, stepText } from './steps.js';
 import { needsRom, pickBoard, pickFiles, wanted } from './wokwi.js';
 
 const $ = id => document.getElementById(id);
@@ -392,10 +392,18 @@ function showScript() {
   $('script-section').hidden = false;
   $('script-name').textContent = describe.script.name ?? '';
   $('play-text').textContent = '';
+  $('coverage').hidden = true;
+  $('coverage').open = false;
   $('steps').replaceChildren(...describe.script.steps.map(step => make('li', stepText(step))));
 }
 
 function showPlay(play) {
+  const left = coverageText(play.coverage);
+  if (left && $('coverage').hidden) {
+    $('coverage-summary').textContent = left.summary;
+    $('coverage-lines').replaceChildren(...left.lines.map(line => make('li', line)));
+    $('coverage').hidden = false;
+  }
   const words = playText(play);
   if ($('play-text').textContent !== words) $('play-text').textContent = words;
   stepStates(describe.script, play).forEach(({ mark, why }, index) => {

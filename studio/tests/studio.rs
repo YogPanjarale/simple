@@ -246,12 +246,12 @@ fn an_import_says_what_it_cannot_do() {
         .contains("diagram.json"));
 
     let more = format!(
-        r#"{{"parts":[{esp},{{"id":"arm","type":"wokwi-servo"}},{{"id":"bz1","type":"wokwi-buzzer"}}],
-            "connections":[["arm:PWM","esp:4","",[]],["bz1:1","esp:5","",[]],["bz1:2","esp:GND.1","",[]]]}}"#
+        r#"{{"parts":[{esp},{{"id":"arm","type":"wokwi-stepper-motor"}},{{"id":"bz1","type":"wokwi-buzzer"}}],
+            "connections":[["arm:A-","esp:4","",[]],["bz1:1","esp:5","",[]],["bz1:2","esp:GND.1","",[]]]}}"#
     );
     let mut engine = open(&more, &["a.bin"]).unwrap();
     let missing = engine.describe()["imported"]["missing"].to_string();
-    assert!(missing.contains("arm (wokwi-servo)"), "{missing}");
+    assert!(missing.contains("arm (wokwi-stepper-motor)"), "{missing}");
     // A buzzer is either simulated or named, whatever this copy of the engine has.
     let sounds = engine.snapshot()["parts"].get("bz1").is_some();
     assert_ne!(sounds, missing.contains("bz1 (wokwi-buzzer)"), "{missing}");
