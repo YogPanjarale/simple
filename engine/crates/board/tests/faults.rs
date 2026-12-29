@@ -1,7 +1,7 @@
 //! Deliberate defects, scripts and campaigns on a board with a scripted chip.
 
 use board::faults::propose;
-use board::script::{campaign, run};
+use board::script::{Play, campaign, run};
 use board::{Design, Session, Sidecar};
 use serde_json::{Value, json};
 use silicon::chip::Chip;
@@ -68,6 +68,28 @@ fn codes(session: &Session) -> Vec<&'static str> {
         .map(|finding| finding.code)
         .filter(|code| *code != "console")
         .collect()
+}
+
+/// A page plays the script in small pieces and sees the same.
+#[test]
+fn a_script_in_pieces_ends_the_same() {
+    let whole = with(&[]).0;
+    let mut session = open(&[]).unwrap();
+    let mut play = Play::new(&test()).unwrap();
+    let mut pieces = 0;
+    while !play.finished() {
+        let until = session.board.t + 300_000_000;
+        play.run(&mut session, until).unwrap();
+        assert!(session.board.t <= until);
+        pieces += 1;
+    }
+    let result = play.result(&session);
+    assert!(pieces > 20, "{pieces}");
+    assert_eq!(result["passed"], true, "{result}");
+    assert_eq!(
+        result["steps"].as_array().unwrap().len(),
+        whole["steps"].as_array().unwrap().len()
+    );
 }
 
 #[test]

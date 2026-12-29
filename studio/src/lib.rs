@@ -1,5 +1,6 @@
 //! Board sessions for the local Studio page and its web worker.
 
+use board::script::Play;
 use board::Session;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -30,6 +31,10 @@ pub struct Engine {
     imported: Value,
     /// For the page: how a KiCad board looks.
     pcb: Value,
+    /// The project's test script, and how far it is played.
+    script: Value,
+    play: Option<Play>,
+    stopped: Option<String>,
 }
 
 impl Engine {
@@ -58,11 +63,15 @@ impl Engine {
             pcb = kicad::look(&copper, &session, &project.files);
         }
         load::prepare(&mut session, &project.files)?;
+        let script = script(&project.files)?;
         Ok(Self {
             session,
             next_finding: 0,
             imported,
             pcb,
+            script,
+            play: None,
+            stopped: None,
         })
     }
 
@@ -74,14 +83,30 @@ impl Engine {
         if !self.pcb.is_null() {
             describe["pcb"] = self.pcb.clone();
         }
+        if !self.script.is_null() {
+            describe["script"] = self.script.clone();
+        }
         describe
     }
 
     pub fn run(&mut self, seconds: f64) -> Result<(), String> {
-        self.session.run(seconds)
+        let Some(play) = self.play.as_mut().filter(|_| self.stopped.is_none()) else {
+            return self.session.run(seconds);
+        };
+        let start = self.session.board.t;
+        let until = start + (seconds.clamp(0.0, 1e6) * 1e12) as u64;
+        // A mistake in the script ends the script, not the board.
+        self.stopped = play.run(&mut self.session, until).err();
+        let left = until.saturating_sub(self.session.board.t);
+        self.session.run(left as f64 * 1e-12)
     }
 
     pub fn command(&mut self, command: &Value) -> Result<Value, String> {
+        if command["do"] == "play" {
+            self.play = Some(Play::new(&self.script)?);
+            self.stopped = None;
+            return Ok(Value::Null);
+        }
         self.session.command(command)
     }
 
@@ -94,6 +119,12 @@ impl Engine {
         let mut snapshot = self.session.snapshot();
         if let Some(snapshot) = snapshot.as_object_mut() {
             snapshot.remove("console");
+        }
+        if let Some(play) = &self.play {
+            snapshot["play"] = play.result(&self.session);
+            if let Some(error) = &self.stopped {
+                snapshot["play"]["error"] = json!(error);
+            }
         }
         for state in snapshot["parts"]
             .as_object_mut()
@@ -171,6 +202,17 @@ impl Engine {
             rgb,
         }))
     }
+}
+
+/// The script in `test.json`, if the project has one.
+fn script(files: &[(String, Vec<u8>)]) -> Result<Value, String> {
+    let named = |name: &str| name.rsplit(['/', '\\']).next() == Some("test.json");
+    let Some((name, bytes)) = files.iter().find(|(name, _)| named(name)) else {
+        return Ok(Value::Null);
+    };
+    let script = serde_json::from_slice(bytes).map_err(|error| format!("{name}: {error}"))?;
+    Play::new(&script).map_err(|error| format!("{name}: {error}"))?;
+    Ok(script)
 }
 
 fn uart_byte(text: &str) -> Option<(u8, u8)> {

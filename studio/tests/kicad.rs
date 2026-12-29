@@ -89,3 +89,46 @@ fn two_boards_are_a_question_and_a_broken_one_names_its_line() {
     )]));
     assert!(broken.err().unwrap().starts_with("a.kicad_pcb: "));
 }
+
+/// The page plays a script in small pieces, and a mistake in it does not stop the board.
+#[test]
+fn a_run_through_is_played() {
+    let open = |script: Value| {
+        let fixtures = root().join("../engine/crates/board/fixtures/console");
+        let board = std::fs::read(fixtures.join("console-fixed.kicad_pcb")).unwrap();
+        Engine::open(Project {
+            id: "own".into(),
+            files: vec![
+                ("my/board.kicad_pcb".into(), board),
+                ("my/test.json".into(), script.to_string().into_bytes()),
+            ],
+            rom: None,
+        })
+    };
+    let steps = json!([
+        {"press": "SW9"},
+        {"expect": {"within": "50ms", "volts": {"+3V3": [3.2, 3.4]}}},
+        {"release": "SW9"},
+    ]);
+    let mut engine = open(json!({ "steps": steps })).unwrap();
+    assert_eq!(engine.describe()["script"]["steps"], steps);
+    engine.run(0.002).unwrap();
+    assert!(engine.snapshot()["play"].is_null());
+    engine.command(&json!({"do": "play"})).unwrap();
+    for _ in 0..40 {
+        engine.run(0.002).unwrap();
+    }
+    let snapshot = engine.snapshot();
+    assert_eq!(snapshot["play"]["passed"], true, "{}", snapshot["play"]);
+    assert_eq!(snapshot["play"]["steps"].as_array().unwrap().len(), 3);
+    assert!((snapshot["t"].as_f64().unwrap() - 0.082).abs() < 1e-9);
+
+    let mut engine = open(json!({"steps": [{"press": "SW99"}]})).unwrap();
+    engine.command(&json!({"do": "play"})).unwrap();
+    engine.run(0.002).unwrap();
+    engine.run(0.002).unwrap();
+    let snapshot = engine.snapshot();
+    assert!(snapshot["play"]["error"].as_str().unwrap().contains("SW99"));
+    assert!((snapshot["t"].as_f64().unwrap() - 0.004).abs() < 1e-9);
+    assert!(open(json!({"steps": 5})).is_err());
+}

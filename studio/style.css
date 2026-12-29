@@ -136,6 +136,14 @@ pre { margin: 0 0 8px; padding: 8px 10px; max-height: 220px; overflow: auto; bor
 .send { display: flex; gap: 8px; margin-bottom: 12px; }
 .send input { flex: 1; font: 14px ui-monospace, Consolas, monospace; min-height: 44px; padding: 6px 10px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 h3 { margin: 0 0 4px; font-size: 13px; color: var(--quiet); font-weight: 600; }
+#steps { margin: 12px 0 0; padding: 0; list-style: none; }
+#steps li { padding: 6px 0 6px 28px; position: relative; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#steps li::before { position: absolute; left: 4px; font-weight: 600; }
+#steps .ok::before { content: '\2713' / 'passed'; }
+#steps .failed::before { content: '\2717' / 'failed'; color: var(--bad); }
+#steps .now::before { content: '\25B8' / 'now'; }
+#steps .now { font-weight: 600; }
+#steps small { display: block; color: var(--bad); }
 #findings li, #notes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 #findings small, #notes small { display: block; color: var(--quiet); }
 #findings .Error strong { color: var(--bad); }

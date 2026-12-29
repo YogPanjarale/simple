@@ -5,6 +5,7 @@ import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight
 import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
 import { drawPcb, supplyOf, withSupply } from './pcb.js';
+import { playText, stepStates, stepText } from './steps.js';
 import { needsRom, pickBoard, pickFiles, wanted } from './wokwi.js';
 
 const $ = id => document.getElementById(id);
@@ -29,6 +30,8 @@ let chosen = null, loaded = null, rom = null, open = false, running = false;
 let imported = null;
 /** Shows the state of the KiCad board on screen, and which side it is seen from. */
 let updatePcb = null, back = false;
+/** The run-through starts as soon as the fresh board is there. */
+let playNext = false;
 /** Pictures of the displays, for when the board is turned over. */
 let pictures = new Map();
 /** Files the person gave, so that a forgotten one can be added later. */
@@ -43,6 +46,11 @@ const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
     build(message.snapshot);
     show(message);
     setRunning(false, 'Ready. Press Run.');
+    if (playNext) {
+      engine.command(undefined, 'play');
+      engine.run();
+    }
+    playNext = false;
   },
   snapshot: show,
   state(message) { setRunning(message.running); },
@@ -75,6 +83,7 @@ function clear() {
   $('error').hidden = true;
   $('text-section').hidden = true;
   $('note-section').hidden = true;
+  $('script-section').hidden = true;
   $('circuit').classList.remove('bench', 'kicad');
   $('board-bar').hidden = true;
   updatePcb = null;
@@ -91,6 +100,7 @@ function complain(words, status) {
 async function choose(project) {
   chosen = project;
   loaded = null;
+  playNext = false;
   engine.drop();
   for (const button of $('projects').querySelectorAll('button')) button.setAttribute('aria-current', button.dataset.id === project.id);
   $('rom').hidden = !project.needsRom;
@@ -243,6 +253,7 @@ function operate(group, id) {
 
 function build(snapshot) {
   applySnapshot(view, { parts: snapshot.parts });
+  if (describe.script) showScript();
   if (imported) {
     showBench();
     $('board-text').textContent = describe.imported.board;
@@ -298,6 +309,24 @@ function build(snapshot) {
     draw('text', { class: 'small', x: tag.x + 8 * out, y: tag.y + 4, 'text-anchor': tag.side ? 'start' : 'end' }, svg, tag.text);
   }
   for (const words of gaps(describe)) addFinding(words, { severity: 'Note', text: words, where: '' });
+}
+
+function showScript() {
+  $('script-section').hidden = false;
+  $('script-name').textContent = describe.script.name ?? '';
+  $('play-text').textContent = '';
+  $('steps').replaceChildren(...describe.script.steps.map(step => make('li', stepText(step))));
+}
+
+function showPlay(play) {
+  const words = playText(play);
+  if ($('play-text').textContent !== words) $('play-text').textContent = words;
+  stepStates(describe.script, play).forEach(({ mark, why }, index) => {
+    const item = $('steps').children[index];
+    if (item.className === mark) return;
+    item.className = mark;
+    if (why) make('small', why, item);
+  });
 }
 
 /** A line to send to the program, as the serial monitor of a computer does. */
@@ -395,6 +424,7 @@ function show({ snapshot, screens, pace }) {
     addFinding(finding.id, words, words.severity === 'Note' ? 'notes' : 'findings');
   }
   for (const note of snapshot.notes ?? []) addFinding(note, { severity: 'Note', text: note, where: '' });
+  if (snapshot.play) showPlay(snapshot.play);
   const times = timeText(view.t, pace);
   $('t-simulated').textContent = times.simulated;
   $('t-real').textContent = times.real;
@@ -458,9 +488,12 @@ $('turn').addEventListener('click', () => { back = !back; if (describe.pcb) show
 for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change', supply);
 $('run').addEventListener('click', () => { engine.run(); $('pause').disabled = false; $('pause').focus(); });
 $('pause').addEventListener('click', () => { engine.pause(); $('run').disabled = false; $('run').focus(); });
-$('reset').addEventListener('click', () => {
+function reset(play) {
   if (!loaded) return;
+  playNext = play;
   clear();
   setRunning(false, 'Opening the board...');
   engine.reset();
-});
+}
+$('reset').addEventListener('click', () => reset(false));
+$('play').addEventListener('click', () => reset(true));

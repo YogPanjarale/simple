@@ -114,8 +114,8 @@ fn a_note_reaches_the_speaker() {
 // The kit's own program is an Arduino build with code under the LGPL. The tests take it from the
 // folder that the variable `MUSICKIT` names and are skipped without it.
 
-/// The kit with its program, switched on and past its start tune.
-fn playing(program: &str) -> Option<Session> {
+/// The kit with its program, still switched off.
+fn loaded(program: &str) -> Option<Session> {
     let Some(folder) = std::env::var("MUSICKIT").ok().filter(|folder| !folder.is_empty()) else {
         eprintln!("skipped: needs the folder with the kit's program in the variable MUSICKIT");
         return None;
@@ -123,6 +123,12 @@ fn playing(program: &str) -> Option<Session> {
     let program = std::fs::read(format!("{folder}/{program}.bin")).unwrap();
     let mut session = kit(5.0, &[("U2.MCU", json!({}))]);
     session.board.load("U2.MCU", &silicon::elf::raw(&program, 0)).unwrap();
+    Some(session)
+}
+
+/// Switched on and past its start tune.
+fn playing(program: &str) -> Option<Session> {
+    let mut session = loaded(program)?;
     switch(&mut session, 12);
     session.run(6.8).unwrap();
     let text = said(&mut session);
@@ -185,6 +191,25 @@ fn a_finger_plays_and_the_knob_runs_backwards() {
     assert!((12..=45).contains(&best), "{best} cents");
     session.run(0.5).unwrap();
     assert_eq!(chosen(&mut session), "screen -> flipped 180");
+}
+
+fn play(program: &str, steps: usize, passes: bool) {
+    let script: Value = serde_json::from_str(include_str!("../fixtures/musickit/test.json")).unwrap();
+    let Some(mut session) = loaded(program) else { return };
+    let result = board::script::run(&mut session, &script).unwrap();
+    assert_eq!(result["passed"], passes, "{result:#}");
+    assert_eq!(result["steps"].as_array().unwrap().len(), steps);
+}
+
+#[test]
+fn the_script_plays_the_kit() {
+    play("musickit", 16, true);
+}
+
+/// The script describes the kit with its mistake: it stops at the knob.
+#[test]
+fn the_script_notices_the_corrected_program() {
+    play("musickit-fixed", 13, false);
 }
 
 /// The corrected program turns the menu the right way.

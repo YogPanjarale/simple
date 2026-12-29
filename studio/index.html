@@ -18,7 +18,7 @@
   <nav aria-labelledby="h-projects">
     <div id="drop">
       <h2>Your own project</h2>
-      <p>Drop a KiCad or Wokwi folder here, or choose the board (<code>.kicad_pcb</code> or <code>diagram.json</code>) together with the compiled program (.bin, .elf or .uf2).</p>
+      <p>Drop a KiCad or Wokwi folder here, or choose the board (<code>.kicad_pcb</code> or <code>diagram.json</code>) together with the compiled program (.bin, .elf or .uf2). A <code>test.json</code> beside them is a run-through that you can watch.</p>
       <label class="button">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
       <p id="own-files" class="quiet"></p>
     </div>
@@ -47,6 +47,15 @@
         <label><input id="supply-volts" type="number" min="0" max="60" step="0.1" inputmode="decimal"> volts</label>
       </div>
       <svg id="circuit" role="group" aria-label="Circuit" viewBox="0 0 516 60"></svg>
+    </section>
+    <section id="script-section" aria-labelledby="h-script" hidden>
+      <h2 id="h-script">Run-through</h2>
+      <p id="script-name"></p>
+      <div class="bar">
+        <button id="play" type="button">Play from the start</button>
+        <p id="play-text" role="status"></p>
+      </div>
+      <ol id="steps"></ol>
     </section>
     <section id="display-section" aria-labelledby="h-display" hidden>
       <h2 id="h-display">Display</h2>

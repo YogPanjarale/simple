@@ -131,6 +131,18 @@ fn pong_runs_and_the_knob_turns() {
     assert!(codes(&session).is_empty(), "{:?}", session.board.findings);
 }
 
+/// The whole run-through on the board as designed, the way it is played.
+#[test]
+fn the_script_plays_pong() {
+    let Some(folder) = programs() else { return };
+    let (mut session, _) = empty_console("console", 0.8);
+    act(&mut session, "SW9", "release", Value::Null);
+    load(&mut session, &folder, "pong");
+    let script = serde_json::from_str(include_str!("../fixtures/console/test.json")).unwrap();
+    let result = board::script::run(&mut session, &script).unwrap();
+    assert_eq!(result["passed"], true, "{result:#}");
+}
+
 /// Pull-ups to the cell put 3.7 V and more on pins made for 3.6 V.
 #[test]
 fn knob_pull_ups_belong_on_the_chips_supply() {

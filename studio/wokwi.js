@@ -18,7 +18,7 @@ const base = name => name.replaceAll('\\', '/').split('/').pop();
 const text = file => new TextDecoder().decode(file.bytes);
 
 /** Files worth keeping when a whole folder is dropped. */
-export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json)$/.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
+export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
 
 /** The program named in wokwi.toml: `firmware = 'build/app.bin'`, or null. */
 export function tomlFirmware(toml) {
@@ -85,9 +85,10 @@ export function pickBoard(files) {
   const board = files.find(f => BOARD.test(f.name));
   if (!board) return null;
   const settings = files.find(f => base(f.name) === 'project.json');
+  const script = files.find(f => base(f.name) === 'test.json');
   const programs = files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name));
   const others = files.filter(f => f !== board && BOARD.test(f.name));
-  return { files: [board, ...others, settings, ...programs].filter(Boolean), settings, programs, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
+  return { files: [board, ...others, settings, script, ...programs].filter(Boolean), settings, programs, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
 }
 
 export const needsRom = diagram => diagram.parts.some(part => part.type === 'wokwi-pi-pico');
