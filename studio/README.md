@@ -66,10 +66,19 @@ NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
 LCD2004, analog joystick, KY-040 rotary encoder, RGB LED, 7-segment display,
 LED bar, LED ring, DIP switch, NTC and photoresistor modules, PIR motion
 sensor, relay module, 74HC595, slide potentiometer, tilt switch, microSD card,
-MPU-6050 motion sensor, DS1307 clock, breadboards, Pi Pico, ESP32, ESP32-S3,
-ESP32-C3 and ESP32-C6. The sensors have sliders below the drawing. While the
-board runs, a hand reaches through the wires; paused, a wire tells where it
-goes. Every other part is drawn as a dashed box and named under Findings.
+MPU-6050 motion sensor, DS1307 clock, ILI9341 colour TFT (240 x 320, SPI),
+MAX7219 LED matrix modules, WS2812 LED matrix panel, stepper motor, A4988 stepper
+driver, infrared receiver and remote, HX711 with its load cell, breadboards, Pi
+Pico, ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. The sensors have sliders below the
+drawing. While the board runs, a hand reaches through the wires; paused, a wire
+tells where it goes. Every other part is drawn as a dashed box and named under
+Findings.
+
+The A4988 gives the coil currents of its table, without the chopper, and does
+not look at `VMOT`. The remote sends NEC frames without the carrier and repeats
+while a key is held; in a `test.json` that is
+`{"do": {"part": "remote", "do": "press", "value": "1"}}`. The scale counts 420 a
+kilogram at gain 128, ten times a second.
 
 The DS1307 starts at the time of this computer unless its `initTime` says
 otherwise, and then counts simulated time.
@@ -79,6 +88,11 @@ controller, the 10 kohm resistors on its reset and boot pins, the LED on the
 board of the Pico and the DevKit V1, 4.7 kohm pull-ups on a display module, a
 clock module (to 5 V) and a motion sensor module (to its own 3.3 V), and a
 listener on the serial output. The translation is shown as board text.
+
+A `test.json` beside `diagram.json` is a run-through, written as for a KiCad
+board (below). Its names are the ids of the diagram, `id:piece` for a part that
+is several (`rgb:G`, `stick:button`) and `$serialMonitor` for the serial text.
+`volts` takes the nets of the board text. Marks and lists use the same names.
 
 Buttons are pressed with the pointer, with Space or Enter, or with the key that
 the diagram gives them (`"key": "b"`). A potentiometer is turned with the

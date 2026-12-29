@@ -94,7 +94,53 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
         ],
         "wokwi-led-ring" => &[&["GND"], &["VCC"], &["DIN"], &["DOUT"]],
         "wokwi-microsd-card" => &[&["CD"], &["DO"], &["GND"], &["SCK"], &["VCC"], &["DI"], &["CS"]],
+        "wokwi-stepper-motor" => &[&["A-"], &["A+"], &["B+"], &["B-"]],
+        "wokwi-a4988" => &[
+            &["ENABLE"],
+            &["MS1"],
+            &["MS2"],
+            &["MS3"],
+            &["RESET"],
+            &["SLEEP"],
+            &["STEP"],
+            &["DIR"],
+            &["VMOT"],
+            &["GND", "GND.1", "GND.2"],
+            &["VDD"],
+            &["1A"],
+            &["1B"],
+            &["2A"],
+            &["2B"],
+        ],
+        "wokwi-ir-receiver" => &[&["GND"], &["VCC"], &["DAT"]],
+        "wokwi-ir-remote" => &[],
+        // The wires to the load cell are drawn with the part and go nowhere else.
+        "wokwi-hx711" => &[
+            &["VCC"],
+            &["DT"],
+            &["SCK"],
+            &["GND"],
+            &["E+"],
+            &["E-"],
+            &["A+"],
+            &["A-"],
+            &["B+"],
+            &["B-"],
+        ],
         "wokwi-tilt-switch" => &[&["GND"], &["VCC"], &["OUT"]],
+        "wokwi-led-matrix" => &[&["DIN"], &["VDD"], &["VSS"], &["DOUT"]],
+        "wokwi-ili9341" => &[
+            &["VCC"],
+            &["GND"],
+            &["CS"],
+            &["RST"],
+            &["D/C"],
+            &["MOSI"],
+            &["SCK"],
+            &["LED"],
+            &["MISO"],
+        ],
+        "wokwi-max7219-matrix" => &[&["VCC"], &["GND"], &["DIN"], &["CS"], &["CLK"], &["DOUT"]],
         "wokwi-ntc-temperature-sensor" => &[&["GND"], &["OUT"], &["VCC"]],
         "wokwi-photoresistor-sensor" => &[&["VCC"], &["GND"], &["DO"], &["AO"]],
         "wokwi-pir-motion-sensor" => &[&["VCC"], &["OUT"], &["GND"]],
@@ -293,6 +339,73 @@ impl Translation<'_> {
                 self.write(&name, "microSD", "Connector:Micro_SD_Card", &pins, settings);
                 self.start_with(json!({"part": name, "do": "files", "value": {}}));
             }
+            "wokwi-stepper-motor" => {
+                // Steps of one turn: 200, times the gear ratio (public docs of the part).
+                let ratio = attribute("gearRatio").unwrap_or("1:1");
+                let ratio = ratio.split_once(':').and_then(|(out, input)| {
+                    let (out, input) = (out.trim().parse::<f64>().ok()?, input.trim().parse::<f64>().ok()?);
+                    (out > 0.0 && input > 0.0).then(|| out / input)
+                });
+                let Some(ratio) = ratio else {
+                    self.problem(part, "has a gear ratio such as 2:1");
+                    return true;
+                };
+                // A shaft with nothing on it but its own friction.
+                let settings = json!({"kind": "steppermotor", "steps": (200.0 * ratio).to_string(),
+                    "kg": "0", "at": "0", "load": "0.005"});
+                let pins = ["A+", "A-", "B+", "B-"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "stepper", "Motor:Stepper_Motor_bipolar", &pins, settings);
+            }
+            "wokwi-a4988" => {
+                let names = [
+                    "VDD", "GND", "VMOT", "STEP", "DIR", "ENABLE", "MS1", "MS2", "MS3", "RESET", "SLEEP", "1A", "1B",
+                    "2A", "2B",
+                ];
+                let pins = names.map(|pin| (pin, self.net(part, pin)));
+                // The docs: VMOT is not used in the simulation.
+                let settings = json!({"kind": "a4988", "vmin": "0"});
+                self.write(&name, "A4988", "Driver_Motor:Pololu_Breakout_A4988", &pins, settings);
+            }
+            "wokwi-ir-receiver" => {
+                let pins = ["VCC", "GND", "DAT"].map(|pin| (pin, self.net(part, pin)));
+                self.write(
+                    &name,
+                    "VS1838B",
+                    "Interface_Optical:IR_Receiver",
+                    &pins,
+                    json!({"kind": "irreceiver"}),
+                );
+            }
+            // The light of the remote reaches every receiver of the diagram.
+            "wokwi-ir-remote" => {
+                let receivers = self
+                    .diagram
+                    .parts
+                    .iter()
+                    .filter(|part| part.kind == "wokwi-ir-receiver");
+                let to: Vec<_> = receivers.map(|part| self.names[&part.id].clone()).collect();
+                if to.is_empty() {
+                    self.note(part, "there is no receiver in the diagram");
+                }
+                // It has no pins; a line of the board text needs one.
+                let pins = [("1", "-".to_owned())];
+                let settings = json!({"kind": "irremote", "to": to.join(",")});
+                self.write(&name, "IR-remote", "Wokwi:IR_Remote", &pins, settings);
+            }
+            "wokwi-hx711" => {
+                // The most the cell takes; the docs name the three values of `type`.
+                let most = match attribute("type").unwrap_or("50kg") {
+                    "5kg" => "5",
+                    "50kg" | "gauge" => "50",
+                    _ => {
+                        self.problem(part, "has the type 50kg, 5kg or gauge");
+                        return true;
+                    }
+                };
+                let pins = ["VCC", "DT", "SCK", "GND"].map(|pin| (pin, self.net(part, pin)));
+                let settings = json!({"kind": "hx711", "max": most});
+                self.write(&name, "HX711", "Sensor:HX711", &pins, settings);
+            }
             // A ball between two contacts and a pull-up: low while the part is level, high once
             // it is tilted. The docs have no page for it, so the levels are our choice.
             "wokwi-tilt-switch" => {
@@ -301,6 +414,76 @@ impl Translation<'_> {
                 let pins = [("1", output.clone()), ("2", ground)];
                 self.write(&name, "tilt", "Switch:SW_Tilt", &pins, settings);
                 self.resistor(format!("{name}-R"), "10k", supply, output);
+            }
+            "wokwi-led-matrix" => {
+                // One part for the whole panel: see `rgb.rs` for why.
+                let side = |key| attribute(key).map_or(Some(8), |text| text.parse::<usize>().ok());
+                let pixels = side("rows")
+                    .zip(side("cols"))
+                    .map(|(rows, cols)| rows.saturating_mul(cols));
+                let Some(pixels) = pixels.filter(|pixels| (1..=1024).contains(pixels)) else {
+                    self.problem(part, "has 1 to 1024 pixels");
+                    return true;
+                };
+                // The layout only says where on the panel each pixel of the chain sits.
+                if !matches!(attribute("layout"), None | Some("serpentine")) {
+                    self.problem(part, "has the layout \"serpentine\" or none");
+                    return true;
+                }
+                let pins = ["VDD", "DOUT", "VSS", "DIN"].map(|pin| (pin, self.net(part, pin)));
+                let settings = json!({"kind": "ws2812", "pixels": pixels.to_string()});
+                self.write(&name, "WS2812B", "LED:WS2812B", &pins, settings);
+            }
+            "wokwi-ili9341" => {
+                let mut pins = Vec::new();
+                for (pin, written) in [
+                    ("VCC", "VCC"),
+                    ("GND", "GND"),
+                    ("CS", "CS"),
+                    ("D/C", "DC"),
+                    ("MOSI", "MOSI"),
+                    ("SCK", "SCK"),
+                    ("MISO", "MISO"),
+                    ("RST", "RST"),
+                ] {
+                    let net = self.net(part, pin);
+                    // Without a wire these two are left out: a floating reset would hold it.
+                    if net != "-" || !["MISO", "RST"].contains(&pin) {
+                        pins.push((written, net));
+                    }
+                }
+                let mut settings = json!({"kind": "ili9341"});
+                for (from, to) in [
+                    ("flipHorizontal", "flipx"),
+                    ("flipVertical", "flipy"),
+                    ("swapXY", "swapxy"),
+                ] {
+                    if attribute(from) == Some("1") {
+                        settings[to] = json!("1");
+                    }
+                }
+                self.write(&name, "ILI9341", "Display:ILI9341", &pins, settings);
+            }
+            "wokwi-max7219-matrix" => {
+                let chain = attribute("chain").map_or(Some(1), |text| text.parse::<usize>().ok());
+                let Some(chain) = chain.filter(|chain| (1..=32).contains(chain)) else {
+                    self.problem(part, "has a chain of 1 to 32 units");
+                    return true;
+                };
+                let layout = attribute("layout").unwrap_or("parola");
+                if !matches!(layout, "parola" | "fc16") {
+                    self.problem(part, "has the layout \"parola\" or \"fc16\"");
+                    return true;
+                }
+                let mut pins: Vec<_> = ["VCC", "GND", "DIN", "CS", "CLK"]
+                    .map(|pin| (pin, self.net(part, pin)))
+                    .into();
+                let output = self.net(part, "DOUT");
+                if output != "-" {
+                    pins.push(("DOUT", output));
+                }
+                let settings = json!({"kind": "max7219", "chain": chain.to_string(), "layout": layout});
+                self.write(&name, "MAX7219", "Display:MAX7219_Matrix", &pins, settings);
             }
             "wokwi-ntc-temperature-sensor" => {
                 let (supply, output, ground) = (self.net(part, "VCC"), self.net(part, "OUT"), self.net(part, "GND"));

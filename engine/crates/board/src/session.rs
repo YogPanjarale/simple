@@ -2,6 +2,7 @@
 
 use crate::board::{Board, Registry, Sidecar, Status};
 use crate::design::Design;
+use crate::device::Picture;
 use serde_json::{Map, Value, json};
 use silicon::time::Ps;
 use std::collections::BTreeMap;
@@ -158,6 +159,10 @@ impl Session {
     /// Samples a page can play; ask again with the number after the last one.
     pub fn sound(&self, part: &str, from: u64) -> Option<(u32, u64, Vec<f32>)> {
         self.board.sound(part, from)
+    }
+
+    pub fn picture(&self, part: &str) -> Option<Picture> {
+        self.board.picture(part)
     }
 
     fn shown_nets(&self) -> Vec<usize> {

@@ -1,7 +1,7 @@
 // How boards and parts look, drawn by us from their datasheets and user guides. In an imported
 // project a CSS pixel is 1/96 inch; boards are described in millimetres.
-import { keypadKeys, knobAngle, litPath, slideEnds } from './wokwi.js';
-import { formatMilliamps, ledLight } from './view.js';
+import { keypadKeys, knobAngle, litPath, slideEnds, pixelPlace, REMOTE_KEYS } from './wokwi.js';
+import { formatMilliamps, ledLight, rgbToRgba } from './view.js';
 
 export const draw = (tag, attributes, parent, text) => {
   const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -306,6 +306,100 @@ export const SHAPES = {
       glow.setAttribute('opacity', on ? (0.3 + 0.6 * level).toFixed(2) : 0);
     };
   },
+  stepper(part, g) {
+    const [w] = part.size, middle = w / 2, frame = w - 2;
+    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.4, w - 4, 2.8, y - w + 6, { fill: '#c9ced2' });
+    draw('rect', { class: 'case', x: 1, y: 1, width: frame, height: frame, rx: w * 0.1, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 1 }, g);
+    for (const x of [0.14, 0.86]) for (const y of [0.14, 0.86]) draw('circle', { cx: x * w, cy: y * w, r: w * 0.04, fill: '#3a4046' }, g);
+    draw('circle', { cx: middle, cy: middle, r: w * 0.36, fill: 'url(#round)', stroke: '#101214' }, g);
+    const shaft = draw('g', {}, g);
+    // The flat of the shaft shows where it stands.
+    const r = w * 0.12;
+    draw('path', { d: `M${middle - r * 0.6} ${middle - r * 0.8}h${r * 1.2}A${r} ${r} 0 1 1 ${middle - r * 0.6} ${middle - r * 0.8}Z`, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 }, shaft);
+    draw('path', { d: `M${middle} ${middle - r * 0.6}V${middle}`, stroke: '#1c2024', 'stroke-width': Math.max(1, w * 0.012), 'stroke-linecap': 'round' }, shaft);
+    const wanted = String(part.attrs.arrow ?? '');
+    if (wanted) draw('path', { class: 'arrow', d: `M${middle} ${middle - w * 0.33}l${w * 0.045} ${w * 0.08}h${-w * 0.09}Z`, fill: colour(wanted, LENS.orange) }, shaft);
+    const [out, into] = String(part.attrs.gearRatio ?? '1:1').split(':').map(Number);
+    const turn = 200 * (out > 0 && into > 0 ? out / into : 1);
+    const show = String(part.attrs.display ?? 'steps');
+    const read = draw('text', { class: 'sound', x: middle, y: middle - w * 0.38, 'text-anchor': 'middle' }, g);
+    for (const [name, [x]] of Object.entries(part.pins)) words(g, x, w - 8, name, 4.2, { fill: '#fff' });
+    read.style.fontSize = `${Math.max(7, w * 0.07)}px`;
+    return ({ state }) => {
+      const steps = state.steps ?? 0, degrees = (((steps * 360) / turn) % 360 + 360) % 360;
+      shaft.setAttribute('transform', `rotate(${degrees.toFixed(2)} ${middle} ${middle})`);
+      read.textContent = show === 'none' || !Number.isFinite(state.steps) ? '' : show === 'angle' ? `${Math.round(degrees) % 360}°` : `${Math.round(steps)} steps`;
+    };
+  },
+  a4988(part, g) {
+    const [w, h] = part.size;
+    draw('rect', { class: 'pcb esp32', width: w, height: h, rx: 2 }, g);
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      if (name === 'GND') continue;
+      const left = x < w / 2;
+      box(g, x - 1.7, y - 1.7, 3.4, 3.4, { fill: '#e0c066', stroke: '#6b5718', 'stroke-width': 0.5 });
+      words(g, x + (left ? 4 : -4), y + 1.4, name.split('.')[0], 3.8, { fill: '#fff', 'text-anchor': left ? 'start' : 'end' });
+    }
+    chip(g, w / 2 + 1, h / 2 + 2, 15, 15, 'A4988');
+    draw('circle', { cx: w / 2 + 1, cy: 16, r: 5, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 }, g);
+    draw('path', { d: `M${w / 2 - 2} 16h6`, stroke: '#4a5057', 'stroke-width': 1.2 }, g);
+    const lit = lamp(g, w / 2 + 1, h - 12, '#dfe3dc');
+    return ({ state }) => lit.setAttribute('fill', state.on ? '#4ade80' : '#dfe3dc');
+  },
+  irreceiver(part, g) {
+    board(part, g, 'black', 48, 62);
+    // The dome that looks at the remote.
+    box(g, 9, 5, 30, 34, { rx: 3, fill: 'url(#plastic)', stroke: '#050606' });
+    draw('circle', { cx: 24, cy: 20, r: 9, fill: 'url(#round)' }, g);
+    draw('circle', { cx: 24, cy: 20, r: 9, fill: 'url(#gloss)' }, g);
+    const lit = lamp(g, 24, 45, '#dfe3dc');
+    const read = draw('text', { class: 'sound', x: 24, y: 23, 'text-anchor': 'middle' }, g);
+    let seen = 0, timer;
+    return ({ state }) => {
+      read.textContent = Number.isInteger(state.command) ? String(state.command) : '';
+      // The lamp flashes once for each frame.
+      if ((state.frames ?? 0) <= seen) { seen = state.frames ?? 0; return; }
+      seen = state.frames;
+      lit.setAttribute('fill', '#ff5a4d');
+      clearTimeout(timer);
+      timer = setTimeout(() => lit.setAttribute('fill', '#dfe3dc'), 200);
+    };
+  },
+  irremote(part, g) {
+    const [w, h] = part.size;
+    draw('rect', { class: 'case', width: w, height: h, rx: 14 }, g);
+    box(g, w / 2 - 9, 6, 18, 8, { rx: 3, fill: '#3d1f2b' });
+    const caps = REMOTE_KEYS.map((name, i) => {
+      // Power, Menu and Test fill the first row; C stands beside 0 and Minus.
+      const x = 28 + (i % 3) * 37, y = 38 + Math.floor(i / 3) * 37;
+      const key = draw('g', { class: 'pad-key' }, g);
+      draw('circle', { class: 'case keyface letter', cx: x, cy: y, r: 15, fill: name === 'Power' ? '#c8322b' : '#2b3036' }, key);
+      const sign = { Plus: '+', Minus: '\u2212', Previous: '\u23ee', Next: '\u23ed', Play: '\u23ef', Back: '\u21a9', Power: '\u23fb' }[name] ?? name;
+      words(key, x, y + 3.5, sign, name.length > 1 && sign === name ? 8.5 : 11, { fill: '#fff' });
+      return { key, name };
+    });
+    return Object.assign(() => {}, { caps });
+  },
+  scale(part, g) {
+    const [w] = part.size;
+    // The load cell: a bar with its two bores, fixed at one end and loaded at the other.
+    box(g, 6, 20, w - 12, 30, { rx: 2, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.8 });
+    for (const x of [w / 2 - 14, w / 2 + 14]) draw('circle', { cx: x, cy: 35, r: 9, fill: '#565d64' }, g);
+    box(g, w / 2 - 14, 31, 28, 8, { fill: '#565d64' });
+    for (const x of [18, w - 18]) draw('circle', { cx: x, cy: 35, r: 3.4, fill: '#3a4046' }, g);
+    const plate = box(g, w - 62, 8, 56, 8, { rx: 2, fill: '#8f969d' });
+    for (const [i, color] of ['#c8322b', '#1c2024', '#f4f4f0', '#2f9e44'].entries()) {
+      draw('path', { d: `M${w / 2 - 12 + 8 * i} 50C${w / 2 - 12 + 8 * i} 64 ${part.pins.VCC[0] + 9.6 * i} 58 ${part.pins.VCC[0] + 9.6 * i} 78`, fill: 'none', stroke: color, 'stroke-width': 1.6 }, g);
+    }
+    const lower = draw('g', { transform: 'translate(44 72)' }, g);
+    board({ size: [76, 62], pins: Object.fromEntries(Object.entries(part.pins).map(([name, [x, y]]) => [name, [x - 44, y - 72]])) }, lower, 'pico', 76, 62);
+    chip(lower, 38, 20, 30, 18, 'HX711', 2);
+    const read = draw('text', { class: 'sound', x: 38, y: 38, 'text-anchor': 'middle' }, lower);
+    return ({ state }) => {
+      plate.setAttribute('y', 8 + 4 * Math.min(1, (state.load ?? 0) / part.range));
+      read.textContent = Number.isFinite(state.load) ? `${state.load} kg` : '';
+    };
+  },
   led(part, g) {
     const color = colour(part.attrs.color, LENS.red);
     const flipped = part.pins.A[0] < part.pins.C[0];
@@ -491,6 +585,79 @@ export const SHAPES = {
       picture.setAttribute('transform', `translate(${left} ${top}) scale(${scale})`);
       picture.setAttribute('d', litPath(screen.rgb, screen.width, screen.height));
     };
+  },
+  tft(part, g) {
+    const [w, h] = part.size, [x, y, gw, gh] = part.glass;
+    draw('rect', { class: 'pcb red', width: w, height: h, rx: 3 }, g);
+    for (const cx of [5, w - 5]) for (const cy of [6, h - 6]) draw('circle', { cx, cy, r: 3, fill: '#f5f3ec', stroke: '#d9b75c', 'stroke-width': 1.2 }, g);
+    box(g, x - 4, y - 4, gw + 8, gh + 16, { rx: 1, fill: 'url(#glass)', stroke: '#2a3037', 'stroke-width': 0.6 });
+    box(g, x, y, gw, gh, { fill: '#050709' });
+    // A canvas inside the drawing: a new colour picture costs far less there than as an image.
+    const holder = draw('foreignObject', { x, y, width: gw, height: gh }, g);
+    const canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
+    holder.append(canvas);
+    for (const [name, [px, py]] of Object.entries(part.pins)) {
+      draw('circle', { class: 'pad', cx: px, cy: py, r: 2.8 }, g);
+      draw('circle', { cx: px, cy: py, r: 1.3, fill: '#b9bfc4' }, g);
+      words(g, px, py - 6, name, 3.6);
+    }
+    return ({ screen }) => {
+      if (!screen) return;
+      const { width, height, rgb } = screen;
+      if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+      canvas.getContext?.('2d').putImageData(new ImageData(rgbToRgba(rgb, width, height), width, height), 0, 0);
+    };
+  },
+  matrix(part, g) {
+    const [w, h] = part.size, ink = colour(part.attrs.color ?? 'red', LENS.red), dark = '#3a3d40';
+    draw('rect', { class: 'pcb', width: w, height: h, rx: 3 }, g);
+    const dots = Array.from({ length: 8 }, () => []);
+    for (let unit = 0; unit < part.units; unit++) {
+      const left = 20 + unit * 122;
+      box(g, left, 1, 120, 120, { rx: 2, fill: '#202326', stroke: '#08090a' });
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) dots[y][unit * 8 + x] = draw('circle', { cx: left + 7.5 + x * 15, cy: 8.5 + y * 15, r: 6, fill: dark }, g);
+      }
+    }
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      draw('circle', { class: 'pad', cx: x, cy: y, r: 2.4 }, g);
+      words(g, x < w / 2 ? x + 4 : x - 4, y + 1.6, name, 4, { 'text-anchor': x < w / 2 ? 'start' : 'end' });
+    }
+    const shown = new Map();
+    return ({ state }) => dots.forEach((row, y) => row.forEach((dot, x) => {
+      // The eye sees a short pulse brighter than its share of the time, hence the root.
+      const level = state.picture?.[y]?.[x] === '#' ? (state.duty?.[x >> 3] ?? 1) ** (1 / 2.2) : 0;
+      const fill = level ? `color-mix(in srgb, ${ink} ${Math.round(100 * level)}%, ${dark})` : dark;
+      if (shown.get(dot) === fill) return;
+      shown.set(dot, fill);
+      dot.setAttribute('fill', fill);
+    }));
+  },
+  panel(part, g) {
+    const [w, h] = part.size, { rows, cols, pitch } = part, size = pitch * 0.8, off = '#d9dcd6';
+    const square = part.attrs.pixelShape === 'square';
+    const given = Number.parseFloat(part.attrs.brightness), gain = Number.isFinite(given) ? given : 1;
+    draw('rect', { class: 'pcb', width: w, height: h, rx: 3 }, g);
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      draw('circle', { class: 'pad', cx: x, cy: y, r: 2.4 }, g);
+      words(g, x, y - 4, name, 3.2);
+    }
+    const left = (w - cols * pitch) / 2;
+    const lamps = Array.from({ length: rows * cols }, (_, k) => {
+      const [column, row] = pixelPlace(k, cols, part.attrs.layout);
+      const cx = left + (column + 0.5) * pitch, cy = 4 + (row + 0.5) * pitch;
+      box(g, cx - size / 2, cy - size / 2, size, size, { rx: 1, fill: '#f4f4f0' });
+      return square ? box(g, cx - size * 0.35, cy - size * 0.35, size * 0.7, size * 0.7, { fill: off }) : draw('circle', { cx, cy, r: size * 0.38, fill: off }, g);
+    });
+    const shown = [];
+    return ({ state }) => lamps.forEach((one, k) => {
+      const rgb = (state.leds ?? [state.rgb])[k] ?? [0, 0, 0];
+      const light = ledLight({ rgb }), level = Math.min(1, light.level * gain);
+      const fill = level > 0 ? `color-mix(in srgb, rgb(${light.rgb.join(' ')}) ${Math.round(100 * level)}%, ${off})` : off;
+      if (shown[k] === fill) return;
+      shown[k] = fill;
+      one.setAttribute('fill', fill);
+    });
   },
   to92(part, g) {
     for (const [x] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} 24V46` }, g);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { SLIDERS, cardFiles, clockStarts, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
+import { SLIDERS, cardFiles, clockStarts, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted, pixelPlace, scriptFiles } from '../wokwi.js';
 import { SHAPES, bands, lcdRows } from '../looks.js';
 import { drawBench } from '../bench.js';
 import { PROJECTS } from '../projects.js';
@@ -89,7 +89,7 @@ test('parts turn around their middle and sit in their holes', () => {
 
 test('unknown parts, pins and text still get a place', () => {
   const { parts, wires, box } = plan(readDiagram(JSON.stringify({
-    parts: [{ id: 's', type: 'wokwi-stepper-motor', left: 0, top: 0 }, { id: 'esp', type: 'board-esp32-c3-devkitm-1', left: 200, top: 0 }, { id: 't', type: 'wokwi-text', attrs: { text: 'Hi\nthere' } }, { id: 'c', type: 'constructor' }],
+    parts: [{ id: 's', type: 'wokwi-not-a-part', left: 0, top: 0 }, { id: 'esp', type: 'board-esp32-c3-devkitm-1', left: 200, top: 0 }, { id: 't', type: 'wokwi-text', attrs: { text: 'Hi\nthere' } }, { id: 'c', type: 'constructor' }],
     connections: [['s:PWM', 'esp:4', 'orange', []], ['s:GND', 'esp:GND.77', 'javascript:x', []], ['esp:TX', '$serialMonitor:RX', '', []], 'nonsense'],
   })));
   assert.deepEqual(parts.map(p => p.shape), ['unknown', 'controller', 'text', 'unknown']);
@@ -367,4 +367,90 @@ test('the motion sensor and the clock: pins, sliders, state and the time of day'
   const { sliders } = drawBench(element('svg'), diagram, () => {});
   assert.deepEqual(sliders.map(s => `${s.do} ${s.value}`), ['accelX 0.5', 'accelY 0', 'accelZ 1', 'rotationX 0', 'rotationY 0', 'rotationZ 0', 'temp 30']);
   assert.deepEqual(clockStarts(diagram, new Date(2026, 0, 5, 7, 8, 9)), [['now', '2026-01-05T07:08:09'], ['said', '2026-01-05T07:08:09']]);
+}));
+
+test('the display modules: pins, sizes and where each pixel of a chain sits', () => {
+  const [tft, four, panel] = lay([{ id: 't', type: 'wokwi-ili9341' }, { id: 'm', type: 'wokwi-max7219-matrix', attrs: { chain: '4' } }, { id: 'p', type: 'wokwi-led-matrix', attrs: { rows: '4', cols: '16', pixelSize: '2020' } }]);
+  assert.deepEqual(Object.keys(tft.pins), ['VCC', 'GND', 'CS', 'RST', 'D/C', 'MOSI', 'SCK', 'LED', 'MISO']);
+  assert.deepEqual(Object.keys(four.pins), ['VCC', 'GND', 'DIN', 'CS', 'CLK', 'DOUT']);
+  assert.deepEqual([four.units, panel.rows, panel.cols], [4, 4, 16]);
+  for (const part of [tft, four, panel]) {
+    for (const [name, [x, y]] of Object.entries(part.pins)) assert.ok(x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1], `${part.type} ${name}`);
+  }
+  assert.deepEqual([0, 2, 3, 5].map(k => pixelPlace(k, 3, '')), [[0, 0], [2, 0], [0, 1], [2, 1]]);
+  assert.deepEqual([0, 2, 3, 5, 6].map(k => pixelPlace(k, 3, 'serpentine')), [[0, 0], [2, 0], [2, 1], [0, 1], [0, 2]]);
+});
+
+test('the display modules show their state', () => withDocument(() => {
+  const made = (type, attrs) => {
+    const [part] = lay([{ id: 'p', type, attrs }]), g = element('g');
+    const update = SHAPES[part.shape](part, g);
+    return { update, fills: () => all(g).filter(e => e.tag === 'circle').map(e => e.getAttribute('fill')), nodes: () => all(g) };
+  };
+  const matrix = made('wokwi-max7219-matrix', { color: 'green' });
+  matrix.update({ state: {} });
+  const dark = matrix.fills();
+  matrix.update({ state: { picture: ['#.......', ...Array(7).fill('........')], duty: [1 / 32] } });
+  const lit = matrix.fills().filter((fill, i) => fill !== dark[i]);
+  assert.equal(lit.length, 1);
+  assert.match(lit[0], /#23b14d/);
+
+  const panel = made('wokwi-led-matrix', { rows: '2', cols: '2' });
+  panel.update({ state: {} });
+  const off = panel.fills();
+  panel.update({ state: { rgb: [0, 0, 0], leds: [[0, 0, 0], [255, 0, 0], [0, 0, 0], [0, 0, 9]] } });
+  assert.equal(panel.fills().filter((fill, i) => fill !== off[i]).length, 2);
+
+  // A colour screen goes to a canvas; without a picture it is left as it is.
+  const tft = made('wokwi-ili9341', {});
+  tft.update({ state: {} });
+  tft.update({ state: {}, screen: { width: 240, height: 320, rgb: new Uint8Array(240 * 320 * 3) } });
+  const canvas = tft.nodes().find(e => e.tag === 'canvas');
+  assert.deepEqual([canvas.width, canvas.height], [240, 320]);
+}));
+
+test('the test script beside the diagram goes to the engine', () => {
+  const files = [DIAGRAM, file('p/app.bin'), file('p/test.json', '{"steps":[]}'), file('q/test.json', '{}')];
+  const { drawing } = pickFiles(files);
+  assert.deepEqual(scriptFiles(files, drawing).map(f => f.name), ['p/test.json']);
+  assert.ok(wanted('p/test.json'));
+});
+
+test('a stepper motor turns in the drawing and its driver has its pins', () => withDocument(() => {
+  const [motor, big, drv] = lay([{ id: 'm', type: 'wokwi-stepper-motor', attrs: { size: '8' } }, { id: 'b', type: 'wokwi-stepper-motor' }, { id: 'd', type: 'wokwi-a4988' }]);
+  // NEMA 8 is 0.8 inch wide, the usual 23 is 2.3 inch.
+  assert.deepEqual([motor.size[0], big.size[0]].map(Math.round), [77, 221]);
+  assert.deepEqual(Object.keys(motor.pins), ['A-', 'A+', 'B+', 'B-']);
+  assert.deepEqual(drv.pins.GND, drv.pins['GND.1']);
+  for (const pin of 'ENABLE MS1 MS2 MS3 RESET SLEEP STEP DIR GND VDD 1B 1A 2A 2B VMOT'.split(' ')) assert.ok(drv.pins[pin], pin);
+  const svg = element('svg');
+  const diagram = readDiagram(JSON.stringify({ connections: [], parts: [
+    { id: 'm', type: 'wokwi-stepper-motor', attrs: { gearRatio: '2:1', display: 'angle', arrow: 'orange' } }, { id: 'd', type: 'wokwi-a4988' },
+  ] }));
+  const { updates } = drawBench(svg, diagram, () => {});
+  updates.get('m')({ state: { kind: 'motor', steps: 100 } });
+  updates.get('d')({ state: { kind: 'driver', on: true } });
+  // 400 steps go once around with this gear.
+  assert.ok(all(svg).some(e => e.textContent === '90°'));
+  assert.ok(all(svg).some(e => e.getAttribute('transform')?.startsWith('rotate(90.00 ')));
+}));
+
+test('the keys of the remote are held by name and the scale has its slider', () => withDocument(() => {
+  const svg = element('svg'), sent = [];
+  const diagram = readDiagram(JSON.stringify({ connections: [], parts: [
+    { id: 'ir', type: 'wokwi-ir-receiver' }, { id: 'tv', type: 'wokwi-ir-remote' },
+    { id: 'kitchen', type: 'wokwi-hx711', attrs: { type: '5kg' } }, { id: 'floor', type: 'wokwi-hx711' },
+  ] }));
+  const { updates, sliders } = drawBench(svg, diagram, (...command) => sent.push(command.join(' ')));
+  assert.deepEqual(sliders.map(s => `${s.id} ${s.do} ${s.min}-${s.max} ${s.value}`).sort(), ['floor load 0-50 0', 'kitchen load 0-5 0']);
+  const keys = all(svg).filter(e => e.getAttribute('aria-label')?.startsWith('tv, key '));
+  assert.equal(keys.length, 20);
+  const play = keys.find(e => e.getAttribute('aria-label') === 'tv, key Play');
+  play.fire('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 });
+  play.fire('pointerup', { type: 'pointerup' });
+  assert.deepEqual(sent, ['tv press Play', 'tv release Play']);
+  updates.get('ir')({ state: { frames: 1, command: 168 } });
+  updates.get('kitchen')({ state: { load: 2.5 } });
+  assert.ok(all(svg).some(e => e.textContent === '168'));
+  assert.ok(all(svg).some(e => e.textContent === '2.5 kg'));
 }));

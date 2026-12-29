@@ -36,7 +36,7 @@ export function drawBench(svg, diagram, act) {
     }
     for (const slider of SLIDERS[part.shape] ?? []) {
       const given = Number.parseFloat(part.attrs[slider.attr]);
-      sliders.push({ ...slider, id: part.id, value: Number.isFinite(given) ? given : slider.start });
+      sliders.push({ ...slider, id: part.id, max: part.range ?? slider.max, value: Number.isFinite(given) ? given : slider.start });
     }
     for (const { key, name, send } of update?.caps ?? []) {
       key.classList.add('control');
