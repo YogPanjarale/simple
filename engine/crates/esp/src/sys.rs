@@ -39,6 +39,7 @@ sources! {
     Twai0 Twai1
     UsbTx UsbRx UsbSof
     Ledc
+    Pcnt
     Rmt0Tx Rmt1Tx Rmt2Tx Rmt3Tx
     Rmt0Rx Rmt1Rx Rmt2Rx Rmt3Rx
     Adc

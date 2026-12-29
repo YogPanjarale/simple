@@ -1,9 +1,10 @@
-//! TWAI, a CAN 2.0B controller in the style of the SJA1000: one on the C3, two on the C6. It
-//! follows the bus bit by bit, its own frames too: stuffing, CRC, acknowledge, arbitration,
+//! TWAI, a CAN 2.0B controller in the style of the SJA1000: one on the C3, the S3 and the ESP32,
+//! two on the C6. It follows the bus bit by bit, its own frames too: stuffing, CRC, acknowledge, arbitration,
 //! error frames, the error counters and bus-off are those of ISO 11898-1. The bus itself, with
 //! its transceivers, is on the board.
 //!
-//! Not modelled: overload frames; the receive FIFO is not visible as a memory.
+//! Not modelled: overload frames; the receive FIFO is not visible as a memory; the errata of the
+//! first ESP32 (a frame or the FIFO left corrupted after some errors); CLKOUT and BUS_OFF pins.
 
 use crate::pins::Pins;
 use crate::reg::Regs;
@@ -241,7 +242,7 @@ impl Twai {
             (Model::S3, _) => (s3::ETS_TWAI_INTR_SOURCE, s3::TWAI_TX_IDX, s3::TWAI_RX_IDX, ""),
             (Model::C6, 0) => (c6::ETS_TWAI0_INTR_SOURCE, c6::TWAI0_TX_IDX, c6::TWAI0_RX_IDX, "TWAI0"),
             (Model::C6, _) => (c6::ETS_TWAI1_INTR_SOURCE, c6::TWAI1_TX_IDX, c6::TWAI1_RX_IDX, "TWAI0"),
-            (Model::Esp32, _) => unreachable!("not joined to this chip yet"),
+            (Model::Esp32, _) => (esp32::ETS_TWAI_INTR_SOURCE, esp32::TWAI_TX_IDX, esp32::TWAI_RX_IDX, ""),
         };
         let mut registers = Regs::new(s.table, block, 0x100);
         // The headers of the C3 have no register list: reset values as on the C6.
@@ -321,12 +322,22 @@ impl Twai {
             self.registers[TWAI_BUS_TIMING_1_REG],
         );
         let clock = if s.hz.twai != 0 { s.hz.twai } else { s.hz.apb };
-        let quantum = periods(2 * ((first & 0x3fff) as u64 + 1), clock);
+        // The ESP32 has a prescaler of six bits and the jump width right above it, and from chip
+        // revision 2 bit 4 of the interrupt enables doubles the quantum (`hal/twai_ll.h`,
+        // `brp_div`). The later chips have 14 bits.
+        let (prescaler, jump) = match s.model {
+            Model::Esp32 => {
+                let doubled = self.registers[TWAI_INTERRUPT_ENABLE_REG] >> 4 & 1;
+                (((first & 0x3f) + 1) << doubled, first >> 6 & 3)
+            }
+            _ => ((first & 0x3fff) + 1, first >> 14 & 3),
+        };
+        let quantum = periods(2 * prescaler as u64, clock);
         let (segment1, segment2) = ((second & 15) as u64 + 1, (second >> 4 & 7) as u64 + 1);
         self.timing = Timing {
             sample: (1 + segment1) * quantum,
             bit: (1 + segment1 + segment2) * quantum,
-            jump: ((first >> 14) as u64 + 1) * quantum,
+            jump: (jump as u64 + 1) * quantum,
         };
     }
 
