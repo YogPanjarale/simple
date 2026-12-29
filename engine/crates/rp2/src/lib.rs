@@ -26,6 +26,7 @@ mod timer;
 mod uart;
 mod usb;
 mod usb_host;
+mod waiting;
 mod watchdog;
 
 use arm::{number, Config, Cpu};
@@ -89,6 +90,8 @@ pub struct Rp2040 {
     /// The core that a debugger lets do one instruction.
     single: Option<usize>,
     halted: Option<RunStop>,
+    /// By core, the loop it was last known to wait in.
+    loops: [waiting::Loop; 2],
 }
 
 impl Rp2040 {
@@ -132,6 +135,7 @@ impl Rp2040 {
             debugged: false,
             single: None,
             halted: None,
+            loops: Default::default(),
         };
         chip.start_cores();
         Ok(chip)
@@ -232,11 +236,25 @@ impl Rp2040 {
         for core in 0..2 {
             if self.waiting[core] && !self.off[core] {
                 self.cores[core].skip_to(self.soc.now);
-                self.step(core);
+                if self.has_news(core) || self.cores[core].cycles > self.soc.now {
+                    self.step(core);
+                }
             }
         }
         // After a reset, a switched off processor or a write of the enable registers.
         self.soc.gate_clocks(self.deep_sleep());
+    }
+
+    /// Something happened that can end the wait of a core.
+    fn has_news(&self, core: usize) -> bool {
+        let cpu = &self.cores[core];
+        cpu.event || self.is_interrupted(core) || cpu.wake().is_some_and(|due| due <= cpu.cycles)
+    }
+
+    /// An interrupt line changed, or the NMI is due.
+    fn is_interrupted(&self, core: usize) -> bool {
+        let mask = self.soc.value(id::SYSCFG, syscfg::PROC0_NMI_MASK + 4 * core as u32);
+        self.soc.has_new_lines(core) || self.soc.lines[core] & mask != 0
     }
 
     fn deep_sleep(&self) -> bool {
@@ -251,9 +269,11 @@ impl Rp2040 {
         let pc = self.cores[core].pc;
         // The interrupts of SYSCFG.PROCx_NMI_MASK reach the NMI as long as they are high, so it
         // comes again when its handler returns.
-        let mask = self.soc.value(id::SYSCFG, syscfg::PROC0_NMI_MASK + 4 * core as u32);
-        if self.soc.lines[core] & mask != 0 && self.cores[core].ipsr != number::NMI {
-            self.cores[core].pend(number::NMI);
+        if self.soc.lines[core] != 0 && self.cores[core].ipsr != number::NMI {
+            let mask = self.soc.value(id::SYSCFG, syscfg::PROC0_NMI_MASK + 4 * core as u32);
+            if self.soc.lines[core] & mask != 0 {
+                self.cores[core].pend(number::NMI);
+            }
         }
         self.soc.silent = pc < ROM_SIZE;
         let port = &mut Port {
@@ -414,8 +434,19 @@ impl Rp2040 {
             // Of two cores in the same cycle core 0 goes first.
             let other = fronts[1 - core].saturating_add(1 - core as u64);
             let limit = end.min(next).min(other);
+            // Most runs begin where the last one ended: in the middle of a loop that waits.
+            self.resume_loop(core, limit);
+            let mut round = self.start_round(core);
             while self.cores[core].cycles < limit && !self.soc.attention && !self.waiting[core] && !self.locked[core] {
+                let from = self.cores[core].pc;
                 self.step(core);
+                let to = self.cores[core].pc;
+                let Some(open) = &round else { continue };
+                if open.pc == to {
+                    self.round_closed(core, limit, &mut round);
+                } else if waiting::is_short_jump_back(from, to) && !open.is_within(from, to) {
+                    round = self.start_round(core);
+                }
             }
         }
     }
@@ -440,13 +471,14 @@ impl Rp2040 {
         }
     }
 
-    /// Decides whether the chip runs, after a supply or the reset input changed.
-    fn supplies_changed(&mut self) {
+    /// Decides whether the chip runs, after a supply or the reset input changed. `before`: the
+    /// supply of the pads until now.
+    fn supplies_changed(&mut self, before: f64) {
         let enough = self.supplies[0] >= IO_SUPPLY.min && self.supplies[1] >= REGULATOR_SUPPLY.min;
         let powered = enough && !self.held_in_reset;
         if powered == self.powered {
             if powered {
-                self.soc.supply_changed();
+                self.soc.supply_changed(before);
             }
             return;
         }
@@ -531,8 +563,8 @@ impl Chip for Rp2040 {
         self.meet(t);
         if let Some(supply) = self.supplies.get_mut(index as usize) {
             *supply = volts;
-            self.soc.pins.supply = self.supplies[0];
-            self.supplies_changed();
+            let before = std::mem::replace(&mut self.soc.pins.supply, self.supplies[0]);
+            self.supplies_changed(before);
         }
     }
 
@@ -574,11 +606,20 @@ impl Chip for Rp2040 {
         self.meet(t);
         self.held_in_reset = asserted;
         let started = !self.powered && !asserted;
-        self.supplies_changed();
+        self.supplies_changed(self.soc.pins.supply);
         if started && self.powered {
             self.soc
                 .set_value(id::VREG_AND_CHIP_RESET, vreg_and_chip_reset::CHIP_RESET, 1 << 16);
         }
+    }
+
+    fn serial_read(&mut self) -> Vec<u8> {
+        self.usb_serial_read()
+    }
+
+    fn serial_write(&mut self, t: Ps, data: &[u8]) -> bool {
+        self.usb_serial_write(t, data);
+        true
     }
 
     fn load(&mut self, image: &Image) -> Result<(), String> {
@@ -618,7 +659,7 @@ impl Chip for Rp2040 {
     }
 
     fn drain_events(&mut self) -> Vec<Stamped> {
-        std::mem::take(&mut self.soc.events)
+        self.soc.take_events()
     }
 
     fn drain_findings(&mut self) -> Vec<Finding> {

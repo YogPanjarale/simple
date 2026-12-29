@@ -172,6 +172,24 @@ pub(crate) fn audit(board: &mut Board) {
         }
     }
 
+    for (index, (part, node, volts, supply)) in board.chip_pins().into_iter().enumerate() {
+        // Absolute maximum ratings of these chips: 0.3 V above their supply.
+        let most = supply + 0.3;
+        let wrong = (supply > 1.0 && volts > most + 0.05).then_some(1.0);
+        if board.audit.persists(format!("pin-voltage:{index}"), wrong, 2, now) {
+            let part = &board.design.parts[part].id;
+            let net = board.net_name(node);
+            found.push(Finding::new(
+                now,
+                Severity::Error,
+                "pin-voltage",
+                format!(
+                    "{net} puts {volts:.2} V on a pin of {part}, the limit is {most:.2} V; absolute maximum ratings of the pin"
+                ),
+            ));
+        }
+    }
+
     if board.audit.rounds.is_multiple_of(10) {
         copper(board, now, &mut found);
     }
@@ -187,6 +205,8 @@ fn copper(board: &mut Board, now: Ps, found: &mut Vec<Finding>) {
         let Some(part) = board.element_parts[element] else {
             continue;
         };
+        // The pads of a module carry what its parts take.
+        let part = board.design.parts[part].inside.unwrap_or(part);
         let nodes = definition.nodes();
         if nodes.len() != 2 {
             continue;

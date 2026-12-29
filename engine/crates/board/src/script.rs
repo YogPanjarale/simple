@@ -1,0 +1,328 @@
+//! Test scripts for whole boards, and campaigns that run one script against many deliberate
+//! defects.
+//!
+//! ```json
+//! {"name": "the button wakes the memory", "steps": [
+//!   {"expect": {"serial": {"U1": "up"}, "within": "200ms"}},
+//!   {"tap": "SW2"},
+//!   {"set": {"RV1": {"turn": 0.5}}},
+//!   {"do": {"part": "J1", "do": "unplug"}},
+//!   {"wait": "50ms"},
+//!   {"expect": {
+//!     "within": "1s",
+//!     "volts": {"3V3": [3.2, 3.4]},
+//!     "state": {"D3": {"light": [0.1, 1]}},
+//!     "findings": "none"}}
+//! ]}
+//! ```
+//!
+//! `press`, `release` and `tap` take a part or a list of them, `do` and `fault` any command of
+//! `Session::command`, `findings` also a list of codes. `within` keeps looking that long.
+
+use crate::faults::{describe, seconds};
+use crate::session::{Session, text};
+use serde_json::{Map, Value, json};
+use silicon::chip::Severity;
+use silicon::time::{MS, Ps};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How often a waiting expectation looks again.
+const LOOK: Ps = MS;
+
+/// How long a finger stays on a button, in seconds.
+const TAP: f64 = 0.06;
+
+pub fn run(session: &mut Session, script: &Value) -> Result<Value, String> {
+    let steps = script["steps"].as_array().ok_or("a test script needs steps")?;
+    let mut seen = Seen::default();
+    let mut done = Vec::new();
+    let mut passed = true;
+    for step in steps {
+        let (what, argument) = step
+            .as_object()
+            .and_then(|step| step.iter().next())
+            .ok_or_else(|| format!("step {step} should be one word with its value"))?;
+        let mut why = Vec::new();
+        match what.as_str() {
+            "wait" => session.run(seconds(argument).ok_or_else(|| format!("wait: {argument} is no time"))?)?,
+            "press" | "release" => each(session, argument, what)?,
+            "tap" => {
+                each(session, argument, "press")?;
+                session.run(TAP)?;
+                each(session, argument, "release")?;
+            }
+            "set" => {
+                for (part, values) in argument.as_object().into_iter().flatten() {
+                    for (name, value) in values.as_object().into_iter().flatten() {
+                        session.command(&json!({ "part": part, "do": name, "value": value }))?;
+                    }
+                }
+            }
+            "send" => {
+                for (part, text) in argument.as_object().into_iter().flatten() {
+                    session.command(&json!({ "part": part, "do": "send", "text": text }))?;
+                }
+            }
+            "do" | "fault" => {
+                let commands = argument.as_array().cloned().unwrap_or_else(|| vec![argument.clone()]);
+                for mut command in commands {
+                    if what == "fault" {
+                        command["do"] = json!("fault");
+                    }
+                    session.command(&command)?;
+                }
+            }
+            "expect" => {
+                let within = seconds(&argument["within"]).unwrap_or(0.0);
+                let end = session.board.t + (within * 1e12) as Ps;
+                loop {
+                    why = seen.look(session, argument)?;
+                    if why.is_empty() || session.board.t >= end {
+                        break;
+                    }
+                    session.board.run(end.min(session.board.t + LOOK))?;
+                }
+                if why.is_empty() {
+                    seen.accept();
+                }
+            }
+            // Fault campaigns end here; a single run goes on.
+            "stop" => {}
+            word => return Err(format!("unknown step {word:?}")),
+        }
+        passed &= why.is_empty();
+        done.push(json!({
+            "step": step,
+            "t": session.board.t as f64 * 1e-12,
+            "ok": why.is_empty(),
+            "why": why,
+        }));
+        if !passed && script["go_on"] != json!(true) {
+            break;
+        }
+    }
+    let codes: BTreeSet<_> = warnings(session).into_iter().map(|(code, _)| code).collect();
+    Ok(json!({
+        "name": script["name"],
+        "passed": passed,
+        "t": session.board.t as f64 * 1e-12,
+        "steps": done,
+        "findings": codes,
+    }))
+}
+
+fn each(session: &mut Session, parts: &Value, what: &str) -> Result<(), String> {
+    let one = std::slice::from_ref(parts);
+    for part in parts.as_array().map_or(one, Vec::as_slice) {
+        session.command(&json!({ "part": text(part), "do": what }))?;
+    }
+    Ok(())
+}
+
+/// Findings that are more than a note.
+fn warnings(session: &Session) -> Vec<(&'static str, String)> {
+    session
+        .board
+        .findings
+        .iter()
+        .filter(|finding| finding.severity != Severity::Note)
+        .map(|finding| (finding.code, finding.message.clone()))
+        .collect()
+}
+
+/// `[low, high]` or a single number, which has to fit within 1 %.
+fn fits(want: &Value, number: f64) -> bool {
+    match want {
+        Value::Array(ends) => {
+            let end = |index: usize| ends.get(index).and_then(Value::as_f64);
+            end(0).is_none_or(|low| number >= low) && end(1).is_none_or(|high| number <= high)
+        }
+        want => want
+            .as_f64()
+            .is_some_and(|want| (number - want).abs() <= 0.01 * want.abs()),
+    }
+}
+
+/// Every key of `want` is in `have` with a fitting value.
+fn matches(want: &Value, have: &Value) -> bool {
+    match (want, have) {
+        (Value::Object(want), have) => want.iter().all(|(key, value)| matches(value, &have[key])),
+        (want, Value::Number(have)) => fits(want, have.as_f64().unwrap_or(f64::NAN)),
+        (Value::Array(want), Value::Array(have)) => {
+            want.len() == have.len() && want.iter().zip(have).all(|(want, have)| matches(want, have))
+        }
+        (Value::String(want), Value::String(have)) => have.contains(want.as_str()),
+        (want, have) => want == have,
+    }
+}
+
+/// How far earlier expectations have read into the text of each part: texts have to come in
+/// the order of the script.
+#[derive(Default)]
+struct Seen {
+    serial: BTreeMap<String, usize>,
+    /// Positions right after the matches of the last look.
+    next: Vec<(String, usize)>,
+}
+
+impl Seen {
+    fn accept(&mut self) {
+        self.serial.extend(self.next.drain(..));
+    }
+
+    /// What does not hold at this moment.
+    fn look(&mut self, session: &Session, want: &Value) -> Result<Vec<String>, String> {
+        self.next.clear();
+        let mut why = Vec::new();
+        for (key, conditions) in want.as_object().ok_or("expect needs a list of conditions")? {
+            let list = || conditions.as_object().into_iter().flatten();
+            match key.as_str() {
+                "within" => {}
+                "serial" => {
+                    for (part, want) in list() {
+                        why.extend(self.serial(session, part, &text(want)));
+                    }
+                }
+                "volts" => {
+                    for (net, want) in list() {
+                        let volts = session
+                            .board
+                            .net_volts(net)
+                            .ok_or_else(|| format!("expect: no net called {net}"))?;
+                        if !fits(want, volts) {
+                            why.push(format!("{net} is at {volts:.3} V, not {want}"));
+                        }
+                    }
+                }
+                "state" => {
+                    let have = session.states();
+                    for (part, want) in list() {
+                        if have[part].is_null() {
+                            return Err(format!("expect: {part} has no state"));
+                        }
+                        if !matches(want, &have[part]) {
+                            why.push(format!("{part} is {}, not {want}", have[part]));
+                        }
+                    }
+                }
+                "findings" => {
+                    let have = warnings(session);
+                    match conditions {
+                        Value::Array(codes) => why.extend(
+                            codes
+                                .iter()
+                                .map(text)
+                                .filter(|code| !have.iter().any(|(known, _)| known == code))
+                                .map(|code| format!("no finding {code}")),
+                        ),
+                        _ => why.extend(have.iter().map(|(code, message)| format!("{code}: {message}"))),
+                    }
+                }
+                key => return Err(format!("unknown expectation {key:?}")),
+            }
+        }
+        Ok(why)
+    }
+
+    fn serial(&mut self, session: &Session, part: &str, want: &str) -> Option<String> {
+        let sent: String = session
+            .board
+            .console
+            .iter()
+            .filter(|line| line.part == part)
+            .map(|line| line.text.as_str())
+            .collect();
+        if sent.is_empty() {
+            return Some(format!("{part} has sent nothing"));
+        }
+        let from = self.serial.get(part).copied().unwrap_or(0);
+        if let Some(at) = sent[from..].find(want) {
+            self.next.push((part.into(), from + at + want.len()));
+            return None;
+        }
+        let length = sent.chars().count();
+        let tail: String = sent.chars().skip(length.saturating_sub(120)).collect();
+        Some(format!("{part} did not send {want:?}; the last it sent is {tail:?}"))
+    }
+}
+
+/// Opens the board with these faults added. Every run of a campaign starts from there.
+pub type Open<'a> = &'a (dyn Fn(&[Value]) -> Result<Session, String> + Sync);
+
+/// Runs a script once on the good board and once per fault. A fault is `caught` when the
+/// script fails, `seen` when only the simulator's own checks notice something new, `missed`
+/// when nobody does, and an `error` when there is no answer.
+pub fn campaign(open: Open, script: &Value, faults: &[Value], workers: usize) -> Result<Value, String> {
+    let good = run(&mut open(&[])?, script)?;
+    if good["passed"] != json!(true) {
+        let last = good["steps"].as_array().and_then(|steps| steps.last());
+        return Err(format!(
+            "the script fails without any fault: {}",
+            last.unwrap_or(&Value::Null)
+        ));
+    }
+    let results = many(faults, workers, |fault| {
+        let mut session = open(std::slice::from_ref(fault))?;
+        run(&mut session, script)
+    });
+    let mut count = Map::new();
+    let mut list = Vec::new();
+    for (fault, result) in faults.iter().zip(results) {
+        let mut entry = json!({ "fault": describe(fault), "spec": fault });
+        let verdict = match result {
+            Err(error) => {
+                entry["why"] = json!([error]);
+                "error"
+            }
+            Ok(result) => {
+                let known = good["findings"].as_array().unwrap();
+                let found = result["findings"].as_array().unwrap();
+                let new: Vec<_> = found.iter().filter(|code| !known.contains(code)).collect();
+                entry["findings"] = json!(new);
+                entry["t"] = result["t"].clone();
+                if result["passed"] != json!(true) {
+                    entry["why"] = result["steps"].as_array().unwrap().last().unwrap()["why"].clone();
+                    "caught"
+                } else if !new.is_empty() {
+                    "seen"
+                } else {
+                    "missed"
+                }
+            }
+        };
+        entry["verdict"] = json!(verdict);
+        let number = count.get(verdict).and_then(Value::as_u64).unwrap_or(0);
+        count.insert(verdict.into(), json!(number + 1));
+        list.push(entry);
+    }
+    Ok(json!({ "script": script["name"], "count": count, "faults": list }))
+}
+
+/// Results in the order of the input, whoever finishes first.
+fn many<T: Sync, R: Send>(list: &[T], workers: usize, work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    if workers <= 1 {
+        return list.iter().map(work).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut done: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..workers.min(list.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = list.get(index) else { return mine };
+                        mine.push((index, work(item)));
+                    }
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|thread| thread.join().expect("a run of the campaign panicked"))
+            .collect()
+    });
+    done.sort_by_key(|(index, _)| *index);
+    done.into_iter().map(|(_, result)| result).collect()
+}

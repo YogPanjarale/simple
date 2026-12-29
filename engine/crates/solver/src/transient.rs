@@ -39,6 +39,9 @@ impl Circuit {
     /// without letting time pass: capacitors full, coils with their final
     /// current. Without this call they start empty.
     pub fn settle(&mut self) -> Result<(), Error> {
+        self.still = false;
+        self.version += 1;
+        self.known.forget();
         self.prepare();
         self.solve_far(Moment::Rest)?;
         for element in 0..self.slots.len() {
@@ -61,6 +64,9 @@ impl Circuit {
         if self.changed {
             self.take_in_change()?;
         }
+        if self.still {
+            self.time = until;
+        }
         while self.time < until {
             let room = self.next_corner().min(until) - self.time;
             self.step = self.step.min(self.longest_step());
@@ -72,6 +78,11 @@ impl Circuit {
                     // A step cut short by `room` says nothing against the longer one.
                     self.step = if length < self.step { self.step.max(next) } else { next };
                     self.time += length;
+                    self.version += 1;
+                    if self.is_steady() && self.solution == self.before {
+                        self.still = true;
+                        self.time = until;
+                    }
                     continue;
                 }
                 Ok((miss, node)) => (
@@ -93,7 +104,21 @@ impl Circuit {
     /// they hold, unless the change forces a jump on them, such as a voltage
     /// source joined to a capacitor. That jump gets one picosecond.
     fn take_in_change(&mut self) -> Result<(), Error> {
-        self.prepare();
+        self.still = false;
+        self.version += 1;
+        // Without curved parts and memories nothing but the values of the elements counts.
+        let known = self.recall();
+        if known == Some(true) {
+            self.changed = false;
+            self.still = true;
+            return Ok(());
+        }
+        if known.is_some() {
+            self.prepare_simple();
+        } else {
+            self.known.forget();
+            self.prepare();
+        }
         let base: Vec<f64> = self.slots.iter().map(|slot| slot.memory).collect();
         self.solve_far(Moment::Moving {
             later: 0.0,
@@ -109,7 +134,16 @@ impl Circuit {
             }
         }
         self.changed = false;
+        if known.is_some() {
+            self.still = true;
+            self.keep();
+        }
         Ok(())
+    }
+
+    /// Nothing in the circuit depends on the time.
+    fn is_steady(&self) -> bool {
+        self.plan.stores.is_empty() && self.waves().all(|wave| matches!(wave, Wave::Constant(_)))
     }
 
     /// Solves one step and keeps its result in the memories if it is good

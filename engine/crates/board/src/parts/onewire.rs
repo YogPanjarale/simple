@@ -7,7 +7,10 @@ use crate::device::{Build, Context, Device, ElId, ElementDef, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps, US};
 
-pub(super) fn make(_spec: &Spec, part: &Part) -> Option<Result<Box<dyn Device>, String>> {
+pub(super) fn make(spec: &Spec, part: &Part) -> Option<Result<Box<dyn Device>, String>> {
+    if spec.kind != "ds18b20" {
+        return None;
+    }
     let id = part
         .id
         .bytes()

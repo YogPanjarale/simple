@@ -219,8 +219,17 @@ pub enum Action {
     Resistance(ElId, f64),
     Voltage(ElId, f64),
     Current(ElId, f64),
-    Timer { id: u32, at: Ps },
+    Timer {
+        id: u32,
+        at: Ps,
+    },
     Finding(Finding),
+    /// A command to another part: what a push rod or warm metal does, not a signal.
+    Tell {
+        part: String,
+        name: &'static str,
+        value: Value,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -252,10 +261,31 @@ impl Context<'_> {
         self.actions.push(Action::Current(element, amps));
     }
 
+    /// A part that takes `amps` at the `volts` it has now. A resistance, unlike
+    /// a current source, cannot pull a supply below ground. Under 1 V it takes
+    /// less in proportion (own choice): the full current down to 0 V would make
+    /// the part a short circuit.
+    pub fn load(&mut self, element: ElId, amps: f64, volts: f64) {
+        let ohms = if amps > 0.0 && volts > 0.0 {
+            volts.max(1.0) / amps
+        } else {
+            f64::INFINITY
+        };
+        self.resistance(element, ohms);
+    }
+
     pub fn timer(&mut self, id: u32, delay: Ps) {
         self.actions.push(Action::Timer {
             id,
             at: self.t.saturating_add(delay),
+        });
+    }
+
+    pub fn tell(&mut self, part: &str, name: &'static str, value: Value) {
+        self.actions.push(Action::Tell {
+            part: part.into(),
+            name,
+            value,
         });
     }
 
@@ -292,6 +322,14 @@ impl Seen<'_> {
     }
 }
 
+/// What a listener hears: pressure in pascal at 1 m.
+pub struct Sound<'a> {
+    pub rate: u32,
+    /// Number of the first sample that is still there.
+    pub first: u64,
+    pub samples: &'a std::collections::VecDeque<f32>,
+}
+
 #[allow(unused_variables)]
 pub trait Device: Send {
     fn build(&mut self, build: &mut Build);
@@ -308,5 +346,8 @@ pub trait Device: Send {
     }
     fn passive(&self) -> bool {
         false
+    }
+    fn sound(&self) -> Option<Sound<'_>> {
+        None
     }
 }

@@ -1,6 +1,7 @@
 //! A chip driven by a small script of pad operations and timed waits.
 
 use crate::bus::UartRx;
+use crate::can;
 use silicon::chip::Severity;
 use silicon::chip::{Chip, Event, Finding, Pad, Run, RunStop, Source, Stamped, Supply};
 use silicon::elf::Image;
@@ -36,6 +37,8 @@ enum Op {
         bit: Ps,
         bytes: Vec<u8>,
     },
+    CanOn(u8, u8, Ps),
+    Can(can::Frame),
     Say,
     Amps(f64),
     Mark,
@@ -86,6 +89,8 @@ pub struct Scripted {
     bits: u8,
     abort_i2c: bool,
     i2c_failed: bool,
+    /// Transmit and receive pad of the node on a CAN bus.
+    can: Option<(u8, u8, can::Node)>,
 }
 
 pub fn time(text: &str) -> Result<Ps, String> {
@@ -255,6 +260,15 @@ fn parse(script: &str) -> Result<Vec<(Op, String)>, String> {
                     bytes: bytes(words.get(6..).unwrap_or_default())?,
                 }
             }
+            "canon" => Op::CanOn(
+                pin(words.get(1))?,
+                pin(words.get(2))?,
+                rate(words.get(3).ok_or_else(bad)?)?,
+            ),
+            "can" => {
+                let id = u32::from_str_radix(words.get(1).ok_or_else(bad)?, 16).map_err(|_| bad())?;
+                Op::Can(can::Frame::new(id, &bytes(&words[2..])?).ok_or_else(bad)?)
+            }
             "say" => Op::Say,
             "amps" => Op::Amps(words.get(1).ok_or_else(bad)?.parse().map_err(|_| bad())?),
             "loopstart" => Op::Mark,
@@ -297,6 +311,7 @@ impl Scripted {
             bits: 0,
             abort_i2c: false,
             i2c_failed: false,
+            can: None,
         })
     }
 
@@ -595,6 +610,18 @@ impl Scripted {
             } => {
                 self.queue_spi(sck, mosi, miso, mode, bit, bytes);
             }
+            Op::CanOn(tx, rx, bit) => {
+                self.can = Some((tx, rx, can::Node::new(bit)));
+                self.pad_event(rx, PadKind::Input(None));
+                return self.pad_event(tx, PadKind::Drive(Some(true)));
+            }
+            Op::Can(frame) => {
+                if let Some((_, _, node)) = &mut self.can {
+                    node.send(self.now, frame);
+                } else {
+                    self.log("can: canon comes first\n".into());
+                }
+            }
             Op::Say => self.log(format!("{}\n", line.split_once(' ').map_or("", |(_, text)| text))),
             Op::Amps(amps) => self.amps = amps,
             Op::Mark => {}
@@ -604,6 +631,40 @@ impl Scripted {
             }
         }
         None
+    }
+
+    /// Lets the CAN node read or send its next bit.
+    fn poll_can(&mut self) -> Option<RunStop> {
+        let (tx, _, node) = self.can.as_mut()?;
+        let was = node.output();
+        node.poll(self.now);
+        let (tx, level) = (*tx, node.output());
+        for event in node.take_events() {
+            self.log(match event {
+                can::Event::Received(frame) => format!("can rx {:x} {:02x?}\n", frame.id, frame.bytes()),
+                can::Event::Sent => "can sent\n".into(),
+                can::Event::LostArbitration => "can lost\n".into(),
+                can::Event::Failed { error, transmitting } => {
+                    format!("can error {error:?} {}\n", if transmitting { "tx" } else { "rx" })
+                }
+            });
+        }
+        if level == was {
+            return None;
+        }
+        self.can_level(tx, level)
+    }
+
+    fn can_level(&mut self, tx: u8, level: bool) -> Option<RunStop> {
+        // The script does not wait for the bus.
+        let next = self.next;
+        let stop = self.pad_event(tx, PadKind::Drive(Some(level)));
+        self.next = next;
+        stop
+    }
+
+    fn can_due(&self) -> Ps {
+        self.can.as_ref().map_or(NEVER, |(_, _, node)| node.due())
     }
 
     fn update_power(&mut self, t: Ps) {
@@ -618,6 +679,7 @@ impl Scripted {
         self.finished = false;
         self.queue.clear();
         self.received.clear();
+        self.can = None;
         self.abort_i2c = false;
         self.i2c_failed = false;
         for pin in 0..PADS {
@@ -659,13 +721,19 @@ impl Chip for Scripted {
             } else {
                 NEVER
             };
-            let at = serial.min(operation);
+            let bus = self.can_due();
+            let at = serial.min(operation).min(bus);
             if at > until {
                 break;
             }
             self.now = self.now.max(at);
             if serial == at {
                 self.poll_uart();
+            }
+            if bus == at
+                && let Some(stop) = self.poll_can()
+            {
+                return Run { at: self.now, stop };
             }
             if operation == at {
                 let stop = if let Some(micro) = self.queue.pop_front() {
@@ -684,7 +752,7 @@ impl Chip for Scripted {
         self.now = until;
         Run {
             at: until,
-            stop: if self.waiting.is_some() || self.finished {
+            stop: if (self.waiting.is_some() || self.finished) && self.can_due() == NEVER {
                 RunStop::Waiting
             } else {
                 RunStop::Until
@@ -707,6 +775,7 @@ impl Chip for Scripted {
             .min()
             .unwrap_or(NEVER)
             .min(operation)
+            .min(self.can_due())
     }
 
     fn stop_on(&mut self, pins: u128) -> bool {
@@ -727,6 +796,19 @@ impl Chip for Scripted {
         let high = self.level(pin);
         if self.uart_enabled[pin as usize] && self.pads[pin as usize].drive.is_none() && old != high {
             self.uart[pin as usize].edge(t, high);
+        }
+        let driven = self.can.as_ref().map(|(_, _, node)| node.output());
+        if let Some((tx, rx, node)) = &mut self.can
+            && *rx == pin
+            && old != high
+        {
+            node.edge(t, high);
+            // The start bit of another node pulls this one in when it wants to send, too.
+            let (tx, level) = (*tx, node.output());
+            if driven != Some(level) {
+                self.now = self.now.max(t);
+                self.can_level(tx, level);
+            }
         }
         if self.waiting == Some((pin, high)) {
             self.waiting = None;

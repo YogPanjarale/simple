@@ -3,7 +3,7 @@
 use super::{Spec, boxed};
 use crate::bus::{I2cEvent, I2cTarget, OpenDrain};
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElId, ElementDef, I2cAddress, Levels, Seen};
+use crate::device::{Build, Context, Device, ElementDef, I2cAddress, Levels, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps};
 
@@ -95,7 +95,8 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
             fresh: false,
             wp: None,
             straps: [None; 3],
-            supply_current: 0,
+            supply: 0,
+            ground: 0,
         }),
         _ => None,
     }
@@ -114,7 +115,8 @@ struct Eeprom {
     fresh: bool,
     wp: Option<NodeId>,
     straps: [Option<NodeId>; 3],
-    supply_current: ElId,
+    supply: NodeId,
+    ground: NodeId,
 }
 
 impl Eeprom {
@@ -132,7 +134,9 @@ impl I2cModel for Eeprom {
     fn start(&mut self, context: &mut Context, address: u8, _read: bool) -> bool {
         self.count = 0;
         self.fresh = false;
-        address == self.address(context) && context.t >= self.busy
+        // 24LC256 datasheet, 2.0: below 1.5 V the memory is switched off.
+        let powered = context.volts(self.supply) - context.volts(self.ground) >= 1.5;
+        powered && address == self.address(context) && context.t >= self.busy
     }
 
     fn write(&mut self, _context: &mut Context, byte: u8) -> bool {
@@ -189,10 +193,13 @@ impl Device for Eeprom {
         }
         self.wp = build.try_pin("WP|WC");
         self.straps = [build.try_pin("A0|E0"), build.try_pin("A1|E1"), build.try_pin("A2|E2")];
-        self.supply_current = build.add(ElementDef::Current {
-            from: supply,
-            to: ground,
-            amps: 1e-6,
+        (self.supply, self.ground) = (supply, ground);
+        // Standby current: 1 uA at 5.5 V at most. A resistance, because a current source would
+        // pull a pin that lost its supply far below ground.
+        build.add(ElementDef::Resistor {
+            a: supply,
+            b: ground,
+            ohms: 5.5e6,
         });
         self.wire = Some(I2cWire::new(build, scl, sda));
     }

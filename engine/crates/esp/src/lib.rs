@@ -564,6 +564,15 @@ impl Chip for Esp {
     }
 
     /// Takes an ELF file, an application image, or an image of the whole flash from address 0.
+    fn serial_read(&mut self) -> Vec<u8> {
+        self.usb_serial_read()
+    }
+
+    fn serial_write(&mut self, t: Ps, data: &[u8]) -> bool {
+        self.usb_serial_write(t, data);
+        true
+    }
+
     fn load(&mut self, image: &Image) -> Result<(), String> {
         let soc = &mut self.soc;
         image::install(image, soc.s.model, self.files.boot, &mut soc.flash, &mut soc.mem)?;

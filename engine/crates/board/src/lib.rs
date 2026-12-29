@@ -2,12 +2,16 @@
 
 pub mod board;
 pub mod bus;
+pub mod can;
 mod checks;
 pub mod chips;
 pub mod design;
 pub mod device;
 pub mod fake;
+pub mod faults;
+mod modules;
 pub mod parts;
+pub mod script;
 pub mod session;
 
 pub use board::{Board, Registry, Sidecar, Status};

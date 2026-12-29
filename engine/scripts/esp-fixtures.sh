@@ -1,13 +1,10 @@
 #!/bin/bash
 # Builds the programs in crates/esp/fixtures from unmodified examples of ESP-IDF 5.2.3, and the
 # adjacent panic, spi and coremark; the last needs EEMBC's sources in the folder COREMARK.
-# Needs ESP-IDF in IDF_PATH, and idf.py and esptool in PATH. usage: esp-fixtures.sh c3|c6|s3|esp32 [name...]
+# Needs ESP-IDF in IDF_PATH, and idf.py and esptool in PATH. usage: esp-fixtures.sh c3|c6|s3 [name...]
 set -e
 here=$(cd "$(dirname "$0")/../crates/esp/fixtures" && pwd)
 chip=$1; shift
-objcopy=riscv32-esp-elf-objcopy
-[ $chip != s3 ] || objcopy=xtensa-esp32s3-elf-objcopy
-target=esp32${chip#esp32}
 work=${ESP_WORK:-/tmp/esp-fixtures}
 
 # name | project | settings on top of its defaults
@@ -21,7 +18,6 @@ twai|peripherals/twai/twai_self_test|
 ledc|peripherals/ledc/ledc_basic|
 fade|peripherals/ledc/ledc_fade|
 rmt|peripherals/rmt/led_strip|
-ir|peripherals/rmt/ir_nec_transceiver|
 adc|peripherals/adc/oneshot_read|
 adcdma|peripherals/adc/continuous_read|
 nvs|storage/nvs_rw_value|
@@ -49,28 +45,28 @@ echo "$list" | while IFS='|' read -r name project set; do
     mkdir -p "$build"
     rm -f "$build/sdkconfig"
     {
-        for file in "$dir/sdkconfig.defaults" "$dir/sdkconfig.defaults.$target"; do
+        for file in "$dir/sdkconfig.defaults" "$dir/sdkconfig.defaults.esp32$chip"; do
             [ ! -f "$file" ] || cat "$file"
         done
         # No paths of the build machine in the image.
         printf '%s\n' $set CONFIG_APP_REPRODUCIBLE_BUILD=y
     } > "$build/defaults"
-    idf.py -C "$dir" -B "$build" -DIDF_TARGET=$target -DSDKCONFIG="$build/sdkconfig" \
+    idf.py -C "$dir" -B "$build" -DIDF_TARGET=esp32$chip -DSDKCONFIG="$build/sdkconfig" \
         -DSDKCONFIG_DEFAULTS="$build/defaults" ${extra:+-DEXTRA_COMPONENT_DIRS="$extra"} build > "$build/build.log" 2>&1 < /dev/null
     if [ $name = panic ]; then
         # The debug data names the compiler's headers by their full path: blank out the home
         # directory, with the same length.
-        $objcopy --remove-section=.debug_frame "$build/panic.elf" "$here/panic-$chip.elf"
+        riscv32-esp-elf-objcopy --remove-section=.debug_frame "$build/panic.elf" "$here/panic-$chip.elf"
         python -c 'import sys; p, h = sys.argv[1], sys.argv[2].encode(); d = open(p, "rb").read(); open(p, "wb").write(d.replace(h + b"/", b"/" + b"_" * (len(h) - 1) + b"/"))' "$here/panic-$chip.elf" "$HOME"
         continue
     fi
     case $name in
         # Function names only; the code is in the image.
         station | http)
-            $objcopy --strip-debug "$build"/*.elf "$build/names"
-            $objcopy --only-keep-debug "$build/names" "$here/$name-$chip.elf"
+            riscv32-esp-elf-objcopy --strip-debug "$build"/*.elf "$build/names"
+            riscv32-esp-elf-objcopy --only-keep-debug "$build/names" "$here/$name-$chip.elf"
             chmod 644 "$here/$name-$chip.elf" ;;
     esac
-    (cd "$build" && python -m esptool --chip $target merge_bin -o merged.bin @flash_args > /dev/null)
+    (cd "$build" && python -m esptool --chip esp32$chip merge_bin -o merged.bin @flash_args > /dev/null)
     cp "$build/merged.bin" "$here/$name-$chip.bin"
 done
