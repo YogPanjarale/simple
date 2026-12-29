@@ -56,11 +56,16 @@ the compiled program (`.bin`, `.elf` or `.uf2`). `wokwi.toml` and
 Studio does not compile: with source code alone it draws the diagram and says
 what is missing. A forgotten file can be added afterwards.
 
+A microSD card starts formatted (FAT16, 64 MB) and holds the files of the
+folder `sdcard` beside `diagram.json`; without that folder, the files beside the
+diagram other than programs and `wokwi.toml`.
+
 Simulated: LED, resistor, push button, slide switch, buzzer, potentiometer,
 NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
 LCD2004, analog joystick, KY-040 rotary encoder, RGB LED, 7-segment display,
 LED bar, LED ring, DIP switch, NTC and photoresistor modules, PIR motion
-sensor, relay module, 74HC595, breadboards, Pi Pico, ESP32, ESP32-S3, ESP32-C3
+sensor, relay module, 74HC595, slide potentiometer, tilt switch, microSD card,
+breadboards, Pi Pico, ESP32, ESP32-S3, ESP32-C3
 and ESP32-C6. The sensors have sliders below the drawing. While the board runs,
 a hand reaches through the wires; paused, a wire tells where it goes. Every other part is drawn as a dashed box and named under
 Findings.

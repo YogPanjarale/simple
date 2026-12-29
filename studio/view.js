@@ -6,7 +6,7 @@ const FULL_MA = 20;
 export const SERIAL_KEEP = 20000;
 
 const COLOURS = {
-  red: [255, 60, 50], green: [50, 220, 90], blue: [70, 130, 255], yellow: [255, 210, 40],
+  red: [255, 60, 50], green: [50, 220, 90], blue: [70, 130, 255], cyan: [40, 215, 230], yellow: [255, 210, 40],
   orange: [255, 140, 30], amber: [255, 170, 30], white: [255, 250, 235], ir: [150, 40, 60],
 };
 

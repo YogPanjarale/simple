@@ -1,8 +1,8 @@
 // Draws an imported Wokwi project and keeps it up to date. How things look is in looks.js.
-import { SLIDERS, hole, holes, knobPlace, plan } from './wokwi.js';
+import { SLIDERS, hole, holes, knobPlace, plan, slideEnds } from './wokwi.js';
 import { SHAPES, breadboard, draw, shades } from './looks.js';
 
-const say = { button: 'push button', pot: 'potentiometer', slide: 'slide switch' };
+const say = { button: 'push button', pot: 'potentiometer', slider: 'slide potentiometer', slide: 'slide switch', tilt: 'tilt switch' };
 
 /**
  * Draws into `svg`. `act(id, action, value)` operates a part of the diagram. Answers
@@ -69,9 +69,10 @@ function operate(g, part, act) {
   g.classList.add('control');
   g.setAttribute('tabindex', '0');
   g.setAttribute('aria-label', `${part.id}, ${say[part.shape]}`);
-  if (part.shape === 'pot') return turn(g, part, act);
+  if (part.shape === 'pot' || part.shape === 'slider') return turn(g, part, act);
   g.setAttribute('role', 'button');
-  if (part.shape === 'slide') {
+  if (part.shape === 'slide' || part.shape === 'tilt') {
+    // Pressed is `23`: the other way of a slide switch, and open contacts of a tilted switch.
     const flip = () => act(part.id, 'set', g.getAttribute('aria-pressed') === 'true' ? '12' : '23');
     g.addEventListener('click', flip);
     g.addEventListener('keydown', event => {
@@ -185,7 +186,9 @@ function turn(g, part, act) {
   };
   const follow = event => {
     const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(g.getScreenCTM().inverse());
-    to(knobPlace(p.x - 38, p.y - 31));
+    if (part.shape === 'pot') return to(knobPlace(p.x - 38, p.y - 31));
+    const [left, right] = slideEnds(part);
+    return to((p.x - left) / (right - left));
   };
   g.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;

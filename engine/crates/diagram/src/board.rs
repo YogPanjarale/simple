@@ -646,6 +646,11 @@ impl<'a> Translation<'a> {
         }
     }
 
+    /// A command given before the program runs.
+    pub(crate) fn start_with(&mut self, command: Value) {
+        self.start.push(command);
+    }
+
     /// A reading the part has from the start, if the drawing names one.
     pub(crate) fn starts_at(&mut self, part: &Part, attribute: &str, command: &str) {
         let Some(text) = part.attributes.get(attribute) else {
@@ -712,6 +717,7 @@ impl<'a> Translation<'a> {
             "yellow" | "gold" => "yellow",
             "green" | "limegreen" | "lime" => "green",
             "blue" => "blue",
+            "cyan" => "cyan",
             "white" => "white",
             "pink" | "purple" | "magenta" | "violet" => "pink",
             _ => {

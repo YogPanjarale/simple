@@ -188,7 +188,13 @@ impl SdCard {
                 self.stream = None;
                 self.output.extend([0xff, status]);
             }
-            (_, 13) => self.output.extend([status, 0]),
+            // The same number after CMD55 asks for the SD status: R2 and 64 bytes of data
+            // (7.3.1.3, table 7-4). All zero means bus of one line and no speed class (4.10.2).
+            (true, 13) => {
+                self.output.extend([status, 0]);
+                self.send_data(&[0; 64]);
+            }
+            (false, 13) => self.output.extend([status, 0]),
             (_, 59) => {
                 self.check_crc = argument & 1 != 0;
                 self.output.push_back(status);
@@ -358,12 +364,17 @@ impl Device for SdCard {
                     self.blocks.insert(number, Box::new(block));
                 }
             }
-            // `{"CUBE.GCO": "G28\n..."}`: a freshly formatted card with these files.
+            // `{"CUBE.GCO": "G28\n...", "data/x.bin": {"hex": "00ff"}}`: a freshly formatted
+            // card with these files.
             "files" => {
                 let mut files = Vec::new();
                 for (name, text) in value.as_object().ok_or("files needs names with their text")? {
-                    let text = text.as_str().ok_or_else(|| format!("{name:?} needs a text"))?;
-                    files.push((name.clone(), text.as_bytes().to_vec()));
+                    let data = match (text.as_str(), text["hex"].as_str()) {
+                        (Some(text), _) => text.as_bytes().to_vec(),
+                        (_, Some(digits)) => hex(digits)?,
+                        _ => return Err(format!("{name:?} needs a text or hex digits")),
+                    };
+                    files.push((name.clone(), data));
                 }
                 self.blocks = fat::card(&files)?
                     .into_iter()

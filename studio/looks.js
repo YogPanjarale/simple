@@ -1,6 +1,6 @@
 // How boards and parts look, drawn by us from their datasheets and user guides. In an imported
 // project a CSS pixel is 1/96 inch; boards are described in millimetres.
-import { keypadKeys, knobAngle, litPath } from './wokwi.js';
+import { keypadKeys, knobAngle, litPath, slideEnds } from './wokwi.js';
 import { formatMilliamps, ledLight } from './view.js';
 
 export const draw = (tag, attributes, parent, text) => {
@@ -13,7 +13,7 @@ export const draw = (tag, attributes, parent, text) => {
 
 const MM = 96 / 25.4;
 const LENS = {
-  red: '#e5342b', green: '#23b14d', limegreen: '#32cd32', blue: '#3a6df0', yellow: '#f0c419', orange: '#f08a24', white: '#f4f4f0', purple: '#9a4de0', pink: '#ec6fb0', black: '#2b2f34', gray: '#8d9299', grey: '#8d9299',
+  red: '#e5342b', green: '#23b14d', limegreen: '#32cd32', blue: '#3a6df0', cyan: '#22c3d6', yellow: '#f0c419', orange: '#f08a24', white: '#f4f4f0', purple: '#9a4de0', pink: '#ec6fb0', black: '#2b2f34', gray: '#8d9299', grey: '#8d9299',
 };
 const colour = (name, other) => LENS[String(name).toLowerCase()] ?? (/^#[0-9a-f]{6}$/i.test(name) ? name : other);
 
@@ -383,6 +383,48 @@ export const SHAPES = {
       knob.setAttribute('transform', `rotate(${knobAngle(state.at ?? 0).toFixed(1)} 38 31)`);
       g.setAttribute('aria-valuenow', Math.round((state.at ?? 0) * 100));
     };
+  },
+  slider(part, g) {
+    const [w, h] = part.size, [left, right] = slideEnds(part), y = 53;
+    for (const [x, py] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} ${py}H${x < w / 2 ? 24 : w - 24}` }, g);
+    draw('rect', { class: 'case', x: 22, y: 30, width: w - 44, height: h - 60, rx: 3 }, g);
+    box(g, 24, 32, w - 48, h - 64, { rx: 2, fill: 'url(#metal)', stroke: '#7b8289', 'stroke-width': 0.5 });
+    for (const x of [30, w - 30]) draw('circle', { cx: x, cy: y, r: 3, fill: '#4a5057' }, g);
+    box(g, left - 3, y - 3, right - left + 6, 6, { rx: 2, fill: '#101214' });
+    for (const [name, [x, py]] of Object.entries(part.pins)) words(g, x < w / 2 ? 4 : w - 4, py - 4, name, 4.6, { class: 'pin dark', 'text-anchor': x < w / 2 ? 'start' : 'end' });
+    const handle = draw('g', {}, g);
+    draw('rect', { class: 'cap', x: -7, y: y - 20, width: 14, height: 40, rx: 2, fill: 'url(#plastic)' }, handle);
+    draw('path', { d: `M0 ${y - 16}V${y + 16}`, stroke: '#fff', 'stroke-width': 1.6 }, handle);
+    const put = at => handle.setAttribute('transform', `translate(${(left + at * (right - left)).toFixed(1)} 0)`);
+    put(Math.min(1, Math.max(0, (Number(part.attrs.value) || 0) / 1023)));
+    return ({ state }) => {
+      put(state.at ?? 0);
+      g.setAttribute('aria-valuenow', Math.round((state.at ?? 0) * 100));
+    };
+  },
+  tilt(part, g) {
+    board(part, g, 'blue', 88.4, 55.6);
+    const can = draw('g', {}, g);
+    draw('rect', { class: 'case', x: 8, y: 17, width: 38, height: 22, rx: 8 }, can);
+    box(can, 10, 19, 34, 18, { rx: 7, fill: 'url(#metal)', stroke: '#7b8289', 'stroke-width': 0.5 });
+    const ball = draw('circle', { cx: 37, cy: 28, r: 6, fill: '#d9b75c', stroke: '#8a6a1f' }, can);
+    return ({ state }) => {
+      const tilted = state.closed === false;
+      can.setAttribute('transform', tilted ? 'rotate(-25 27 28)' : '');
+      // The ball rolls away from the contacts.
+      ball.setAttribute('cx', tilted ? 17 : 37);
+      g.setAttribute('aria-pressed', tilted);
+    };
+  },
+  sdcard(part, g) {
+    const [w] = part.size;
+    board(part, g, 'black', w, part.size[1]);
+    box(g, 3, 9, 46, 59, { rx: 2, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 });
+    const card = draw('g', {}, g);
+    draw('path', { d: 'M9 17h27l7 7v36H9Z', fill: '#22272c', stroke: '#0b0d0f', 'stroke-width': 0.6 }, card);
+    for (let i = 0; i < 6; i++) box(card, 12 + i * 4.6, 19, 2.6, 8, { fill: '#d9b75c' });
+    words(card, 26, 46, 'microSD', 7, { fill: '#c9ced2' });
+    return ({ state }) => card.setAttribute('opacity', state.inserted === false ? 0 : 1);
   },
   slide(part, g) {
     for (const [x] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} 22V34` }, g);
