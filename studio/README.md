@@ -73,6 +73,10 @@ serial traffic itself. Simulated time, wall time spent running, and measured
 simulated seconds per wall second are displayed separately. A slow simulation
 falls behind; the page does not claim real-time speed.
 
+Buzzers and speakers are heard as one tone each (`sound.js`), with the pitch and
+strength that the board works out. On a slow board the pitch stays right and the
+tones last longer. The full sound of a speaker is not played yet.
+
 ## Projects
 
 - `esp-serial`, `esp32-serial`, `s3-serial`: ESP-IDF's hello world on an
@@ -86,6 +90,7 @@ falls behind; the page does not claim real-time speed.
   builds them with ESP-IDF.
 - `wokwi-fade`, `wokwi-knob` (ESP32-C3) and `wokwi-button` (Pico): Wokwi
   diagrams with a breadboard, opened the same way as your own.
+- `mistake`: the diagram of `wokwi-fade` with 10 ohm instead of 220 at the red LED.
 
 The other firmware files are copies of the existing engine fixtures. Project text
 and settings are under `projects/`. In `project.json`, `firmware` names the

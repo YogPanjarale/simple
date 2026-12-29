@@ -82,3 +82,11 @@ test('the room climate is read, and the light warns when it is hot', async () =>
   assert.ok(now.warm.amps > 0.001);
   assert.deepEqual(errors(findings), []);
 });
+
+test('the mistake is found: too small a resistor for the red LED', async () => {
+  const { run, findings } = await start('mistake');
+  run(2);
+  const [found, ...others] = errors(findings);
+  assert.deepEqual(others, []);
+  assert.match(found.detail, /LED of led1 carries 2\d\.\d+ mA, rated for 20\.0+ mA; usual for a small LED/);
+});

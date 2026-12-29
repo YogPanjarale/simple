@@ -40,6 +40,15 @@ export const PROJECTS = [
     wokwi: true,
   },
   {
+    id: 'mistake',
+    name: 'Find the mistake',
+    chip: 'ESP32-C3',
+    hint: 'It lights up, and still something is wrong. Press Run and read the findings.',
+    files: ['projects/mistake/diagram.json', 'projects/mistake/wokwi.toml', 'projects/wokwi-fade/fade-c3.bin'],
+    needsRom: false,
+    wokwi: true,
+  },
+  {
     id: 'wokwi-fade',
     name: 'Fading LEDs',
     chip: 'ESP32-C3',

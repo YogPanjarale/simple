@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "wokwi-breadboard-half", "id": "bb1", "top": 0, "left": 0, "attrs": {}},
+    {"type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 20, "left": -170, "attrs": {}},
+    {"type": "wokwi-led", "id": "led1", "top": 28.4, "left": 58.4, "attrs": {"color": "red"}},
+    {"type": "wokwi-led", "id": "led2", "top": 28.4, "left": 173.6, "attrs": {"color": "blue"}},
+    {"type": "wokwi-resistor", "id": "r1", "top": 122.3, "left": 83, "attrs": {"value": "10"}},
+    {"type": "wokwi-resistor", "id": "r2", "top": 122.3, "left": 198.2, "attrs": {"value": "100"}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["led1:C", "bb1:7t.c", "", ["$bb"]],
+    ["led1:A", "bb1:8t.c", "", ["$bb"]],
+    ["led2:C", "bb1:19t.c", "", ["$bb"]],
+    ["led2:A", "bb1:20t.c", "", ["$bb"]],
+    ["r1:1", "bb1:8b.g", "", ["$bb"]],
+    ["r1:2", "bb1:14b.g", "", ["$bb"]],
+    ["r2:1", "bb1:20b.g", "", ["$bb"]],
+    ["r2:2", "bb1:26b.g", "", ["$bb"]],
+    ["esp:8", "bb1:14b.j", "green", ["h28", "v132", "h191.6"]],
+    ["esp:4", "bb1:26b.j", "gold", ["h18", "v94", "h316.8"]],
+    ["bb1:8t.e", "bb1:8b.f", "red", ["v0"]],
+    ["bb1:20t.e", "bb1:20b.f", "blue", ["v0"]],
+    ["bb1:7t.e", "bb1:7b.f", "black", ["v0"]],
+    ["bb1:19t.e", "bb1:19b.f", "black", ["v0"]],
+    ["bb1:7b.j", "bb1:bn.6", "black", ["v0"]],
+    ["bb1:19b.j", "bb1:bn.16", "black", ["v0"]],
+    ["bb1:tn.25", "bb1:bn.25", "black", ["h20", "v163.2"]],
+    ["esp:GND.6", "bb1:tn.1", "black", ["h18", "v-40", "h76.8"]]
+  ]
+}

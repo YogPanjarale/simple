@@ -244,6 +244,10 @@ fn led(spec: &Spec, part: &Part) -> Result<(Spec, Led), String> {
         );
     }
     fitted.params.insert("i".into(), rated.to_string());
+    // Nobody named a rating: say where the number comes from.
+    if spec.opt("i").is_none() && with_unit(rating, 'A').is_none() {
+        fitted.source = "usual for a small LED".into();
+    }
     Ok((fitted, Led { color, rated }))
 }
 
