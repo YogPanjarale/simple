@@ -89,6 +89,10 @@ fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
             &["CS"],
         ],
         "wokwi-ds18b20" | "board-ds18b20" => &[&["GND"], &["DQ"], &["VCC"]],
+        "wokwi-servo" => &[&["GND"], &["V+"], &["PWM"]],
+        "wokwi-hc-sr04" => &[&["VCC"], &["TRIG"], &["ECHO"], &["GND"]],
+        "wokwi-dht22" => &[&["VCC"], &["SDA"], &["NC"], &["GND"]],
+        "wokwi-membrane-keypad" => &[&["R1"], &["R2"], &["R3"], &["R4"], &["C1"], &["C2"], &["C3"], &["C4"]],
         "wokwi-neopixel" => &[&["VDD"], &["DOUT"], &["VSS"], &["DIN"]],
         "wokwi-gnd" => &[&["GND"]],
         "wokwi-vcc" => &[&["VCC"]],
@@ -559,14 +563,40 @@ impl<'a> Translation<'a> {
                     &pins,
                     json!({"kind": "ds18b20"}),
                 );
-                if let Some(text) = attribute("temperature") {
-                    match text.parse::<f64>() {
-                        Ok(value) => self.start.push(json!({"part": name, "do": "temp", "value": value})),
-                        Err(_) => self
-                            .problems
-                            .push(format!("{}: its temperature is not a number", label(part))),
-                    }
-                }
+                self.starts_at(part, "temperature", "temp");
+            }
+            "wokwi-servo" => {
+                let pins = [
+                    ("PWM", self.net(part, "PWM")),
+                    ("VCC", self.net(part, "V+")),
+                    ("GND", self.net(part, "GND")),
+                ];
+                self.write(&name, "SG90", "Motor:Motor_Servo", &pins, json!({"kind": "servo"}));
+            }
+            "wokwi-hc-sr04" => {
+                let pins = ["VCC", "TRIG", "ECHO", "GND"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "HC-SR04", "Sensor:HC-SR04", &pins, json!({"kind": "sonar"}));
+                self.starts_at(part, "distance", "distance");
+            }
+            "wokwi-dht22" => {
+                let pins = [
+                    ("VDD", self.net(part, "VCC")),
+                    ("DATA", self.net(part, "SDA")),
+                    ("GND", self.net(part, "GND")),
+                ];
+                self.write(&name, "DHT22", "Sensor:DHT22", &pins, json!({"kind": "dht"}));
+                self.starts_at(part, "temperature", "temp");
+                self.starts_at(part, "humidity", "humidity");
+            }
+            "wokwi-membrane-keypad" => {
+                let columns = if attribute("columns") == Some("3") { 3 } else { 4 };
+                let names = ["R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"];
+                let pins: Vec<_> = names[..4 + columns]
+                    .iter()
+                    .map(|&pin| (pin, self.net(part, pin)))
+                    .collect();
+                let settings = json!({"kind": "keypad", "rows": 4, "cols": columns});
+                self.write(&name, "keypad", "Switch:Keypad", &pins, settings);
             }
             "board-ssd1306" => self.display(part, "VCC", "SCL", "SDA"),
             "wokwi-ssd1306" => {
@@ -575,6 +605,22 @@ impl<'a> Translation<'a> {
                 self.display(part, supply, "CLK", "DATA");
             }
             _ => {}
+        }
+    }
+
+    /// A reading the part has from the start, if the drawing names one.
+    fn starts_at(&mut self, part: &Part, attribute: &str, command: &str) {
+        let Some(text) = part.attributes.get(attribute) else {
+            return;
+        };
+        match text.trim().parse::<f64>() {
+            Ok(value) => {
+                let name = &self.names[&part.id];
+                self.start.push(json!({"part": name, "do": command, "value": value}));
+            }
+            Err(_) => self
+                .problems
+                .push(format!("{}: its {attribute} is not a number", label(part))),
         }
     }
 

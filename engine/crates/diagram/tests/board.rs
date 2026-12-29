@@ -178,6 +178,39 @@ fn temperature_sensor_starts_at_its_temperature() {
     assert_eq!(session.states()["temp1"]["temp"], -7.5);
 }
 
+#[test]
+fn servo_distance_climate_and_keypad_are_simulated() {
+    let imported = with_c3(
+        r#"{"id":"servo1","type":"wokwi-servo"},
+           {"id":"far1","type":"wokwi-hc-sr04","attrs":{"distance":"42"}},
+           {"id":"dht1","type":"wokwi-dht22","attrs":{"temperature":"-3.5","humidity":"61"}},
+           {"id":"keys1","type":"wokwi-membrane-keypad","attrs":{"columns":"3"}}"#,
+        r#"["servo1:GND","esp:GND.1","",[]],["servo1:V+","esp:5V.1","",[]],["servo1:PWM","esp:4","",[]],
+           ["far1:VCC","esp:5V.1","",[]],["far1:GND","esp:GND.1","",[]],["far1:TRIG","esp:5","",[]],["far1:ECHO","esp:6","",[]],
+           ["dht1:VCC","esp:3V3.1","",[]],["dht1:SDA","esp:7","",[]],["dht1:GND","esp:GND.1","",[]],
+           ["keys1:R1","esp:0","",[]],["keys1:C3","esp:1","",[]]"#,
+    );
+    assert_eq!(
+        line(&imported, "servo1"),
+        "servo1 SG90 Symbol=Motor:Motor_Servo: PWM=GPIO4 VCC=5V GND=GND"
+    );
+    let mut session = open(&imported);
+    for start in imported.settings["start"].as_array().unwrap() {
+        session.command(start).unwrap();
+    }
+    session
+        .command(&json!({"part": "keys1", "do": "press", "value": "3"}))
+        .unwrap();
+    let states = session.states();
+    assert_eq!(states["servo1"]["kind"], "servo");
+    assert_eq!(states["far1"]["distance"], 42.0);
+    assert_eq!(
+        (&states["dht1"]["temp"], &states["dht1"]["humidity"]),
+        (&json!(-3.5), &json!(61.0))
+    );
+    assert_eq!(states["keys1"]["held"], "3");
+}
+
 /// Their models are not in this copy of the board crate yet, so only the text is looked at.
 #[test]
 fn switch_buzzer_and_neopixel_are_written_for_their_models() {
@@ -313,11 +346,11 @@ fn a_pico_blinks_the_led_on_its_board() {
 fn unknown_parts_are_named_and_the_rest_works() {
     // The id alone would make it a resistor by the part rules.
     let imported = with_c3(
-        r#"{"id":"r1","type":"wokwi-servo"},{"id":"led1","type":"wokwi-led","attrs":{"color":"teal"}}"#,
-        r#"["r1:PWM","esp:4","",[]],["led1:A","esp:4","",[]]"#,
+        r#"{"id":"r1","type":"wokwi-stepper-motor"},{"id":"led1","type":"wokwi-led","attrs":{"color":"teal"}}"#,
+        r#"["r1:A-","esp:4","",[]],["led1:A","esp:4","",[]]"#,
     );
-    assert_eq!(imported.missing, ["r1 (wokwi-servo)"]);
-    assert!(imported.board.contains("// not simulated: r1 (wokwi-servo)"));
+    assert_eq!(imported.missing, ["r1 (wokwi-stepper-motor)"]);
+    assert!(imported.board.contains("// not simulated: r1 (wokwi-stepper-motor)"));
     assert!(
         imported
             .notes

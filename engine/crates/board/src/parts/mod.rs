@@ -3,16 +3,20 @@
 mod basic;
 mod charge;
 mod contacts;
+mod dht;
 mod display;
 mod encoder;
 mod fan;
 mod fat;
 mod heat;
 mod i2c;
+mod keypad;
 mod onewire;
 mod power;
 mod rgb;
 mod sd;
+mod servo;
+mod sonar;
 pub mod sound;
 mod spi;
 mod st7920;
@@ -282,6 +286,10 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| spi::make(spec, part))
         .or_else(|| display::make(spec, part))
         .or_else(|| onewire::make(spec, part))
+        .or_else(|| dht::make(spec, part))
+        .or_else(|| sonar::make(spec, part))
+        .or_else(|| servo::make(spec, part))
+        .or_else(|| keypad::make(spec, part))
         .or_else(|| heat::make(spec, part))
         .or_else(|| encoder::make(spec, part))
         .or_else(|| fan::make(spec, part))

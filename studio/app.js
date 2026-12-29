@@ -76,7 +76,7 @@ function clear() {
   view = createView();
   open = false;
   for (const map of [drawn, canvases, serialBoxes, findingItems]) map.clear();
-  for (const id of ['circuit', 'displays', 'serial', 'findings', 'notes']) $(id).replaceChildren();
+  for (const id of ['circuit', 'sensors', 'displays', 'serial', 'findings', 'notes']) $(id).replaceChildren();
   make('p', 'Nothing yet.', $('serial')).className = 'quiet';
   $('display-section').hidden = true;
   $('no-findings').hidden = false;
@@ -152,6 +152,36 @@ function showBench() {
   svg.replaceChildren();
   svg.classList.add('bench');
   imported.bench = drawBench(svg, imported.diagram, act);
+  showSliders(imported.bench);
+}
+
+/** A slider below the drawing for each thing that a sensor measures. */
+function showSliders({ sliders, updates }) {
+  for (const { id, do: action, label, min, max, step, unit, value } of sliders) {
+    const row = make('label', '', $('sensors'));
+    make('span', `${id}, ${label}`, row);
+    const input = make('input', '', row);
+    Object.assign(input, { type: 'range', min, max, step, value });
+    const read = make('output', `${input.value} ${unit}`, row);
+    let waiting = false;
+    input.addEventListener('input', () => {
+      read.textContent = `${input.value} ${unit}`;
+      // The hand is faster than the board: one value per picture is enough.
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => { waiting = false; act(id, action, Number(input.value)); });
+    });
+    const drawing = updates.get(id);
+    updates.set(id, now => {
+      drawing(now);
+      row.classList.toggle('absent', !now.state);
+      // A value that the board or a run-through changed; not while the slider is in use.
+      const measured = now.state?.[action];
+      if (!Number.isFinite(measured) || document.activeElement === input) return;
+      input.value = measured;
+      read.textContent = `${measured} ${unit}`;
+    });
+  }
 }
 
 function showPcb() {

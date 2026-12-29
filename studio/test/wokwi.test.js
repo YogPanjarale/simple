@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { hole, holes, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
-import { bands } from '../looks.js';
+import { SLIDERS, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
+import { SHAPES, bands } from '../looks.js';
+import { drawBench } from '../bench.js';
 import { PROJECTS } from '../projects.js';
 
 const file = (name, content = 'x') => ({ name, bytes: new TextEncoder().encode(content) });
@@ -88,7 +89,7 @@ test('parts turn around their middle and sit in their holes', () => {
 
 test('unknown parts, pins and text still get a place', () => {
   const { parts, wires, box } = plan(readDiagram(JSON.stringify({
-    parts: [{ id: 's', type: 'wokwi-servo', left: 0, top: 0 }, { id: 'esp', type: 'board-esp32-c3-devkitm-1', left: 200, top: 0 }, { id: 't', type: 'wokwi-text', attrs: { text: 'Hi\nthere' } }, { id: 'c', type: 'constructor' }],
+    parts: [{ id: 's', type: 'wokwi-stepper-motor', left: 0, top: 0 }, { id: 'esp', type: 'board-esp32-c3-devkitm-1', left: 200, top: 0 }, { id: 't', type: 'wokwi-text', attrs: { text: 'Hi\nthere' } }, { id: 'c', type: 'constructor' }],
     connections: [['s:PWM', 'esp:4', 'orange', []], ['s:GND', 'esp:GND.77', 'javascript:x', []], ['esp:TX', '$serialMonitor:RX', '', []], 'nonsense'],
   })));
   assert.deepEqual(parts.map(p => p.shape), ['unknown', 'controller', 'text', 'unknown']);
@@ -129,3 +130,76 @@ test('small helpers of the drawing', () => {
   assert.deepEqual(bands('1M'), ['#7a4a21', '#1b1b1b', '#2f9e44']);
   assert.deepEqual(bands('x'), []);
 });
+
+const SENSORS = ['wokwi-servo', 'wokwi-hc-sr04', 'wokwi-dht22', 'wokwi-membrane-keypad'];
+const lay = parts => plan(readDiagram(JSON.stringify({ parts, connections: [] }))).parts;
+
+/** Just enough of a browser's document to draw into. */
+function element(tag) {
+  const attributes = new Map(), classes = new Set(), listeners = new Map(), children = [];
+  return {
+    tag, children, classes, style: {}, textContent: '',
+    get lastChild() { return children.at(-1); },
+    setAttribute: (name, value) => attributes.set(name, String(value)),
+    getAttribute: name => attributes.get(name) ?? null,
+    append: child => children.push(child),
+    classList: { add: name => classes.add(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+    addEventListener: (name, listener) => listeners.set(name, [...(listeners.get(name) ?? []), listener]),
+    fire(name, event = {}) { for (const listener of listeners.get(name) ?? []) listener({ preventDefault() {}, button: 0, ...event }); },
+    focus() {},
+    setPointerCapture() {},
+  };
+}
+const all = node => [node, ...node.children.flatMap(all)];
+const withDocument = run => {
+  globalThis.document = { createElementNS: (space, tag) => element(tag) };
+  try { run(); } finally { delete globalThis.document; }
+};
+
+test('the sensors, the servo and the keypad have their pins', () => {
+  const parts = lay(SENSORS.map((type, i) => ({ id: `p${i}`, type })));
+  assert.deepEqual(parts.map(p => Object.keys(p.pins).join(' ')), ['GND V+ PWM', 'VCC TRIG ECHO GND', 'VCC SDA NC GND', 'R1 R2 R3 R4 C1 C2 C3 C4']);
+  for (const part of parts) {
+    for (const [x, y] of Object.values(part.pins)) assert.ok(x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1], part.type);
+  }
+  const [small] = lay([{ id: 'k', type: 'wokwi-membrane-keypad', attrs: { columns: '3' } }]);
+  assert.deepEqual(Object.keys(small.pins), ['R1', 'R2', 'R3', 'R4', 'C1', 'C2', 'C3']);
+  assert.equal(keypadKeys(undefined).map(k => k.name).join(''), '123A456B789C*0#D');
+  assert.equal(keypadKeys('3').map(k => k.name).join(''), '123456789*0#');
+});
+
+test('the new parts follow their state', () => withDocument(() => {
+  const drawn = (type, state) => {
+    const [part] = lay([{ id: 'p', type }]), g = element('g');
+    SHAPES[part.shape](part, g)({ state });
+    return all(g);
+  };
+  const horn = drawn('wokwi-servo', { angle: 180, driven: true });
+  assert.equal(horn.find(e => e.getAttribute('class') === 'horn').getAttribute('transform'), 'rotate(90 92 59.5)');
+  assert.ok(horn.some(e => e.textContent === '180°'));
+  assert.ok(drawn('wokwi-hc-sr04', { distance: 42 }).some(e => e.textContent === '42 cm'));
+  assert.ok(drawn('wokwi-dht22', { temp: 21.5, humidity: 60 }).some(e => e.textContent === '21.5° 60%'));
+  const keys = drawn('wokwi-membrane-keypad', { held: '5' }).filter(e => e.getAttribute('class') === 'pad-key');
+  assert.deepEqual(keys.map(k => k.classes.has('down')), keys.map((k, i) => i === 5));
+}));
+
+test('keys are held by pointer and keyboard; sensors get their sliders', () => withDocument(() => {
+  const sent = [], svg = element('svg');
+  const diagram = readDiagram(JSON.stringify({
+    parts: [{ id: 'k', type: 'wokwi-membrane-keypad' }, { id: 'h', type: 'wokwi-dht22', attrs: { temperature: '-5' } }, { id: 's', type: 'wokwi-hc-sr04' }, { id: 'd', type: 'wokwi-ds18b20' }],
+    connections: [],
+  }));
+  const { sliders } = drawBench(svg, diagram, (...command) => sent.push(command));
+  const five = all(svg).find(e => e.getAttribute('aria-label') === 'k, key 5');
+  assert.equal(five.getAttribute('tabindex'), '0');
+  five.fire('pointerdown', { pointerId: 1 });
+  five.fire('pointerup');
+  five.fire('lostpointercapture');
+  five.fire('keydown', { key: 'Enter' });
+  five.fire('keydown', { key: 'Enter', repeat: true });
+  five.fire('keyup', { key: 'Enter' });
+  assert.deepEqual(sent, [['k', 'press', '5'], ['k', 'release', '5'], ['k', 'press', '5'], ['k', 'release', '5']]);
+  assert.deepEqual(sliders.map(s => `${s.id} ${s.do} ${s.value}`).sort(), ['h humidity 40', 'h temp -5', 's distance 400']);
+  assert.deepEqual(SLIDERS.dht.map(s => [s.min, s.max]), [[-40, 80], [0, 100]]);
+  assert.deepEqual([SLIDERS.sonar[0].min, SLIDERS.sonar[0].max], [2, 400]);
+}));

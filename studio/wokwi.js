@@ -131,7 +131,17 @@ const DEVKIT_V1 = rows(106, 200, 32, 5,
 const BUTTON = { size: [67, 45], pins: { '1.l': [0, 13], '2.l': [0, 32], '1.r': [67, 13], '2.r': [67, 32] }, shape: 'button' };
 const POT = { size: [76, 76], pins: line('GND SIG VCC', 29, 68.5, 10), shape: 'pot' };
 const DS18B20 = { size: [28, 48], pins: line('GND DQ VCC', 4.4, 46), shape: 'to92' };
+const SERVO = { size: [170, 119], pins: { GND: [0, 50], 'V+': [0, 59.5], PWM: [0, 69] }, shape: 'servo' };
+const SONAR = { size: [170, 94.5], pins: line('VCC TRIG ECHO GND', 71.3, 94.5, 10), shape: 'sonar' };
+const DHT22 = { size: [57, 117], pins: line('VCC SDA NC GND', 15, 115, 9.5), shape: 'dht' };
+// A thin sheet of keys with a flat cable below it; the pins are at the end of the cable.
+const KEYPAD = { size: [266, 338], pins: line('R1 R2 R3 R4 C1 C2 C3 C4', 100, 338), shape: 'keypad' };
+const KEYPAD3 = { size: [200, 338], pins: line('R1 R2 R3 R4 C1 C2 C3', 71.2, 338), shape: 'keypad' };
 const KINDS = {
+  'wokwi-servo': SERVO,
+  'wokwi-hc-sr04': SONAR,
+  'wokwi-dht22': DHT22,
+  'wokwi-membrane-keypad': KEYPAD,
   'wokwi-pi-pico': { ...PICO, look: 'pico' },
   'board-esp32-devkit-c-v4': { ...rows(28 * MM, 54.4 * MM, 23, 5, '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND.1 13 D2 D3 CMD 5V', 'GND.2 23 22 TX RX 21 GND.3 19 18 5 17 16 4 0 2 15 D1 D0 CLK'), look: 'esp32' },
   'wokwi-esp32-devkit-v1': { ...DEVKIT_V1, look: 'esp32' },
@@ -253,7 +263,8 @@ export function plan(diagram) {
       parts.set(part.id, { ...at, shape: 'text', lines, pins: {}, size: [Math.max(...lines.map(l => l.length)) * 7.5, lines.length * 17] });
       continue;
     }
-    const known = Object.hasOwn(KINDS, part.type) ? KINDS[part.type] : unknown([...(used.get(part.id) ?? [])], part.type);
+    let known = Object.hasOwn(KINDS, part.type) ? KINDS[part.type] : unknown([...(used.get(part.id) ?? [])], part.type);
+    if (known === KEYPAD && String(part.attrs.columns) === '3') known = KEYPAD3;
     let pins = { ...known.pins };
     if (part.type === 'wokwi-led' && String(part.attrs.flip ?? '') === '1') pins = { A: [15, 42], C: [25, 42] };
     // A name that our list lacks still gets a place, so its wire is seen.
@@ -322,6 +333,23 @@ export function litPath(rgb, width, height) {
   }
   return path;
 }
+
+/** The keys of a keypad with 3 or 4 columns: name and middle, on a part of that width. */
+export function keypadKeys(columns) {
+  const four = String(columns) !== '3';
+  const names = four ? '123A456B789C*0#D' : '123456789*0#', across = four ? 4 : 3;
+  const left = ((four ? KEYPAD : KEYPAD3).size[0] - (across - 1) * 58) / 2;
+  return [...names].map((name, i) => ({ name, x: left + (i % across) * 58, y: 40 + Math.floor(i / across) * 58 }));
+}
+
+/** What the person can set on a sensor, by shape. The part's state has the same names as `do`. */
+export const SLIDERS = {
+  sonar: [{ do: 'distance', label: 'distance', min: 2, max: 400, step: 1, unit: 'cm', attr: 'distance', start: 400 }],
+  dht: [
+    { do: 'temp', label: 'temperature', min: -40, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 },
+    { do: 'humidity', label: 'humidity', min: 0, max: 100, step: 0.1, unit: '%', attr: 'humidity', start: 40 },
+  ],
+};
 
 /** Angle of a knob for a place between 0 and 1, and back; it turns 270 degrees. */
 export const knobAngle = at => -135 + 270 * at;

@@ -75,3 +75,9 @@ flash | *W25Q16* | bytes=2097152 id=0xef4015 mode=0 | | W25Q16JV datasheet
 ssd1306 | *ER*OLEDM0.91* *SSD1306*128x32* *128x32*SSD1306* | w=128 h=32 addr=0x3c | 1=GND 2=VCC 3=SCL 4=SDA | SSD1306 datasheet rev 1.5
 ssd1306 | *SSD1306* | w=128 h=64 addr=0x3c | 1=GND 2=VCC 3=SCL 4=SDA | SSD1306 datasheet rev 1.5
 ds18b20 | *DS18B20* | | | DS18B20 datasheet
+servo | s:Motor:Motor_Servo* *SG90* *MG90* | min=4 max=7.2 shortest=0.5m longest=2.4m speed=600 | | SG90 data sheet: 0.1 s for 60 degrees, 10 us dead band; currents typical
+sonar | *HC-SR04* | min=4.5 max=5.5 | 1=VCC 2=TRIG 3=ECHO 4=GND | HC-SR04 user guide
+dht | *DHT22* *AM2302* | type=dht22 min=3.3 max=5.5 | 1=VDD 2=DATA 3=NC 4=GND | DHT22 (AM2302) data sheet
+dht | *DHT11* | type=dht11 min=3 max=5.5 | 1=VDD 2=DATA 3=NC 4=GND | DHT11 data sheet
+keypad | *Keypad*4x4* *4x4*Keypad* | rows=4 cols=4 | | membrane keypad, no data sheet
+keypad | *Keypad*4x3* *3x4*Keypad* | rows=4 cols=3 | | membrane keypad, no data sheet
