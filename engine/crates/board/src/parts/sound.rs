@@ -34,8 +34,10 @@ struct Buzzer {
     timer_runs: bool,
 }
 
-/// Without an edge for this long the tone has ended.
+/// Without an edge for this long the tone has ended, or for three of its periods if that is shorter.
 const SILENCE: Ps = 100 * MS;
+/// So often it looks whether the tone has ended.
+const LISTEN: Ps = 5 * MS;
 
 impl Buzzer {
     fn new(spec: &Spec) -> Self {
@@ -102,7 +104,8 @@ impl Device for Buzzer {
         if high {
             let period = context.t - self.rose;
             self.rose = context.t;
-            self.hertz = if period < SILENCE {
+            // The first edge after a silence says nothing about the pitch.
+            self.hertz = if self.timer_runs && period < SILENCE {
                 SEC as f64 / period.max(1) as f64
             } else {
                 0.0
@@ -111,17 +114,22 @@ impl Device for Buzzer {
         } else {
             self.amps = self.amps.max(amps);
         }
-        self.silent_at = context.t + SILENCE;
+        let rest = if self.hertz > 0.0 {
+            (3.0 * SEC as f64 / self.hertz) as Ps
+        } else {
+            SILENCE
+        };
+        self.silent_at = context.t + rest.clamp(LISTEN, SILENCE);
         if !self.timer_runs {
             self.timer_runs = true;
-            context.timer(0, SILENCE);
+            context.timer(0, LISTEN);
         }
     }
 
     fn timer(&mut self, context: &mut Context, _id: u32) {
         self.timer_runs = context.t < self.silent_at;
         if self.timer_runs {
-            context.timer(0, self.silent_at - context.t);
+            context.timer(0, LISTEN.min(self.silent_at - context.t));
         } else {
             self.hertz = 0.0;
         }

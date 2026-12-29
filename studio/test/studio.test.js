@@ -5,6 +5,7 @@ import { createEngine } from '../engine.js';
 import { createHost, MAX_DEBT_MS, SLICE_MS } from '../host.js';
 import { createDemoEngine } from '../demo-engine.js';
 import { PROJECTS, missing } from '../projects.js';
+import { createSound, tones } from '../sound.js';
 import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText, echoes, cause } from '../view.js';
 import { layout, railName } from '../circuit.js';
 
@@ -278,4 +279,37 @@ test('findings that differ only in the part have one cause', () => {
   assert.notEqual(cause({ ...low('U3'), detail: 'VCC only reaches 3.1 V, U3 needs 3.7 V' }, parts).key, one.key);
   assert.notEqual(cause({ ...low('LED1.D1'), code: 'other' }, parts).key, one.key);
   assert.match(findingText(low('U3')).text, /3\.299 V, U3 needs 3\.700 V/);
+});
+
+test('buzzers and speakers become tones, only while they sound', () => {
+  const [buzzer, speaker, off] = tones({ BZ1: { kind: 'buzzer', hz: 2000 }, LS1: { kind: 'speaker', hz: 440, db: 84 }, BZ2: { kind: 'buzzer', hz: 0 }, D1: { kind: 'led' } });
+  assert.equal(buzzer.hz, 2000);
+  assert.ok(speaker.gain > 0.03 && speaker.gain < 0.05, `${speaker.gain}`);
+  assert.equal(off.gain, 0);
+
+  const log = [];
+  const node = more => ({ connect() {}, ...more });
+  const sound = createSound(() => ({
+    currentTime: 0, destination: {}, state: 'running',
+    createOscillator: () => node({ frequency: { setValueAtTime: hz => log.push(`pitch ${hz}`) }, start: () => log.push('start'), stop: () => log.push('stop') }),
+    createGain: () => node({ gain: { setTargetAtTime: gain => log.push(`gain ${gain}`) } }),
+  }));
+  const parts = hz => ({ BZ1: { kind: 'buzzer', hz } });
+  sound.update(parts(2000));
+  assert.deepEqual(log, [], 'nothing before the first click');
+  sound.allow();
+  sound.update(parts(0));
+  assert.deepEqual(log, []);
+  sound.update(parts(2000));
+  sound.update(parts(0));
+  assert.deepEqual(log.splice(0), ['start', 'pitch 2000', 'gain 0.05', 'gain 0']);
+  sound.mute(true);
+  assert.deepEqual(log.splice(0), ['gain 0']);
+  sound.update(parts(500));
+  assert.deepEqual(log, []);
+  sound.mute(false);
+  sound.update(parts(500));
+  sound.quiet();
+  sound.clear();
+  assert.deepEqual(log, ['pitch 500', 'gain 0.05', 'gain 0', 'stop']);
 });

@@ -131,6 +131,25 @@ fn a_buzzer_tells_its_tone() {
     }
 }
 
+/// Beeps of 30 ms with pauses of 30 ms stay apart, and a pause is no tone of 33 Hz.
+#[test]
+fn beeps_do_not_run_into_each_other() {
+    let text = "V9 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\nU9 script: 3V3=3V3 GND=GND IO1=P1\n\
+                BZ1 Buzzer Symbol=Device:Buzzer: 1=P1 2=GND";
+    let beep = "out 1 1\nwait 250us\nout 1 0\nwait 250us\n".repeat(60) + "wait 30ms\n";
+    let mut session = board(text, &beep.repeat(3));
+    for _ in 0..3 {
+        let mut heard = Vec::new();
+        for _ in 0..12 {
+            session.run(0.005).unwrap();
+            heard.push(number(&session, "BZ1", "hz").round());
+        }
+        assert!(heard[1..5].iter().all(|&hertz| hertz == 2000.0), "{heard:?}");
+        assert!(heard[8..].iter().all(|&hertz| hertz == 0.0), "{heard:?}");
+        assert!(heard.iter().all(|&hertz| hertz == 0.0 || hertz == 2000.0), "{heard:?}");
+    }
+}
+
 /// LM1117T from a sagging 4.2 V: 1.1 to 1.2 V are not there. From 5 V all is
 /// well, and what it gives comes from its input.
 #[test]

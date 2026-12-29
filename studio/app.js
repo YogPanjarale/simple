@@ -1,5 +1,6 @@
 // The page: puts what view.js and circuit.js work out on the screen.
 import { createEngine } from './engine.js';
+import { createSound, tones } from './sound.js';
 import { PROJECTS, missing } from './projects.js';
 import { applySnapshot, cause, createView, echoes, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
 import { layout } from './circuit.js';
@@ -43,6 +44,7 @@ const drawn = new Map(), canvases = new Map(), serialBoxes = new Map(), findingI
 /** Findings with one cause, which are shown as one. */
 const causes = new Map();
 
+const sound = createSound(() => new AudioContext());
 const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
   opened(message) {
     $('demo').hidden = message.demo !== true;
@@ -59,7 +61,10 @@ const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
     playNext = false;
   },
   snapshot: show,
-  state(message) { setRunning(message.running); },
+  state(message) {
+    setRunning(message.running);
+    if (!message.running) sound.quiet();
+  },
   error(message) {
     $('error').textContent = message.fatal ? `The board stopped: ${message.message} (Reset tries again.)` : message.message;
     $('error').hidden = false;
@@ -95,6 +100,8 @@ function swap(now) {
 
 function clear() {
   view = createView();
+  sound.clear();
+  $('sound').hidden = true;
   open = false;
   for (const map of [drawn, canvases, serialBoxes, findingItems, causes]) map.clear();
   for (const id of ['circuit', 'sensors', 'displays', 'serial', 'findings', 'notes']) $(id).replaceChildren();
@@ -189,7 +196,10 @@ function showSliders({ sliders, updates }) {
     const input = make('input', '', row);
     Object.assign(input, { type: 'range', min, max, step, value });
     const read = make('output', `${input.value} ${unit}`, row);
-    let waiting = false;
+    let waiting = false, held = false;
+    // Not every browser gives the focus to a slider that a finger moves.
+    input.addEventListener('pointerdown', () => { held = true; });
+    for (const name of ['pointerup', 'pointercancel']) input.addEventListener(name, () => { held = false; });
     input.addEventListener('input', () => {
       read.textContent = `${input.value} ${unit}`;
       // The hand is faster than the board: one value per picture is enough.
@@ -203,7 +213,7 @@ function showSliders({ sliders, updates }) {
       row.classList.toggle('absent', !now.state);
       // A value that the board or a run-through changed; not while the slider is in use.
       const measured = now.state?.[action];
-      if (!Number.isFinite(measured) || document.activeElement === input) return;
+      if (!Number.isFinite(measured) || waiting || held || document.activeElement === input) return;
       input.value = measured;
       read.textContent = `${measured} ${unit}`;
     });
@@ -315,6 +325,7 @@ function operate(group, id) {
 
 function build(snapshot) {
   applySnapshot(view, { parts: snapshot.parts });
+  $('sound').hidden = !tones(view.parts).length;
   if (describe.script) showScript();
   if (imported) {
     showBench();
@@ -457,6 +468,7 @@ function show({ snapshot, screens, pace }) {
       group.setAttribute('aria-pressed', state.closed);
     }
   }
+  if (running) sound.update(view.parts);
   screens.forEach(paint);
   for (const screen of screens) pictures.set(screen.part, screen);
   updatePcb?.(view.parts, screens);
@@ -568,7 +580,7 @@ $('rom-file').addEventListener('change', async event => {
 });
 $('turn').addEventListener('click', () => { back = !back; if (describe.pcb) showPcb(); });
 for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change', supply);
-$('run').addEventListener('click', () => engine.run());
+$('run').addEventListener('click', () => { sound.allow(); engine.run(); });
 $('pause').addEventListener('click', () => engine.pause());
 function reset(play) {
   if (!loaded) return;
@@ -578,7 +590,12 @@ function reset(play) {
   engine.reset();
 }
 $('reset').addEventListener('click', () => reset(false));
-$('play').addEventListener('click', () => reset(true));
+$('play').addEventListener('click', () => { sound.allow(); reset(true); });
+$('sound').addEventListener('click', event => {
+  const on = event.target.textContent === 'Sound off';
+  event.target.textContent = on ? 'Sound on' : 'Sound off';
+  sound.mute(!on);
+});
 
 /** The boot ROM that worked last stays in this browser, and only here. */
 const store = (mode, act) => new Promise((done, fail) => {
