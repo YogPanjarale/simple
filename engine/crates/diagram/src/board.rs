@@ -26,12 +26,9 @@ pub struct Imported {
 /// The serial monitor of the diagram, which is not a part.
 const MONITOR: &str = "$serialMonitor";
 
-/// Listens to the serial output for as long as the board runs. The inputs of USB converters pull
-/// an open line high; on the RP2040 that would fight the pull-down its pins start with.
-fn listen(chip: &str) -> String {
-    let pull = if chip == "pico" { "" } else { " up" };
-    format!("uarton 1 115200\nin 1{pull}\nloopstart\nwait 1s\nloop")
-}
+/// The inputs of USB converters pull an open line high. On the RP2040 that would fight the
+/// pull-down its pins start with.
+const MONITOR_PULL: &str = "47k";
 
 /// Pull-up resistors on the usual display module.
 const DISPLAY_PULL: &str = "4.7k";
@@ -290,6 +287,9 @@ impl<'a> Translation<'a> {
         numbers.extend(controller.boot);
         numbers.extend(controller.lamp.map(|lamp| lamp.0));
         numbers.insert(controller.serial.0);
+        if controller.converter() {
+            numbers.insert(controller.serial.1);
+        }
         for number in numbers {
             let name = format!("GPIO{number}");
             let root = self.root(&rail(&name));
@@ -406,6 +406,16 @@ impl<'a> Translation<'a> {
         self.serial(part, controller);
     }
 
+    /// Nothing but the controller and the monitor is on the net of this pin.
+    fn free_for_monitor(&mut self, controller: &Part, pin: &Pin) -> bool {
+        let root = self.root(pin);
+        let others = self.diagram.nets.iter().flat_map(|net| net.pins.clone());
+        let others: Vec<_> = others
+            .filter(|pin| pin.part != controller.id && pin.part != MONITOR)
+            .collect();
+        !others.iter().any(|pin| self.root(pin) == root)
+    }
+
     /// Text goes to the monitor from the pin wired to it, else from the first serial port unless
     /// the diagram uses that pin for something else.
     fn serial(&mut self, part: &Part, controller: &Controller) {
@@ -418,12 +428,7 @@ impl<'a> Translation<'a> {
         let from = if wired.contains(&monitor("RX")) {
             monitor("RX")
         } else {
-            let root = self.root(&output);
-            let others = self.diagram.nets.iter().flat_map(|net| net.pins.clone());
-            let others: Vec<_> = others
-                .filter(|pin| pin.part != part.id && pin.part != MONITOR)
-                .collect();
-            if others.iter().any(|pin| self.root(pin) == root) {
+            if !self.free_for_monitor(part, &output) {
                 self.notes.push(format!(
                     "GPIO{} is used by other parts, so no serial text is read from it",
                     controller.serial.0
@@ -432,16 +437,32 @@ impl<'a> Translation<'a> {
             }
             output
         };
-        if wired.contains(&monitor("TX")) {
-            self.notes
-                .push("the serial monitor only shows text; nothing can be typed to the program yet".to_owned());
-        }
+        // What is typed goes to the wired pin. Boards with a USB converter have that wire on them.
+        let own = rail(&format!("GPIO{}", controller.serial.1));
+        let input = if wired.contains(&monitor("TX")) {
+            let root = self.root(&monitor("TX"));
+            self.nets.get(&root).cloned()
+        } else if controller.converter() && self.free_for_monitor(part, &own) {
+            let root = self.root(&own);
+            self.nets.get(&root).cloned()
+        } else {
+            None
+        };
+        let input = input.unwrap_or_else(|| "-".to_owned());
         let root = self.root(&from);
         let net = self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned());
-        let name = self.free("serial".to_owned());
-        let pins = [("VDD", "3V3".to_owned()), ("GND", "GND".to_owned()), ("IO1", net)];
-        let settings = json!({"kind": "mcu", "chip": "script", "script": listen(controller.chip)});
-        self.write(&name, "script", "Wokwi:Monitor", &pins, settings);
+        let name = self.free("monitor".to_owned());
+        let pins = [
+            ("VCC", "3V3".to_owned()),
+            ("GND", "GND".to_owned()),
+            ("RXD", net),
+            ("TXD", input),
+        ];
+        let mut settings = json!({"kind": "terminal", "iq": 0});
+        if controller.converter() {
+            settings["pullup"] = json!(MONITOR_PULL);
+        }
+        self.write(&name, "monitor", "Wokwi:Monitor", &pins, settings);
     }
 
     fn part(&mut self, part: &Part) {

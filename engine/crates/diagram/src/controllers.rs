@@ -115,6 +115,11 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
 }
 
 impl Controller {
+    /// Has a USB converter at its first serial port.
+    pub fn converter(&self) -> bool {
+        self.chip != "pico"
+    }
+
     /// `GND.2` and `GND` are two holes of one connection; the part after the dot only counts them.
     pub fn role(&self, pin: &str) -> Option<Role> {
         let name = pin.split('.').next().unwrap_or(pin);

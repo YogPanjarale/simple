@@ -131,6 +131,13 @@ impl Device for Terminal {
             ohms: f64::INFINITY,
         });
         self.rxd = build.pin("RXD|RX");
+        if let Some(ohms) = self.spec.opt("pullup") {
+            build.add(ElementDef::Resistor {
+                a: self.supply,
+                b: self.rxd,
+                ohms,
+            });
+        }
         let txd = build.pin("TXD|TX");
         self.txd = PushPull::new(build, txd, self.supply);
         for (line, name) in self.handshake.iter_mut().zip(["DTR", "RTS"]) {
