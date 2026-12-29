@@ -31,7 +31,8 @@ impl UartRx {
         let byte = (0..8).fold(0u8, |byte, bit| byte | (at(bit + 1) as u8) << bit);
         if at(9) {
             self.bytes.push(byte);
-        } else {
+        } else if byte != 0 {
+            // A line that stays low is no byte: that is how a chip leaves it before its program runs.
             self.errors += 1;
         }
     }

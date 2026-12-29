@@ -241,26 +241,47 @@ fn every_esp32_board_says_hello_to_the_serial_monitor() {
             .replace("esp:RX", if kind.contains("v1") { "esp:RX0" } else { "esp:RX" });
         let imported = import(&part, &wires).unwrap();
         assert_eq!((imported.controller.as_str(), imported.chip.as_str()), ("esp", chip));
-        assert!(
-            imported.notes.iter().any(|note| note.contains("typed")),
-            "{:?}",
-            imported.notes
-        );
         let mut session = open(&imported);
         let path = format!("{}/../esp/fixtures/hello-{program}.bin", env!("CARGO_MANIFEST_DIR"));
         let image = elf::raw(&std::fs::read(path).unwrap(), 0);
         session.board.load("esp", &image).unwrap();
         session.run(1.0).unwrap();
-        let bytes: Vec<u8> = session
-            .board
-            .console
-            .iter()
-            .filter_map(|line| line.text.strip_prefix("rx1 [")?.strip_suffix("]\n"))
-            .map(|byte| u8::from_str_radix(byte, 16).unwrap())
-            .collect();
-        let text = String::from_utf8_lossy(&bytes);
+        let text = shown(&session);
         assert!(text.contains("Hello world!"), "{kind}: {text}");
+        let codes: Vec<_> = session.board.findings.iter().map(|finding| finding.code).collect();
+        assert!(!codes.contains(&"uart-baud"), "{kind}: {codes:?}");
     }
+}
+
+fn shown(session: &Session) -> String {
+    let lines = session.board.console.iter().filter(|line| line.part == "monitor");
+    lines.map(|line| line.text.as_str()).collect()
+}
+
+/// The program of the Pico SDK sends back every character, one higher.
+#[test]
+fn text_typed_into_the_monitor_reaches_the_program() {
+    if !std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../rp2/rom/rp2040-b2.elf")).is_file() {
+        eprintln!("skipped: the RP2040 boot ROM is not installed");
+        return;
+    }
+    let wires = r#"["pico:GP0","$serialMonitor:RX","",[]],["pico:GP1","$serialMonitor:TX","",[]]"#;
+    let imported = import(r#"{"id":"pico","type":"wokwi-pi-pico"}"#, wires).unwrap();
+    let mut session = open(&imported);
+    let program = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../rp2/fixtures/uart_advanced.elf"
+    ))
+    .unwrap();
+    session.board.load("pico", &elf::elf(&program).unwrap()).unwrap();
+    session.run(0.2).unwrap();
+    let before = shown(&session);
+    session
+        .command(&json!({"part": "monitor", "do": "send", "text": "HAL"}))
+        .unwrap();
+    session.run(0.1).unwrap();
+    let after = shown(&session);
+    assert_eq!(&after[before.len()..], "IBM", "{after}");
 }
 
 #[test]
