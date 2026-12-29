@@ -1,19 +1,19 @@
 // Draws an imported Wokwi project and keeps it up to date. How things look is in looks.js.
-import { hole, holes, knobPlace, plan } from './wokwi.js';
+import { SLIDERS, hole, holes, knobPlace, plan } from './wokwi.js';
 import { SHAPES, breadboard, draw, shades } from './looks.js';
 
 const say = { button: 'push button', pot: 'potentiometer', slide: 'slide switch' };
 
 /**
  * Draws into `svg`. `act(id, action, value)` operates a part of the diagram. Answers
- * `updates`, functions by the id of a part that take `{ state, screen, onboard }`, and `keys`, the parts that
- * a key of the keyboard presses.
+ * `updates`, functions by the id of a part that take `{ state, screen, onboard }`, `keys`, the parts that
+ * a key of the keyboard presses, and `sliders`, what the person can set on the sensors.
  */
 export function drawBench(svg, diagram, act) {
   const { boards, parts, wires, box } = plan(diagram);
   shades(svg);
   svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
-  const updates = new Map(), keys = new Map();
+  const updates = new Map(), keys = new Map(), sliders = [];
   const place = part => draw('g', { transform: `translate(${part.x} ${part.y}) rotate(${part.rotate} ${part.size[0] / 2} ${part.size[1] / 2})` }, svg);
 
   for (const board of boards) {
@@ -34,6 +34,18 @@ export function drawBench(svg, diagram, act) {
         update({ ...now, state: now.state ?? {} });
       });
     }
+    for (const slider of SLIDERS[part.shape] ?? []) {
+      const given = Number.parseFloat(part.attrs[slider.attr]);
+      sliders.push({ ...slider, id: part.id, value: Number.isFinite(given) ? given : slider.start });
+    }
+    for (const { key, name } of update?.caps ?? []) {
+      key.classList.add('control');
+      key.setAttribute('tabindex', '0');
+      key.setAttribute('role', 'button');
+      key.setAttribute('aria-pressed', 'false');
+      key.setAttribute('aria-label', `${part.id}, key ${name}`);
+      momentary(key, down => act(part.id, down ? 'press' : 'release', name));
+    }
     if (say[part.shape]) {
       operate(g, part, act);
       if (part.shape === 'button' && part.attrs.key) keys.set(String(part.attrs.key).toLowerCase(), part.id);
@@ -47,7 +59,7 @@ export function drawBench(svg, diagram, act) {
     for (const [x, y] of [wire.points[0], wire.points.at(-1)]) draw('circle', { cx: x, cy: y, r: 1.9, fill: wire.color }, g);
     draw('title', {}, g, wire.title);
   }
-  return { updates, keys };
+  return { updates, keys, sliders };
 }
 
 const PRESS = [' ', 'Enter'];
@@ -68,11 +80,17 @@ function operate(g, part, act) {
     });
     return undefined;
   }
+  momentary(g, down => act(part.id, down ? 'press' : 'release'));
+  return undefined;
+}
+
+/** Down only while the mouse, a finger or a key of the keyboard holds it. */
+function momentary(g, send) {
   let held = false;
   const hold = value => {
     if (held === value) return;
     held = value;
-    act(part.id, value ? 'press' : 'release');
+    send(value);
   };
   g.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
@@ -89,7 +107,6 @@ function operate(g, part, act) {
   });
   g.addEventListener('keyup', event => { if (PRESS.includes(event.key)) hold(false); });
   g.addEventListener('contextmenu', event => event.preventDefault());
-  return undefined;
 }
 
 function turn(g, part, act) {

@@ -49,11 +49,11 @@ the compiled program (`.bin`, `.elf` or `.uf2`). `wokwi.toml` and
 Studio does not compile: with source code alone it draws the diagram and says
 what is missing. A forgotten file can be added afterwards.
 
-Simulated: LED, resistor, push button, potentiometer, DS18B20, SSD1306,
-breadboards, the Pico and the DevKit boards of ESP32, ESP32-S3, ESP32-C3 and
-ESP32-C6. Slide switch, buzzer and NeoPixel are translated too and run as soon
-as the engine has their models. Every other part is drawn as a dashed box and
-named under Findings.
+Simulated: LED, resistor, push button, slide switch, buzzer, potentiometer,
+NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, breadboards,
+Pi Pico, ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. The sensors have sliders below
+the drawing. Every other part is drawn as a dashed box and named under
+Findings.
 
 Added to what the diagram says: 3.3 V (and 5 V where it is used) at the
 controller, the 10 kohm resistors on its reset and boot pins, the LED on the

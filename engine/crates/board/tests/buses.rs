@@ -397,3 +397,32 @@ fn ds18b20_presence_and_temperature_follow_datasheet_timing() {
     assert_eq!(raw, -160);
     assert_eq!(raw as f64 / 16.0, -10.0);
 }
+
+fn dht(kind: &str, start: &str, temp: f64, humidity: f64) -> Vec<u8> {
+    let design = format!("{I2C_POWER}U2 {kind}: VDD=3V3 GND=GND DATA=P5\nR3 4.7k: 3V3 P5");
+    let mut script = format!("od 5 0\nwait {start}\nod 5 1\nwait 10us\nuntil 5 0\nuntil 5 1\n");
+    for _ in 0..40 {
+        // 27 us high are a zero, 70 us a one.
+        script.push_str("until 5 0\nuntil 5 1\nwait 45us\nread 5\n");
+    }
+    let mut session = session(&design, &[("U1", &script)]);
+    for (name, value) in [("temp", temp), ("humidity", humidity)] {
+        session
+            .command(&json!({"part": "U2", "do": name, "value": value}))
+            .unwrap();
+    }
+    session.run(0.05).unwrap();
+    let logs = logs(&session, "U1");
+    let bits: Vec<_> = logs.iter().map(|line| line.ends_with("=1") as u8).collect();
+    let byte = |bits: &[u8]| bits.iter().fold(0, |byte, bit| byte << 1 | bit);
+    bits.chunks(8).map(byte).collect()
+}
+
+/// The first answer is the example of the DHT22 data sheet: 65.2 % and 35.1 degrees.
+#[test]
+fn dht_sensors_answer_with_forty_bits() {
+    assert_eq!(dht("DHT22", "1ms", 35.1, 65.2), [0x02, 0x8c, 0x01, 0x5f, 0xee]);
+    assert_eq!(dht("DHT22", "1ms", -10.1, 65.2), [0x02, 0x8c, 0x80, 0x65, 0x73]);
+    assert_eq!(dht("DHT11", "20ms", 24.0, 53.0), [53, 0, 24, 0, 77]);
+    assert!(dht("DHT11", "1ms", 24.0, 53.0).is_empty(), "a DHT11 wants 18 ms");
+}

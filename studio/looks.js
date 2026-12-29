@@ -1,6 +1,6 @@
 // How boards and parts look, drawn by us from their datasheets and user guides. In an imported
 // project a CSS pixel is 1/96 inch; boards are described in millimetres.
-import { knobAngle, litPath } from './wokwi.js';
+import { keypadKeys, knobAngle, litPath } from './wokwi.js';
 import { formatMilliamps, ledLight } from './view.js';
 
 export const draw = (tag, attributes, parent, text) => {
@@ -401,6 +401,94 @@ export const SHAPES = {
     words(g, 14, 14, 'DS18B20', 4.8, { fill: '#c9ced2' });
     const warm = draw('text', { class: 'sound', x: 14, y: 22.5, 'text-anchor': 'middle' }, g);
     return ({ state }) => { warm.textContent = Number.isFinite(state.temp) ? `${state.temp}°` : ''; };
+  },
+  servo(part, g) {
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      const color = { GND: '#6b4226', 'V+': '#d63a30', PWM: '#f0901e' }[name] ?? '#a3a9af';
+      draw('path', { d: `M${x} ${y}H62`, fill: 'none', stroke: color, 'stroke-width': 4.5 }, g);
+    }
+    box(g, 0, 45, 9, 29, { rx: 1.5, fill: 'url(#plastic)' });
+    // Ears with their screw holes, then the case of clear blue plastic over them.
+    box(g, 48, 37, 118, 45, { rx: 3, fill: '#2457b8', stroke: '#14346f', 'stroke-width': 0.8 });
+    for (const x of [55, 159]) draw('circle', { cx: x, cy: 59.5, r: 4.5, fill: '#e9e6dc', stroke: '#14346f' }, g);
+    box(g, 62, 29, 90, 61, { rx: 5, fill: '#2f6fd8', stroke: '#14346f', 'stroke-width': 1 });
+    box(g, 62, 29, 90, 61, { rx: 5, fill: 'url(#shadow)' });
+    draw('circle', { cx: 92, cy: 59.5, r: 24, fill: '#3b7de3', stroke: '#1b4590', 'stroke-width': 1 }, g);
+    words(g, 133, 62, 'SG90', 9);
+    const horn = draw('g', { class: 'horn' }, g);
+    draw('path', { d: 'M85 59.5L88.5 14a3.5 3.5 0 0 1 7 0L99 59.5a7 7 0 0 1 -14 0Z', fill: '#f4f4f0', stroke: '#8d9299', 'stroke-width': 0.8 }, horn);
+    for (const y of [18, 27, 36]) draw('circle', { cx: 92, cy: y, r: 1.6, fill: '#8d9299' }, horn);
+    draw('circle', { cx: 92, cy: 59.5, r: 4, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 }, g);
+    const read = draw('text', { class: 'sound', x: 133, y: 76, 'text-anchor': 'middle' }, g);
+    // At 90 degrees the horn points up.
+    const put = angle => horn.setAttribute('transform', `rotate(${angle - 90} 92 59.5)`);
+    put(90);
+    return ({ state }) => {
+      const angle = Math.min(180, Math.max(0, state.angle ?? 90));
+      put(angle);
+      read.textContent = state.driven ? `${Math.round(angle)}°` : '';
+    };
+  },
+  sonar(part, g) {
+    const [w] = part.size;
+    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} 74V${y}` }, g);
+    draw('rect', { class: 'pcb blue', width: w, height: 76, rx: 3 }, g);
+    for (const cx of [6, w - 6]) for (const cy of [6, 70]) draw('circle', { cx, cy, r: 2.8, fill: '#f5f3ec', stroke: '#d9b75c' }, g);
+    // The two cans: one sends, one listens.
+    for (const [cx, name] of [[38, 'T'], [132, 'R']]) {
+      draw('circle', { cx, cy: 38, r: 32, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.8 }, g);
+      draw('circle', { cx, cy: 38, r: 25, fill: 'url(#round)', stroke: '#8f969d', 'stroke-width': 2 }, g);
+      for (let r = 7; r < 24; r += 5) draw('circle', { cx, cy: 38, r, fill: 'none', stroke: '#6d747b', 'stroke-width': 0.7, 'stroke-dasharray': '1.5 1.5' }, g);
+      words(g, cx < w / 2 ? 75 : 95, 38, name, 8);
+    }
+    box(g, 73, 6, 24, 10, { rx: 5, fill: 'url(#shell)' });
+    words(g, w / 2, 27, 'HC-SR04', 7);
+    box(g, 66, 66, 40, 10, { rx: 1, fill: '#24282c' });
+    Object.entries(part.pins).forEach(([name, [x]]) => words(g, x, 63, name, 3.8, { transform: `rotate(-90 ${x} 63)`, 'text-anchor': 'start' }));
+    const read = draw('text', { class: 'sound', x: w / 2, y: 45, 'text-anchor': 'middle' }, g);
+    return ({ state }) => { read.textContent = Number.isFinite(state.distance) ? `${Math.round(state.distance)} cm` : ''; };
+  },
+  dht(part, g) {
+    const [w] = part.size;
+    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} 86V${y}` }, g);
+    draw('path', { d: `M4 14L12 2H45L53 14V88H4Z`, fill: '#f4f4f0', stroke: '#9aa1a9', 'stroke-width': 0.8 }, g);
+    draw('circle', { cx: w / 2, cy: 9, r: 3.5, fill: '#d9dcd6', stroke: '#9aa1a9' }, g);
+    // The grille that lets the air in.
+    const slots = [];
+    for (let y = 20; y <= 62; y += 7) for (let x = 9; x <= 39; x += 10) slots.push(`M${x} ${y}h8v3.5h-8Z`);
+    draw('path', { d: slots.join(''), fill: '#b4b9b3' }, g);
+    words(g, w / 2, 75, 'DHT22', 6, { class: 'print' });
+    const read = draw('text', { class: 'sound print', x: w / 2, y: 84, 'text-anchor': 'middle' }, g);
+    return ({ state }) => {
+      read.textContent = Number.isFinite(state.temp) && Number.isFinite(state.humidity) ? `${state.temp}° ${state.humidity}%` : '';
+    };
+  },
+  keypad(part, g) {
+    const [w] = part.size, spots = Object.values(part.pins), keys = keypadKeys(part.attrs.columns);
+    const first = spots[0][0], last = spots[keys.length === 12 ? 6 : 7][0];
+    // The flat cable, its tracks and the plug at its end.
+    box(g, first - 5, 244, last - first + 10, 86, { fill: '#d9dcd6', stroke: '#9aa1a9', 'stroke-width': 0.6 });
+    for (const [x, y] of spots) draw('path', { d: `M${x} 244V${y}`, stroke: '#8d9299', 'stroke-width': 2 }, g);
+    box(g, first - 6, 318, last - first + 12, 17, { rx: 1.5, fill: '#24282c' });
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      box(g, x - 2, y - 4, 4, 4, { fill: '#e0c066' });
+      words(g, x, 327, name, 4);
+    }
+    draw('rect', { class: 'case', width: w, height: 252, rx: 8 }, g);
+    const caps = keys.map(({ name, x, y }) => {
+      const key = draw('g', { class: 'pad-key' }, g);
+      const color = /\d/.test(name) ? 'digit' : /[A-D]/.test(name) ? 'letter' : 'sign';
+      draw('rect', { class: `case keyface ${color}`, x: x - 24, y: y - 22, width: 48, height: 44, rx: 6 }, key);
+      words(key, x, y + 6, name, 18, { class: 'legend' });
+      return { key, name };
+    });
+    return Object.assign(({ state }) => {
+      for (const { key, name } of caps) {
+        const down = state.held === name;
+        key.classList.toggle('down', down);
+        key.setAttribute('aria-pressed', down);
+      }
+    }, { caps });
   },
   gnd(part, g) { draw('path', { class: 'leg', d: 'M10 0V7M2 7H18M5 10.5H15M8 14H12' }, g); },
   vcc(part, g) { draw('path', { class: 'leg', d: 'M10 16V6M4 10L10 3L16 10' }, g); },
