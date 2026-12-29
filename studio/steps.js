@@ -47,6 +47,31 @@ export function stepStates(script, play) {
   });
 }
 
+/**
+ * What the script leaves unchecked, from `coverage` of a finished play: a line to show folded and
+ * the lists behind it. Null before the end, or for a board without a part that does anything.
+ */
+export function coverageText(coverage) {
+  if (!coverage) return null;
+  const { checked, volts, used, never, no_behaviour: silent } = coverage;
+  // R2 before R10.
+  const sorted = ids => [...ids].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const through = sorted(Object.entries(volts).map(([part, nets]) => `${part} (${nets.join(', ')})`));
+  const parts = checked.length + through.length + used.length + never.length;
+  if (!parts) return null;
+  const unnamed = parts - checked.length;
+  const lines = [
+    ['Never looked at', never],
+    ['Operated, but nothing is expected of them', used],
+    ['Seen only through the voltage of a net', through],
+    ['Not counted, nothing to expect of them', silent],
+  ];
+  return {
+    summary: unnamed ? `Left unchecked: ${unnamed} of ${parts} parts are named by no expectation` : 'An expectation names every part',
+    lines: lines.filter(([, ids]) => ids.length).map(([words, ids]) => `${words}: ${sorted(ids).join(', ')}`),
+  };
+}
+
 /** One line about the whole. */
 export function playText(play) {
   if (!play) return '';

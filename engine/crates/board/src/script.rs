@@ -20,6 +20,8 @@
 //! `Session::command`, `findings` also a list of codes. `"screen": {"M1": {"lit": [0.01, 0.5],
 //! "at": [0, 0, 128, 64]}}` is the share of lit pixels in a part of a display. `within` keeps looking that long.
 
+use crate::board::{Board, Status};
+use crate::design::NodeId;
 use crate::faults::{describe, seconds};
 use crate::session::{Session, text};
 use serde_json::{Map, Value, json};
@@ -122,15 +124,122 @@ impl Play {
 
     pub fn result(&self, session: &Session) -> Value {
         let codes: BTreeSet<_> = warnings(session).into_iter().map(|(code, _)| code).collect();
-        json!({
+        let mut result = json!({
             "name": self.script["name"],
             "finished": self.finished(),
             "passed": self.passed,
             "t": session.board.t as f64 * 1e-12,
             "steps": self.done,
             "findings": codes,
-        })
+        });
+        // A page asks again and again while the script plays.
+        if self.finished() {
+            result["coverage"] = coverage(&session.board, self.steps());
+        }
+        result
     }
+}
+
+fn keys(value: &Value) -> impl Iterator<Item = String> + '_ {
+    value.as_object().into_iter().flatten().map(|(key, _)| key.clone())
+}
+
+/// Which parts the expectations of all the steps look at, see the top of this file.
+fn coverage(board: &Board, steps: &[Value]) -> Value {
+    let (mut named, mut operated, mut measured) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
+    for (what, argument) in steps.iter().filter_map(Value::as_object).flatten() {
+        let list = argument
+            .as_array()
+            .map_or(std::slice::from_ref(argument), Vec::as_slice);
+        match what.as_str() {
+            "expect" => {
+                for key in ["state", "serial", "screen"] {
+                    named.extend(keys(&argument[key]));
+                }
+                for net in keys(&argument["volts"]) {
+                    if let Some(node) = board.design.find(&net).filter(|&node| node != board.ground) {
+                        measured.insert(node, net);
+                    }
+                }
+            }
+            "press" | "release" | "tap" => operated.extend(list.iter().map(text)),
+            "set" | "send" => operated.extend(keys(argument)),
+            // A fault that the script itself puts in is not a use of the part.
+            "do" => operated.extend(
+                list.iter()
+                    .filter(|command| command["do"] != "fault")
+                    .map(|command| text(&command["part"])),
+            ),
+            _ => {}
+        }
+    }
+    let supplies = supply_nets(board);
+    let design = &board.design;
+    let (mut checked, mut used, mut never, mut no_behaviour) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut volts = Map::new();
+    for (index, part) in design.parts.iter().enumerate() {
+        if part.inside.is_some() {
+            continue;
+        }
+        // A module is one part to the reader, with all that is inside.
+        let members: Vec<usize> = (0..design.parts.len())
+            .filter(|&other| other == index || design.parts[other].inside == Some(index))
+            .collect();
+        let silent = |&member: &usize| match board.placed[member].status {
+            Status::Open | Status::Dnp | Status::Module => true,
+            _ => {
+                let capacitor = board.placed[member]
+                    .spec
+                    .as_ref()
+                    .is_some_and(|spec| spec.kind == "capacitor");
+                let pins = &design.parts[member].pins;
+                capacitor
+                    && pins.iter().any(|pin| pin.node == board.ground)
+                    && pins
+                        .iter()
+                        .all(|pin| pin.node == board.ground || supplies.contains(&pin.node))
+            }
+        };
+        let is_in = |ids: &BTreeSet<String>| members.iter().any(|&member| ids.contains(&design.parts[member].id));
+        let nets: BTreeSet<&String> = members
+            .iter()
+            .flat_map(|&member| &design.parts[member].pins)
+            .filter_map(|pin| measured.get(&pin.node))
+            .collect();
+        let id = &part.id;
+        if members.iter().all(silent) {
+            no_behaviour.push(id);
+        } else if is_in(&named) {
+            checked.push(id);
+        } else if !nets.is_empty() {
+            volts.insert(id.clone(), json!(nets));
+        } else if is_in(&operated) {
+            used.push(id);
+        } else {
+            never.push(id);
+        }
+    }
+    json!({
+        "checked": checked,
+        "volts": volts,
+        "used": used,
+        "never": never,
+        "no_behaviour": no_behaviour,
+    })
+}
+
+/// Nets that power something.
+fn supply_nets(board: &Board) -> BTreeSet<NodeId> {
+    let mut nets: BTreeSet<NodeId> = board.supplies.iter().map(|supply| supply.vdd).collect();
+    let rails = board.rails.iter().filter_map(|(name, _)| name.strip_prefix("PWR_"));
+    nets.extend(rails.filter_map(|net| board.design.find(net)));
+    for (part, placed) in board.design.parts.iter().zip(&board.placed) {
+        let kind = placed.spec.as_ref().map_or("", |spec| spec.kind.as_str());
+        if matches!(kind, "source" | "ldo" | "battery" | "charger" | "protect") {
+            nets.extend(part.pins.iter().map(|pin| pin.node));
+        }
+    }
+    nets
 }
 
 /// Does what a step says and returns how long it lasts at most.

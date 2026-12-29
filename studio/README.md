@@ -41,6 +41,13 @@ display shows something within 1 s". The page lists them, plays them on a fresh
 board and marks each one. How to write one is explained at the top of
 `engine/crates/board/src/script.rs`; `fixtures/musickit` there has an example.
 
+When a run-through has ended, a folded line below it says which parts it leaves
+unchecked. A part is checked when a `state`, `serial` or `screen` expectation
+names it. The others are never looked at, only operated by a step, or seen only
+through the expected voltage of a net they are wired to. Connectors, mounting
+holes, test points and supply capacitors are not counted. `findings` does not
+count either: it checks limits, not what a part does.
+
 ## Your own Wokwi project
 
 Drop the project's folder on the page, or choose its files: `diagram.json` and

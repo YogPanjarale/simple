@@ -177,6 +177,8 @@ h3 { margin: 0 0 4px; font-size: 13px; color: var(--quiet); font-weight: 600; }
 #steps .failed::before { content: '\2717' / 'failed'; color: var(--bad); }
 #steps .now::before { content: '\25B8' / 'now'; }
 #steps .now { font-weight: 600; }
+#coverage { margin-top: 12px; }
+#coverage ul { margin: 8px 0; padding-left: 20px; overflow-wrap: anywhere; }
 #steps small { display: block; color: var(--bad); }
 /* Errors first, remarks last. */
 #findings { display: flex; flex-direction: column; }
