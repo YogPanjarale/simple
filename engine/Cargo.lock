@@ -41,7 +41,9 @@ dependencies = [
 name = "diagram"
 version = "0.1.0"
 dependencies = [
+ "board",
  "serde_json",
+ "silicon",
 ]
 
 [[package]]

@@ -19,10 +19,33 @@ Open the `http://127.0.0.1:8765/` address printed by the server. Choose a
 project and press **Run**. **Pause** stops simulated time; **Reset** opens the
 same project again at zero. The server listens only on `127.0.0.1`.
 
-The ESP32-C3 serial project opens immediately. The LED/button and I2C display
-projects use an RP2040 and ask for the `rp2040-b2.elf` boot ROM from the user's
-own computer. The ROM is not included in the source, page or wasm. A project
-that needs it explains why it cannot open until a file is chosen.
+The ESP32 projects open immediately. Projects with an RP2040 ask for the
+`rp2040-b2.elf` boot ROM from the user's own computer. The ROM is not included
+in the source, page or wasm. A project that needs it explains why it cannot open
+until a file is chosen.
+
+## Your own Wokwi project
+
+Drop the project's folder on the page, or choose its files: `diagram.json` and
+the compiled program (`.bin`, `.elf` or `.uf2`). `wokwi.toml` and
+`flasher_args.json` say which program is meant when there are several. The
+Studio does not compile: with source code alone it draws the diagram and says
+what is missing. A forgotten file can be added afterwards.
+
+Simulated: LED, resistor, push button, potentiometer, DS18B20, SSD1306,
+breadboards, the Pico and the DevKit boards of ESP32, ESP32-S3, ESP32-C3 and
+ESP32-C6. Slide switch, buzzer and NeoPixel are translated too and run as soon
+as the engine has their models. Every other part is drawn as a dashed box and
+named under Findings.
+
+Added to what the diagram says: 3.3 V (and 5 V where it is used) at the
+controller, the 10 kohm resistors on its reset and boot pins, the LED on the
+board of the Pico and the DevKit V1, 4.7 kohm pull-ups on a display module, and
+a listener on the serial output. The translation is shown as board text.
+
+Buttons are pressed with the pointer, with Space or Enter, or with the key that
+the diagram gives them (`"key": "b"`). A potentiometer is turned with the
+pointer or the arrow keys.
 
 ## What is shown
 
@@ -35,13 +58,17 @@ falls behind; the page does not claim real-time speed.
 
 ## Projects
 
-1. `esp-serial`: `hello-c3.bin` on an ESP32-C3, with a wired UART listener.
-2. `led-button`: `hello_gpio_irq.elf` on an RP2040. Holding SW1 lights D1 and the
-   firmware reports the falling and rising edges over UART.
-3. `display`: `handheld.elf` on an RP2040, wired to an SSD1306 over I2C.
+- `esp-serial`, `esp32-serial`, `s3-serial`: ESP-IDF's hello world on an
+  ESP32-C3, a classic ESP32 and an ESP32-S3, with a wired UART listener.
+- `led-button`: `hello_gpio_irq.elf` on an RP2040. Holding SW1 lights D1 and the
+  firmware reports the falling and rising edges over UART.
+- `display`: `handheld.elf` on an RP2040, wired to an SSD1306 over I2C.
+- `wokwi-fade`, `wokwi-knob` (ESP32-C3) and `wokwi-button` (Pico): Wokwi
+  diagrams with a breadboard, opened the same way as your own.
 
 These firmware files are copies of the existing engine fixtures. Project text
-and settings are under `projects/`.
+and settings are under `projects/`. In `project.json`, `firmware` names the
+program of each chip and `start` may hold first commands.
 
 ## Engine border
 
@@ -53,7 +80,13 @@ the page's unit tests and is never imported by the worker.
 Every message has `type` and `session`. Page requests are `open`, `run`, `pause`,
 `reset`, `command` and `snapshot`. Worker answers are `opened`, `snapshot`,
 `state` and `error`; failed commands are nonfatal, while failed opens and runs
-stop that board. An open contains `{id, files:[{name, bytes}], rom}`.
+stop that board. An open contains `{id, files:[{name, bytes}], rom}`. If one of
+the files is a `diagram.json`, `src/wokwi.rs` translates it with the engine's
+`diagram` crate, and the description has an `imported` entry: the names of the
+parts on the board, what is missing, notes and the board text.
+
+`circuit.js` lays out our own boards. For a diagram, `wokwi.js` picks the files
+and works out places and wires, and `bench.js` draws them.
 
 The Rust ABI follows the old byte-buffer handoff: JavaScript requests room,
 copies bytes into wasm memory, calls an export, then copies the answer out.

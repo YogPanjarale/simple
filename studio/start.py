@@ -16,6 +16,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".css": "text/css; charset=utf-8",
         ".js": "text/javascript; charset=utf-8",
         ".wasm": "application/wasm",
+        ".svg": "image/svg+xml",
     }
 
     def __init__(self, *args, **kwargs):

@@ -6,3 +6,7 @@ description = "Reads parts and connections from a Wokwi diagram"
 
 [dependencies]
 serde_json = "1"
+
+[dev-dependencies]
+board = { path = "../board" }
+silicon = { path = "../silicon" }

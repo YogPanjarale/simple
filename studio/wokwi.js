@@ -1,0 +1,313 @@
+// Reads the files of a Wokwi project and works out where everything is drawn.
+// No browser objects. Sizes are CSS pixels as in the diagram: 0.1 inch is 9.6.
+
+export const PITCH = 9.6;
+const MM = 96 / 25.4;
+
+// ---------------------------------------------------------------- files
+
+const PROGRAM = /\.(bin|elf|uf2)$/i;
+const SOURCE = /\.(ino|c|cpp|cc|h|hpp|s|py|rs|go|zig)$|platformio\.ini$|CMakeLists\.txt$/i;
+/** Pieces of a flash image that are not the program. */
+const PIECE = /bootloader|partition|boot_app0|ota_data|\/boot\./i;
+
+const base = name => name.replaceAll('\\', '/').split('/').pop();
+const text = file => new TextDecoder().decode(file.bytes);
+
+/** Files worth keeping when a whole folder is dropped. */
+export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json)$/.test(name) || /\.zip$/i.test(name);
+
+/** The program named in wokwi.toml: `firmware = 'build/app.bin'`, or null. */
+export function tomlFirmware(toml) {
+  const line = toml.split(/\r?\n/).find(l => /^\s*firmware\s*=/.test(l));
+  return line?.match(/=\s*(?:"([^"]*)"|'([^']*)')/)?.slice(1).find(Boolean) ?? null;
+}
+
+/** `name` may be a path from the project's folder; the person may have given only the file. */
+function find(files, name) {
+  const clean = name.replaceAll('\\', '/').replace(/^\.?\//, '');
+  return files.find(f => f.name === clean || f.name.endsWith(`/${clean}`)) ?? files.find(f => base(f.name) === base(clean));
+}
+
+/**
+ * Picks the diagram and one program. Answers `{ diagram, program, problem }`; `problem` says in
+ * words what is missing, and `diagram` can be drawn even then.
+ */
+export function pickFiles(files) {
+  const drawing = files.find(f => base(f.name) === 'diagram.json');
+  if (!drawing) {
+    const zip = files.find(f => /\.zip$/i.test(f.name));
+    return { diagram: null, program: null, problem: zip ? `${base(zip.name)} is packed. Unpack it and choose the files inside.` : 'There is no diagram.json among these files. It is the drawing of a Wokwi project.' };
+  }
+  let diagram;
+  try {
+    diagram = readDiagram(text(drawing));
+  } catch (error) {
+    return { diagram: null, program: null, problem: `diagram.json cannot be read: ${error.message}` };
+  }
+  const give = (program, problem = null) => ({ diagram, drawing, program, problem });
+  const toml = files.find(f => base(f.name) === 'wokwi.toml');
+  let asked = toml && tomlFirmware(text(toml));
+  let programs = files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name));
+
+  // ESP-IDF writes down which of its images is the program.
+  const flasher = files.find(f => base(f.name) === 'flasher_args.json');
+  if (flasher && (!asked || base(asked) === 'flasher_args.json')) {
+    try { asked = JSON.parse(text(flasher)).app.file; } catch { asked = null; }
+  }
+  const named = asked && find(files, asked);
+  if (named && PROGRAM.test(named.name)) return give(named);
+
+  if (!programs.length) {
+    const source = files.find(f => SOURCE.test(f.name));
+    const how = 'Build it with the Arduino IDE (Sketch, Export Compiled Binary), PlatformIO or ESP-IDF and add the .bin, .elf or .uf2 file.';
+    if (source) return give(null, `${base(source.name)} is source code. The Studio runs finished programs and does not compile. ${how}`);
+    if (asked) return give(null, `wokwi.toml asks for ${asked}. Add that file too.`);
+    return give(null, `The program is missing. ${how}`);
+  }
+  // One build leaves the same program in several forms: `app.bin`, `app.elf`, `app.merged.bin`.
+  const stem = f => base(f.name).replace(/(\.merged)?\.(bin|elf|uf2)$/i, '');
+  const stems = [...new Set(programs.map(stem))];
+  if (stems.length > 1) return give(null, `There is more than one program: ${stems.join(', ')}. Give only one of them.`);
+  const rank = f => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.elf$/i].findIndex(form => form.test(f.name));
+  programs = [...programs].sort((a, b) => rank(a) - rank(b));
+  return give(programs[0]);
+}
+
+export const needsRom = diagram => diagram.parts.some(part => part.type === 'wokwi-pi-pico');
+
+/** The diagram with everything the drawing uses checked. */
+export function readDiagram(json) {
+  const { parts, connections } = JSON.parse(json);
+  if (!Array.isArray(parts) || !Array.isArray(connections)) throw new Error('it has no parts or connections');
+  const number = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  return {
+    parts: parts.map(p => ({
+      id: String(p?.id ?? ''), type: String(p?.type ?? ''), left: number(p?.left), top: number(p?.top), rotate: number(p?.rotate),
+      attrs: p?.attrs && typeof p.attrs === 'object' ? p.attrs : {},
+    })),
+    wires: connections.filter(Array.isArray).map(([from, to, color, path]) => ({
+      from: String(from), to: String(to), color: typeof color === 'string' ? color : '', path: Array.isArray(path) ? path.map(String) : [],
+    })),
+  };
+}
+
+// ---------------------------------------------------------------- sizes and pins
+
+/** Two rows of pins beside each other, named from the top. */
+function rows(width, height, first, inset, left, right) {
+  const pins = {};
+  left.split(' ').forEach((name, i) => { pins[name] = [inset, first + i * PITCH]; });
+  right.split(' ').forEach((name, i) => { pins[name] = [width - inset, first + i * PITCH]; });
+  return { size: [width, height], pins, shape: 'controller' };
+}
+const line = (names, x, y, step = PITCH) => Object.fromEntries(names.split(' ').map((name, i) => [name, [x + i * step, y]]));
+
+// Boards: outlines and pin order from the user guides of Espressif's boards and the Raspberry Pi
+// Pico datasheet. Small parts: pin places as in the diagrams' own drawings.
+const PICO = rows(21 * MM, 51 * MM, 1.37 * MM, 1.61 * MM,
+  'GP0 GP1 GND.1 GP2 GP3 GP4 GP5 GND.2 GP6 GP7 GP8 GP9 GND.3 GP10 GP11 GP12 GP13 GND.4 GP14 GP15',
+  'VBUS VSYS GND.8 3V3_EN 3V3 ADC_VREF GP28 GND.7 GP27 GP26 RUN GP22 GND.6 GP21 GP20 GP19 GP18 GND.5 GP17 GP16');
+const DEVKIT_V1 = rows(106, 200, 32, 5,
+  'EN VP VN D34 D35 D32 D33 D25 D26 D27 D14 D12 D13 GND.2 VIN',
+  'D23 D22 TX0 RX0 D21 D19 D18 D5 TX2 RX2 D4 D2 D15 GND.1 3V3');
+const BUTTON = { size: [67, 45], pins: { '1.l': [0, 13], '2.l': [0, 32], '1.r': [67, 13], '2.r': [67, 32] }, shape: 'button' };
+const POT = { size: [76, 76], pins: line('GND SIG VCC', 29, 68.5, 10), shape: 'pot' };
+const DS18B20 = { size: [28, 48], pins: line('GND DQ VCC', 4.4, 46), shape: 'to92' };
+const KINDS = {
+  'wokwi-pi-pico': { ...PICO, name: 'Pico' },
+  'board-esp32-devkit-c-v4': { ...rows(28 * MM, 54.4 * MM, 23, 5, '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND.1 13 D2 D3 CMD 5V', 'GND.2 23 22 TX RX 21 GND.3 19 18 5 17 16 4 0 2 15 D1 D0 CLK'), name: 'ESP32' },
+  'wokwi-esp32-devkit-v1': { ...DEVKIT_V1, name: 'ESP32' },
+  'board-esp32-devkit-v1': { ...DEVKIT_V1, name: 'ESP32' },
+  'board-esp32-s3-devkitc-1': { ...rows(25.4 * MM, 63 * MM, 24, 5, '3V3.1 3V3.2 RST 4 5 6 7 15 16 17 18 8 3 46 9 10 11 12 13 14 5V GND.1', 'GND.2 TX RX 1 2 42 41 40 39 38 37 36 35 0 45 48 47 21 20 19 GND.3 GND.4'), name: 'ESP32-S3' },
+  'board-esp32-c3-devkitm-1': { ...rows(25.4 * MM, 42 * MM, 12, 5, 'GND.1 3V3.1 3V3.2 2 3 GND.2 RST GND.3 0 1 10 GND.4 5V.1 5V.2 GND.5', 'GND.6 TX RX GND.7 9 8 GND.8 7 6 5 4 GND.9 18 19 GND.10'), name: 'ESP32-C3' },
+  'board-esp32-c6-devkitc-1': { ...rows(25.4 * MM, 52 * MM, 26, 5, '3V3 RST 4 5 6 7 0 1 8 10 11 2 3 5V GND.1 NC', 'GND.2 TX RX 15 23 22 21 20 19 18 9 GND.3 13 12 GND.4 NC.2'), name: 'ESP32-C6' },
+  'wokwi-led': { size: [40, 50], pins: { A: [25, 42], C: [15, 42] }, shape: 'led' },
+  'wokwi-resistor': { size: [59, 11.4], pins: { 1: [0, 5.7], 2: [58.8, 5.7] }, shape: 'resistor' },
+  'wokwi-pushbutton': BUTTON,
+  'wokwi-pushbutton-6mm': { size: [28, 28], pins: { '1.l': [0, 7], '2.l': [0, 21], '1.r': [28, 7], '2.r': [28, 21] }, shape: 'button' },
+  'wokwi-potentiometer': POT,
+  'wokwi-slide-potentiometer': POT,
+  'wokwi-slide-switch': { size: [32, 35], pins: line('1 2 3', 6.5, 34, 9.5), shape: 'slide' },
+  'wokwi-buzzer': { size: [64, 84], pins: line('1 2', 27, 84, 10), shape: 'buzzer' },
+  'wokwi-neopixel': { size: [21.4, 19], pins: { VDD: [1, 3.5], DOUT: [1, 16], VSS: [20.4, 16], DIN: [20.4, 3.5] }, shape: 'pixel' },
+  'board-ssd1306': { size: [103, 104], pins: line('GND VCC SCL SDA', 37, 7), glass: [7, 20, 89, 46], shape: 'display' },
+  'wokwi-ssd1306': { size: [150, 116], pins: line('DATA CLK DC RST CS 3V3 VIN GND', 36.5, 12.5, 9.57), glass: [11, 28, 128, 66], shape: 'display' },
+  'wokwi-ds18b20': DS18B20,
+  'board-ds18b20': DS18B20,
+  'wokwi-gnd': { size: [20, 16], pins: { GND: [10, 0] }, shape: 'gnd' },
+  'wokwi-vcc': { size: [20, 16], pins: { VCC: [10, 16] }, shape: 'vcc' },
+  'wokwi-junction': { size: [6, 6], pins: { J: [3, 3] }, shape: 'junction' },
+};
+
+const BREADBOARDS = {
+  'wokwi-breadboard': { columns: 63, size: [624, 208], x: 14.4, a: 51.2, rail: { holes: 50, from: 2 } },
+  'wokwi-breadboard-half': { columns: 30, size: [310, 208], x: 15.8, a: 51.2, rail: { holes: 25, from: 0 } },
+  'wokwi-breadboard-mini': { columns: 17, size: [178, 132], x: 12.2, a: 13.2, rail: null },
+};
+const RAILS = { tp: -3.5, tn: -2.5, bp: 13.5, bn: 14.5 };
+
+/** Place of a hole such as `12t.a` or `tp.3` on its board, or null. */
+export function hole(type, name) {
+  const board = BREADBOARDS[type];
+  const [, first, second] = name.match(/^(\w+)\.(\w+)$/) ?? [];
+  if (!board || !first) return null;
+  if (Object.hasOwn(RAILS, first)) {
+    const n = Number(second);
+    if (!board.rail || !(n >= 1 && n <= board.rail.holes)) return null;
+    // Five holes, then one place without.
+    return [board.x + (board.rail.from + n - 1 + Math.floor((n - 1) / 5)) * PITCH, board.a + RAILS[first] * PITCH];
+  }
+  const column = parseInt(first, 10), row = 'abcdefghij'.indexOf(second);
+  if (!(column >= 1 && column <= board.columns) || row < 0 || second.length !== 1 || first !== `${column}${row < 5 ? 't' : 'b'}`) return null;
+  // The two halves are 0.3 inch apart.
+  return [board.x + (column - 1) * PITCH, board.a + (row + (row > 4 ? 2 : 0)) * PITCH];
+}
+
+/** All holes of a board. */
+export function holes(type) {
+  const board = BREADBOARDS[type], all = [];
+  for (let c = 1; c <= board.columns; c++) for (const row of 'abcdefghij') all.push(hole(type, `${c}${row < 'f' ? 't' : 'b'}.${row}`));
+  if (board.rail) for (const rail in RAILS) for (let n = 1; n <= board.rail.holes; n++) all.push(hole(type, `${rail}.${n}`));
+  return all;
+}
+
+// ---------------------------------------------------------------- the drawing
+
+const round = n => Math.round(n * 10) / 10;
+
+/** A place on a part, turned with it around its middle. */
+export function turned(part, [x, y]) {
+  const angle = (part.rotate * Math.PI) / 180, [w, h] = part.size;
+  const dx = x - w / 2, dy = y - h / 2, cos = Math.cos(angle), sin = Math.sin(angle);
+  return [round(part.x + w / 2 + dx * cos - dy * sin), round(part.y + h / 2 + dx * sin + dy * cos)];
+}
+
+/** Corners of a wire: moves from its start, then `*`, then the moves that lead to its end. */
+export function route(from, to, path) {
+  const star = path.indexOf('*');
+  const walk = (start, moves) => {
+    const points = [start];
+    let last = null;
+    for (const move of moves) {
+      const [, way, length] = move.match(/^([hv])(-?[\d.]+)$/) ?? [];
+      if (!way) continue;
+      const [x, y] = points.at(-1), n = Number(length);
+      points.push(way === 'h' ? [round(x + n), y] : [x, round(y + n)]);
+      last = way;
+    }
+    return { points, last };
+  };
+  const head = walk(from, star < 0 ? path : path.slice(0, star));
+  const tail = walk(to, star < 0 ? [] : path.slice(star + 1).reverse());
+  const [x1, y1] = head.points.at(-1), [x2, y2] = tail.points.at(-1);
+  const corner = [];
+  if (Math.abs(x1 - x2) > 0.5 && Math.abs(y1 - y2) > 0.5) corner.push(head.last === 'h' ? [x1, y2] : [x2, y1]);
+  return [...head.points, ...corner, ...tail.points.reverse()].filter((p, i, all) => !i || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1]);
+}
+
+/** What a part without a drawing of its own gets: a box with the pins that have wires. */
+function unknown(pins, type) {
+  const width = Math.max(type.length * 5.4 + 14, pins.length * 24 + 8, 70);
+  return { size: [width, 44], pins: Object.fromEntries(pins.map((name, i) => [name, [(width * (i + 0.5)) / pins.length, 44]])), shape: 'unknown' };
+}
+
+/**
+ * Everything with its place. `parts` have `x y size rotate pins shape`, `wires` have `points`
+ * and `color`, `box` is what the drawing covers.
+ */
+export function plan(diagram) {
+  const boards = new Map(), parts = new Map(), used = new Map();
+  const split = end => [end.slice(0, end.indexOf(':')), end.slice(end.indexOf(':') + 1)];
+  for (const end of diagram.wires.flatMap(w => [w.from, w.to])) {
+    const [id, pin] = split(end);
+    if (!used.has(id)) used.set(id, new Set());
+    used.get(id).add(pin);
+  }
+  for (const part of diagram.parts) {
+    const at = { id: part.id, type: part.type, attrs: part.attrs, x: part.left, y: part.top, rotate: part.rotate };
+    if (Object.hasOwn(BREADBOARDS, part.type)) {
+      boards.set(part.id, { ...at, size: BREADBOARDS[part.type].size });
+      continue;
+    }
+    if (part.type === 'wokwi-text') {
+      const lines = String(part.attrs.text ?? '').split('\n');
+      parts.set(part.id, { ...at, shape: 'text', lines, pins: {}, size: [Math.max(...lines.map(l => l.length)) * 7.5, lines.length * 17] });
+      continue;
+    }
+    const known = Object.hasOwn(KINDS, part.type) ? KINDS[part.type] : unknown([...(used.get(part.id) ?? [])], part.type);
+    let pins = { ...known.pins };
+    if (part.type === 'wokwi-led' && String(part.attrs.flip ?? '') === '1') pins = { A: [15, 42], C: [25, 42] };
+    // A name that our list lacks still gets a place, so its wire is seen.
+    const strange = [...(used.get(part.id) ?? [])].filter(name => !Object.hasOwn(pins, name));
+    strange.forEach((name, i) => { pins[name] = [known.size[0] / 2 + i * PITCH, known.size[1]]; });
+    parts.set(part.id, { ...at, ...known, pins });
+  }
+
+  const place = end => {
+    const [id, pin] = split(end);
+    const board = boards.get(id), part = parts.get(id);
+    const spot = board ? hole(board.type, pin) : part?.pins[pin];
+    return spot ? turned(board ?? part, spot) : null;
+  };
+
+  // Parts that sit in a breadboard are moved until their pins meet the holes: our sizes are not
+  // to the pixel those of the diagram.
+  const plugged = new Set(), pulls = new Map();
+  for (const wire of diagram.wires) {
+    if (!wire.path.includes('$bb')) continue;
+    const [end, other] = boards.has(split(wire.from)[0]) ? [wire.to, wire.from] : [wire.from, wire.to];
+    const pin = place(end), socket = place(other), id = split(end)[0];
+    if (!pin || !socket || !parts.has(id)) continue;
+    plugged.add(wire);
+    if (!pulls.has(id)) pulls.set(id, []);
+    pulls.get(id).push([socket[0] - pin[0], socket[1] - pin[1]]);
+  }
+  for (const [id, list] of pulls) {
+    const mean = i => list.reduce((sum, pull) => sum + pull[i], 0) / list.length;
+    const part = parts.get(id);
+    part.x += mean(0);
+    part.y += mean(1);
+  }
+
+  const wires = [];
+  for (const wire of diagram.wires) {
+    if (plugged.has(wire)) continue;
+    const from = place(wire.from), to = place(wire.to);
+    // The serial monitor is not on the drawing.
+    if (!from || !to) continue;
+    wires.push({ points: route(from, to, wire.path), color: wireColor(wire.color), title: `${wire.from} to ${wire.to}` });
+  }
+
+  const corners = [...boards.values(), ...parts.values()].flatMap(p => [[0, 0], [p.size[0], 0], [0, p.size[1]], p.size].map(c => turned(p, c)));
+  corners.push(...wires.flatMap(w => w.points));
+  const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]), margin = 14;
+  const x = Math.min(...xs, Infinity) - margin, y = Math.min(...ys, Infinity) - margin;
+  const box = corners.length ? { x, y, w: Math.max(...xs) + margin - x, h: Math.max(...ys) + margin - y } : { x: 0, y: 0, w: 100, h: 60 };
+  return { boards: [...boards.values()], parts: [...parts.values()], wires, box };
+}
+
+/** Colours as the diagram names them; anything else becomes the editor's usual green. */
+export const wireColor = color => (/^[a-z]+$|^#[0-9a-f]{3,8}$/i.test(color) ? color : 'green');
+
+/** Lit pixels as one SVG path of runs, in pixel units. */
+export function litPath(rgb, width, height) {
+  let path = '';
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const lit = i => rgb[(y * width + i) * 3] > 100;
+      if (!lit(x)) continue;
+      const from = x;
+      while (x < width && lit(x)) x++;
+      path += `M${from} ${y}h${x - from}v1h${from - x}z`;
+    }
+  }
+  return path;
+}
+
+/** Angle of a knob for a place between 0 and 1, and back; it turns 270 degrees. */
+export const knobAngle = at => -135 + 270 * at;
+export function knobPlace(dx, dy) {
+  const angle = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  return Math.min(1, Math.max(0, (angle + 135) / 270));
+}

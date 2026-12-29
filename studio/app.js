@@ -3,6 +3,8 @@ import { createEngine } from './engine.js';
 import { PROJECTS, missing } from './projects.js';
 import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
 import { layout } from './circuit.js';
+import { drawBench } from './bench.js';
+import { needsRom, pickFiles, wanted } from './wokwi.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, text, parent) => {
@@ -22,12 +24,15 @@ const draw = (tag, attributes, parent, text) => {
 let view = createView();
 let describe = { parts: [] };
 let chosen = null, loaded = null, rom = null, open = false, running = false;
+/** The Wokwi drawing on screen: `diagram`, `bench` and the board's names of its parts. */
+let imported = null;
+/** Files the person gave, so that a forgotten one can be added later. */
+let given = [];
 const drawn = new Map(), canvases = new Map(), serialBoxes = new Map(), findingItems = new Map();
 
 const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
   opened(message) {
-    // The line stays unless a real engine says it is one.
-    $('demo').hidden = message.demo === false;
+    $('demo').hidden = message.demo !== true;
     describe = message.describe;
     open = true;
     build(message.snapshot);
@@ -58,12 +63,21 @@ function clear() {
   view = createView();
   open = false;
   for (const map of [drawn, canvases, serialBoxes, findingItems]) map.clear();
-  for (const id of ['circuit', 'displays', 'serial', 'findings']) $(id).replaceChildren();
+  for (const id of ['circuit', 'displays', 'serial', 'findings', 'notes']) $(id).replaceChildren();
   make('p', 'Nothing yet.', $('serial')).className = 'quiet';
   $('display-section').hidden = true;
   $('no-findings').hidden = false;
   $('error').hidden = true;
+  $('text-section').hidden = true;
+  $('note-section').hidden = true;
+  $('circuit').classList.remove('bench');
   for (const id of ['t-simulated', 't-real', 't-speed']) $(id).textContent = '-';
+}
+
+function complain(words, status) {
+  $('error').textContent = words;
+  $('error').hidden = false;
+  setRunning(false, status);
 }
 
 async function choose(project) {
@@ -72,28 +86,80 @@ async function choose(project) {
   engine.drop();
   for (const button of $('projects').querySelectorAll('button')) button.setAttribute('aria-current', button.dataset.id === project.id);
   $('rom').hidden = !project.needsRom;
+  imported = null;
   clear();
-  const why = missing(project, rom);
-  if (why) {
-    setRunning(false, why);
-    return;
-  }
   setRunning(false, 'Opening the board...');
   try {
-    const files = await Promise.all(project.files.map(async name => {
+    let files = project.given ?? await Promise.all(project.files.map(async name => {
       const answer = await fetch(name);
       if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status})`);
       return { name, bytes: new Uint8Array(await answer.arrayBuffer()) };
     }));
     // Another project may have been chosen while the files were on their way.
     if (chosen !== project) return;
+    if (project.wokwi) {
+      const { diagram, drawing, program, problem } = pickFiles(files);
+      // The drawing is shown even when something is still missing.
+      if (diagram) {
+        imported = { diagram };
+        showBench();
+      }
+      if (problem) {
+        complain(problem, 'Not opened.');
+        return;
+      }
+      files = [drawing, program];
+    }
+    const why = missing(project, rom);
+    if (why) {
+      setRunning(false, why);
+      return;
+    }
     loaded = project;
     engine.open({ id: project.id, files, rom: project.needsRom ? rom : null });
   } catch (error) {
     if (chosen !== project) return;
-    $('error').textContent = error.message;
-    $('error').hidden = false;
-    setRunning(false, 'Not opened.');
+    complain(error.message, 'Not opened.');
+  }
+}
+
+/** A part of the diagram, by its id there, is operated under its name on the board. */
+function act(id, action, value) {
+  if (open) engine.command(describe.imported.names[id], action, value);
+}
+
+function showBench() {
+  const svg = $('circuit');
+  svg.replaceChildren();
+  svg.classList.add('bench');
+  imported.bench = drawBench(svg, imported.diagram, act);
+}
+
+/** Opens what was chosen or dropped; files given before stay unless a new diagram came. */
+function take(files) {
+  if (!files.length) return;
+  const fresh = files.some(file => file.name.split('/').pop() === 'diagram.json');
+  given = fresh ? files : [...files, ...given.filter(old => !files.some(file => file.name === old.name))];
+  const { diagram } = pickFiles(given);
+  $('own-files').textContent = given.map(file => file.name.split('/').pop()).join(', ');
+  choose({ id: 'own', name: 'This project', given, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
+}
+
+const read = async (file, name) => ({ name, bytes: new Uint8Array(await file.arrayBuffer()) });
+
+/** All useful files of dropped folders; build folders hold thousands of others. */
+async function walk(entry, depth = 0) {
+  if (entry.isFile) {
+    const name = entry.fullPath.replace(/^\//, '');
+    if (!wanted(name)) return [];
+    return [await read(await new Promise((done, fail) => entry.file(done, fail)), name)];
+  }
+  if (depth > 6 || /^(\.git|node_modules|libdeps|managed_components|esp-idf|CMakeFiles)$/.test(entry.name)) return [];
+  const reader = entry.createReader(), found = [];
+  for (;;) {
+    const some = await new Promise((done, fail) => reader.readEntries(done, fail));
+    if (!some.length) return found;
+    for (const inner of some) found.push(...await walk(inner, depth + 1));
   }
 }
 
@@ -137,10 +203,21 @@ function operate(group, id) {
 
 function build(snapshot) {
   applySnapshot(view, { parts: snapshot.parts });
+  if (imported) {
+    showBench();
+    $('board-text').textContent = describe.imported.board;
+    $('text-section').hidden = false;
+    for (const words of describe.imported.missing) addFinding(words, { severity: 'Warning', text: `${words} cannot be simulated yet and does nothing here.`, where: '' });
+    for (const words of describe.imported.notes) addFinding(words, { severity: 'Note', text: words, where: '' });
+    return;
+  }
   const plan = layout(describe);
   const svg = $('circuit');
   svg.setAttribute('viewBox', `0 0 ${plan.width} ${plan.height}`);
-  for (const wire of plan.wires) draw('title', {}, draw('path', { class: 'wire', d: wire.d }, svg), `net ${wire.net}`);
+  for (const wire of plan.wires) {
+    draw('title', {}, draw('path', { class: 'wire', d: wire.d }, svg), `net ${wire.net}`);
+    for (const [cx, cy] of wire.dots) draw('circle', { class: 'joint', cx, cy, r: 2.8 }, svg);
+  }
   for (const box of plan.boxes) {
     const kind = view.parts[box.id]?.kind ?? box.kind;
     const control = kind === 'button' || kind === 'switch';
@@ -175,10 +252,11 @@ function build(snapshot) {
   for (const words of gaps(describe)) addFinding(words, { severity: 'Note', text: words, where: '' });
 }
 
-function addFinding(key, { severity, text, where }) {
+/** `list` is `notes` for remarks of the engine about registers and the like: folded away. */
+function addFinding(key, { severity, text, where }, list = 'findings') {
   let item = findingItems.get(key);
   if (!item) {
-    item = make('li', '', $('findings'));
+    item = make('li', '', $(list));
     findingItems.set(key, item);
   }
   item.className = severity;
@@ -186,7 +264,10 @@ function addFinding(key, { severity, text, where }) {
   make('strong', `${severity}: `, item);
   item.append(text);
   if (where) make('small', where, item);
-  $('no-findings').hidden = true;
+  const notes = $('notes').childElementCount;
+  $('note-section').hidden = !notes;
+  $('note-count').textContent = notes === 1 ? '1 note about the chip' : `${notes} notes about the chip`;
+  $('no-findings').hidden = $('findings').childElementCount > 0;
 }
 
 function paint({ part, width, height, rgb }) {
@@ -220,6 +301,13 @@ function show({ snapshot, screens, pace }) {
     }
   }
   screens.forEach(paint);
+  if (imported && open) {
+    const { names } = describe.imported;
+    for (const [id, update] of imported.bench.updates) {
+      const state = view.parts[names[id]], onboard = view.parts[names[`${id}:led`]];
+      update({ state, onboard, screen: screens.find(screen => screen.part === names[id]) });
+    }
+  }
   // Serial text comes byte by byte: each box is drawn once, however much has arrived.
   const changed = new Set((snapshot.serial ?? []).map(({ part, port }) => `${part} ${port}`));
   for (const key of changed) {
@@ -236,7 +324,10 @@ function show({ snapshot, screens, pace }) {
     box.textContent = plainText(view.serial.get(key));
     if (atEnd) box.scrollTop = box.scrollHeight;
   }
-  for (const finding of snapshot.findings ?? []) addFinding(finding.id, findingText(finding));
+  for (const finding of snapshot.findings ?? []) {
+    const words = findingText(finding);
+    addFinding(finding.id, words, words.severity === 'Note' ? 'notes' : 'findings');
+  }
   for (const note of snapshot.notes ?? []) addFinding(note, { severity: 'Note', text: note, where: '' });
   const times = timeText(view.t, pace);
   $('t-simulated').textContent = times.simulated;
@@ -252,6 +343,46 @@ for (const project of PROJECTS) {
   make('small', project.summary, button);
   button.addEventListener('click', () => choose(project));
 }
+$('own').addEventListener('change', async event => {
+  const files = await Promise.all([...event.target.files].map(file => read(file, file.webkitRelativePath || file.name)));
+  // The same file can be chosen again after a new build.
+  event.target.value = '';
+  take(files);
+});
+addEventListener('dragover', event => {
+  event.preventDefault();
+  $('drop').classList.add('over');
+});
+for (const name of ['dragleave', 'drop', 'dragend']) addEventListener(name, () => $('drop').classList.remove('over'));
+addEventListener('drop', async event => {
+  event.preventDefault();
+  // The list is empty as soon as this function waits for something.
+  const entries = [...event.dataTransfer.items].map(item => item.webkitGetAsEntry?.()).filter(Boolean);
+  try {
+    take((await Promise.all(entries.map(entry => walk(entry)))).flat());
+  } catch (error) {
+    complain(`The dropped files could not be read: ${error.message}`, 'Not opened.');
+  }
+});
+
+/** Keys that the diagram gives to its buttons work anywhere on the page. */
+const down = new Set();
+const typing = target => target.closest?.('input, textarea, select, [contenteditable]');
+addEventListener('keydown', event => {
+  const id = imported?.bench.keys.get(event.key.toLowerCase());
+  if (!id || event.repeat || event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
+  event.preventDefault();
+  down.add(id);
+  act(id, 'press');
+});
+addEventListener('keyup', event => {
+  const id = imported?.bench.keys.get(event.key.toLowerCase());
+  if (down.delete(id)) act(id, 'release');
+});
+addEventListener('blur', () => {
+  for (const id of down) act(id, 'release');
+  down.clear();
+});
 $('rom-file').addEventListener('change', async event => {
   const file = event.target.files[0];
   rom = file ? new Uint8Array(await file.arrayBuffer()) : null;

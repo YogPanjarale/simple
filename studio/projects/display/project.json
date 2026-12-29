@@ -1,3 +1,6 @@
 {
-  "board": "board.txt"
+  "board": "board.txt",
+  "firmware": {
+    "U1": "handheld.elf"
+  }
 }

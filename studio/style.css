@@ -46,6 +46,7 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 #circuit .chip .body { stroke-width: 2.5; }
 #circuit .skipped .body { stroke-dasharray: 4 3; }
 #circuit .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+#circuit .joint { fill: var(--wire); }
 #circuit .stub { stroke: var(--ink); stroke-width: 1.5; }
 #circuit .lamp { stroke: var(--ink); stroke-width: 1; fill: transparent; }
 #circuit .control { cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
@@ -54,14 +55,65 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 #circuit .control:focus { outline: none; }
 #circuit .control:focus-visible .body { stroke-width: 5; }
 
+/* An imported drawing: the bench stays light in both themes, as dark wires lie on it. */
+#circuit.bench { max-width: 100%; max-height: 74vh; border-radius: 8px; background: light-dark(#f5f3ec, #c9ccd1); }
+.bench .breadboard { fill: #fffdf7; stroke: #c9c3b4; }
+.bench .groove { stroke: #e4dfd2; stroke-width: 7; }
+.bench .holes { stroke: #6d6a62; stroke-width: 3; stroke-linecap: round; fill: none; }
+.bench .plus { stroke: #d94a43; stroke-width: 1; }
+.bench .minus { stroke: #3f6fd1; stroke-width: 1; }
+.bench .pcb { fill: #23303a; stroke: #121a20; }
+.bench .pcb.blue { fill: #1c3a6b; }
+.bench .can { fill: #b9c0c7; stroke: #858e97; stroke-width: .7; }
+.bench .pad { fill: #e3c26a; stroke: #7f6a2c; stroke-width: .6; }
+.bench .leg { fill: none; stroke: #8b9299; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bench .case { fill: #3a424b; stroke: #20262c; stroke-width: 1; }
+.bench .knob { fill: #1b6e8c; stroke: #0e4354; stroke-width: 1.5; }
+.bench .cap { stroke: #15181c; stroke-width: .8; }
+.bench .glow { filter: blur(5px); pointer-events: none; }
+.bench .absent { opacity: .4; }
+.bench .blank { fill: #ece8dc; stroke: #6d6a62; stroke-dasharray: 4 3; }
+#circuit.bench text { font-size: 6px; fill: #eef1f3; }
+#circuit.bench .chip-name { font-size: 9px; font-weight: 700; fill: #23303a; }
+#circuit.bench .dark { fill: #3d3b35; }
+#circuit.bench .name { font-size: 9px; fill: #1d2129; }
+#circuit.bench .label { font-size: 13px; fill: #1d2129; }
+#circuit.bench .key { font-size: 9px; font-weight: 700; fill: #fff; }
+#circuit.bench .sound { font-size: 8px; }
+.bench .lead path { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.bench .lead .edge { stroke: #fffdf7; stroke-width: 4.4; opacity: .85; }
+.bench .control.down .case { fill: #56616c; }
+.bench .control:hover .case { stroke: #0b62c4; stroke-width: 1.8; }
+#circuit.bench .control:focus-visible .case { stroke: #0b62c4; stroke-width: 3; }
+
+#drop { margin: 0 0 14px; padding: 12px; border: 2px dashed var(--line); border-radius: 10px; }
+#drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+#drop p { margin: 0 0 8px; font-size: 14px; color: var(--quiet); overflow-wrap: anywhere; }
+#drop h2 { margin-bottom: 4px; }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 18px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.button:hover, .button:focus-within { border-color: var(--accent); }
+.button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#drop #own-files { margin: 8px 0 0; }
+#drop #own-files:empty { display: none; }
+summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+#note-section { margin-top: 10px; }
+#notes { max-height: 260px; overflow: auto; font-size: 14px; }
+#note-count { font-weight: 400; color: var(--quiet); }
+details pre { margin-top: 10px; }
+
 canvas { display: block; width: 100%; max-width: 512px; margin: 0 auto 6px; image-rendering: pixelated; background: #000; border: 6px solid #000; border-radius: 6px; }
 pre { margin: 0 0 8px; padding: 8px 10px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.45 ui-monospace, Consolas, monospace; }
 h3 { margin: 0 0 4px; font-size: 13px; color: var(--quiet); font-weight: 600; }
-#findings li { padding: 8px 0; border-bottom: 1px solid var(--line); }
-#findings small { display: block; color: var(--quiet); }
+#findings li, #notes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+#findings small, #notes small { display: block; color: var(--quiet); }
 #findings .Error strong { color: var(--bad); }
 
 @media (max-width: 760px) {
   main { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 12px; }
   section { padding: 10px; }
+  /* Two short columns, so that the bench is not far below. */
+  #projects { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #projects button { height: 100%; margin: 0; padding: 6px 10px; }
+  #projects small { display: none; }
 }
