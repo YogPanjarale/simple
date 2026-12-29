@@ -88,14 +88,12 @@ impl Device for Dht {
             return;
         }
         self.high = high;
-        // While it answers it hears itself.
-        if self.step > 0 {
-            return;
-        }
         let asked = if self.small() { 18 * MS } else { 800 * US };
         if !high {
             self.fell = context.t;
-        } else if context.t - self.fell >= asked
+        // While it answers, and as it lets go at the end, it hears itself.
+        } else if self.step == 0
+            && context.t - self.fell >= asked
             && context.volts(self.supply) - context.volts(self.ground) >= self.spec.num("works", 3.0)
         {
             self.bits = self.answer();

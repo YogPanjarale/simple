@@ -10,6 +10,10 @@ the browser, on your own computer.
 
 *Version 0.1, an early preview. The engine is well tested, the look of the Studio is still a draft.*
 
+![A code lock: keypad, text display and servo on an ESP32-S3](pictures/lock.png)
+
+*The code lock, one of the examples: type 1 2 3 4 # and the servo opens.*
+
 ## What is different
 
 Many simulators replace the program or treat a wire as "on" or "off". Here
@@ -84,7 +88,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 858 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 859 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 100, "left": 0, "attrs": {}},
+    {"type": "board-ssd1306", "id": "screen", "top": 290, "left": 200, "attrs": {}},
+    {"type": "wokwi-dht22", "id": "sensor", "top": 0, "left": 330, "attrs": {"temperature": "22.5", "humidity": "48"}},
+    {"type": "wokwi-resistor", "id": "r1", "top": 192.7, "left": 290, "attrs": {"value": "220"}},
+    {"type": "wokwi-led", "id": "warm", "top": 140, "left": 430, "attrs": {"color": "red"}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["esp:7", "screen:SDA", "blue", ["h173.8"]],
+    ["esp:6", "screen:SCL", "gold", ["h164.2"]],
+    ["esp:GND.10", "screen:GND", "black", ["h145"]],
+    ["esp:3V3.1", "screen:VCC", "red", ["h-24", "v153.4", "h266.6"]],
+    ["sensor:VCC", "esp:3V3.1", "red", ["v8", "h-235", "v-35", "h-134", "v33.6"]],
+    ["esp:9", "sensor:SDA", "green", ["h262.5"]],
+    ["sensor:GND", "esp:GND.9", "black", ["v102.6"]],
+    ["esp:5", "r1:1", "orange", []],
+    ["r1:2", "warm:A", "orange", ["h106.2"]],
+    ["warm:C", "esp:GND.9", "black", ["v35.6"]]
+  ]
+}

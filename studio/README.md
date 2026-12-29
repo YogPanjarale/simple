@@ -80,10 +80,14 @@ falls behind; the page does not claim real-time speed.
 - `led-button`: `hello_gpio_irq.elf` on an RP2040. Holding SW1 lights D1 and the
   firmware reports the falling and rising edges over UART.
 - `display`: `handheld.elf` on an RP2040, wired to an SSD1306 over I2C.
+- `lock`, `parking`, `climate`: our own programs, with their source in `main.c`:
+  a code lock with keypad, text display and servo on an ESP32-S3, a parking
+  sensor and a room thermometer on an ESP32-C3. `engine/scripts/studio-projects.sh`
+  builds them with ESP-IDF.
 - `wokwi-fade`, `wokwi-knob` (ESP32-C3) and `wokwi-button` (Pico): Wokwi
   diagrams with a breadboard, opened the same way as your own.
 
-These firmware files are copies of the existing engine fixtures. Project text
+The other firmware files are copies of the existing engine fixtures. Project text
 and settings are under `projects/`. In `project.json`, `firmware` names the
 program of each chip and `start` may hold first commands.
 

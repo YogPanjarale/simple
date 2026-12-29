@@ -1,0 +1,84 @@
+// The examples with an ESP32-C3 do what their one line on the page says.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+import { createWasmEngine } from '../wasm-engine.js';
+import { PROJECTS } from '../projects.js';
+
+const module = await WebAssembly.compile(fs.readFileSync(new URL('../studio.wasm', import.meta.url)));
+
+/** The example on a running board, with its parts under the names of the drawing. */
+async function start(id) {
+  const engine = createWasmEngine(module);
+  const { files } = PROJECTS.find(project => project.id === id);
+  const { imported } = await engine.open({ id, files: files.map(name => ({ name, bytes: fs.readFileSync(new URL(`../${name}`, import.meta.url)) })), rom: null });
+  const findings = [];
+  let text = '';
+  const run = seconds => {
+    for (let t = 0; t < seconds; t += 0.05) engine.run(0.05);
+    const now = engine.snapshot();
+    findings.push(...now.findings ?? []);
+    text += (now.serial ?? []).filter(line => line.part === 'monitor').map(line => line.text).join('');
+    return Object.fromEntries(Object.entries(imported.names).map(([mine, name]) => [mine, now.parts[name]]));
+  };
+  const act = (part, action, value) => engine.command({ part: imported.names[part], do: action, value });
+  return { run, act, findings, text: () => text };
+}
+
+// Remarks on registers of the chip are no fault of the circuit.
+const errors = findings => findings.filter(finding => finding.code !== 'unmodelled-register');
+
+test('the code lock opens for its code only, and closes again', async () => {
+  const { run, act, findings, text } = await start('lock');
+  const type = keys => {
+    for (const key of keys) {
+      act('keys', 'press', key);
+      run(0.1);
+      act('keys', 'release', key);
+      run(0.1);
+    }
+    return run(0.5);
+  };
+  let now = run(0.6);
+  assert.match(now.lcd.lines[0], /^Enter the code/, JSON.stringify([now.lcd, text(), findings]));
+  now = type('99');
+  assert.match(now.lcd.lines[1], /^\*\* /);
+  now = type('#');
+  assert.match(now.lcd.lines[0], /^Wrong code/);
+  assert.ok(now.door.angle < 5);
+  run(1.5);
+  now = type('1234#');
+  assert.match(now.lcd.lines[0], /^Open/);
+  assert.match(now.lcd.lines[1], /^ *$/);
+  assert.ok(Math.abs(now.door.angle - 90) < 3, `${now.door.angle}`);
+  now = run(5);
+  assert.match(now.lcd.lines[0], /^Enter the code/);
+  assert.ok(now.door.angle < 5);
+  assert.deepEqual(errors(findings), []);
+});
+
+test('the parking sensor changes its light with the distance', async () => {
+  const { run, act, findings, text } = await start('parking');
+  const lit = now => ['red', 'yellow', 'green'].filter(id => now[id].amps > 0.001).join();
+  assert.equal(lit(run(0.8)), 'green', text());
+  act('sonar', 'distance', 50);
+  assert.equal(lit(run(0.3)), 'yellow');
+  act('sonar', 'distance', 5);
+  assert.equal(lit(run(0.3)), 'red');
+  const told = [...text().matchAll(/(\d+) cm/g)].map(match => Number(match[1]));
+  for (const [i, cm] of [120, 50, 5].entries()) assert.ok(Math.abs(told[i] - cm) <= 2, `${told}`);
+  assert.deepEqual(errors(findings), []);
+});
+
+test('the room climate is read, and the light warns when it is hot', async () => {
+  const { run, act, findings, text } = await start('climate');
+  let now = run(2.6);
+  assert.match(text(), /22\.5C 48%/, text());
+  assert.ok(now.warm.amps < 0.0001);
+  act('sensor', 'temp', 31.2);
+  now = run(2.2);
+  assert.match(text(), /31\.2C 48%/);
+  assert.ok(now.warm.amps > 0.001);
+  assert.deepEqual(errors(findings), []);
+});

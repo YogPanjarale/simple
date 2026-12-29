@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 120, "left": 300, "attrs": {}},
+    {"type": "wokwi-hc-sr04", "id": "sonar", "top": -60, "left": 20, "attrs": {"distance": "120"}},
+    {"type": "wokwi-resistor", "id": "r4", "top": 164.7, "left": 150, "attrs": {"value": "1000"}},
+    {"type": "wokwi-resistor", "id": "r5", "top": 99.3, "left": 210.5, "rotate": 90, "attrs": {"value": "2000"}},
+    {"type": "wokwi-resistor", "id": "r1", "top": 193.5, "left": 420, "attrs": {"value": "220"}},
+    {"type": "wokwi-resistor", "id": "r2", "top": 203.1, "left": 500, "attrs": {"value": "220"}},
+    {"type": "wokwi-resistor", "id": "r3", "top": 212.7, "left": 585, "attrs": {"value": "220"}},
+    {"type": "wokwi-led", "id": "red", "top": 60, "left": 460, "attrs": {"color": "red"}},
+    {"type": "wokwi-led", "id": "yellow", "top": 60, "left": 545, "attrs": {"color": "yellow"}},
+    {"type": "wokwi-led", "id": "green", "top": 60, "left": 630, "attrs": {"color": "limegreen"}},
+    {"type": "wokwi-buzzer", "id": "buzzer", "top": 20, "left": 720, "attrs": {}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["sonar:GND", "esp:GND.1", "black", ["v25.5", "h163.7", "v72"]],
+    ["r5:1", "sonar:GND", "black", ["v-15.6", "h-118.7"]],
+    ["sonar:ECHO", "r4:1", "green", ["v135.9"]],
+    ["r4:2", "esp:3", "green", []],
+    ["r5:2", "r4:2", "green", ["v36"]],
+    ["sonar:TRIG", "esp:0", "blue", ["v174.3"]],
+    ["sonar:VCC", "esp:5V.1", "red", ["v212.7"]],
+    ["esp:7", "r1:1", "orange", []],
+    ["esp:6", "r2:1", "orange", []],
+    ["esp:5", "r3:1", "orange", []],
+    ["r1:2", "red:A", "orange", ["h6.2"]],
+    ["r2:2", "yellow:A", "orange", ["h11.2"]],
+    ["r3:2", "green:A", "orange", ["h11.2"]],
+    ["red:C", "esp:GND.10", "black", ["v23", "h282", "v141.4"]],
+    ["yellow:C", "red:C", "black", ["v23"]],
+    ["green:C", "red:C", "black", ["v23"]],
+    ["buzzer:2", "esp:GND.10", "black", ["v162.4"]],
+    ["esp:4", "buzzer:1", "purple", ["h355"]]
+  ]
+}
