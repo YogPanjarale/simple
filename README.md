@@ -1,3 +1,102 @@
-# SIMPLE : Simulate problems, learn early
+# SIMPLE: simulate problems, learn early
 
-Electronics Similator 
+SIMPLE runs the **compiled program** of a microcontroller on a **simulated circuit**. Press a
+button, turn a knob, break a solder joint, and see what your board really does before you build it.
+
+It opens [KiCad](https://www.kicad.org) boards and [Wokwi](https://wokwi.com) diagrams, and runs in
+the browser, on your own computer.
+
+![An ESP32-C3 on a breadboard measures two knobs](pictures/studio.png)
+
+*Version 0.1, an early preview. The engine is well tested, the look of the Studio is still a draft.*
+
+## What is different
+
+Many simulators replace the program or treat a wire as "on" or "off". Here
+
+- the chip runs the same `.bin`, `.elf` or `.uf2` that you would flash, instruction by instruction;
+- every wire has a voltage and every part a current, worked out from the circuit;
+- mistakes show: a missing pull-up, too much current through a pin, a supply that sags;
+- boards can be broken on purpose: open joints, shorts, missing parts, one after the other.
+
+## What works
+
+| | |
+|---|---|
+| Chips | RP2040 (Raspberry Pi Pico), ESP32, ESP32-S3, ESP32-C3, ESP32-C6 |
+| Basic parts | resistor, capacitor, coil, diode, LED, transistors, regulators, battery and charger |
+| Input | button, switch, knob, rotary encoder, touch pads, keypad |
+| Output | SSD1306, LCD1602 and LCD2004, ST7920, NeoPixel, buzzer, speaker, servo, stepper motor, fan |
+| Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, thermistor, EEPROM, flash, SD card |
+| Wires | UART, I2C, SPI, 1-Wire, CAN, and Wi-Fi to a simulated network |
+| Tools | scripted run-throughs of a board, trying out defects, debugging with GDB |
+
+![A KiCad board and its run-through in the Studio](pictures/kicad.png)
+
+*A KiCad board, drawn from its copper, with its own program: the Touch Music Kit.*
+
+## Try it
+
+You need [Rust](https://rustup.rs), Python 3 and a browser.
+
+```sh
+git clone https://github.com/YogPanjarale/simple.git
+cd simple/studio
+rustup target add wasm32-unknown-unknown
+cargo build --release --target wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/release/studio.wasm .
+python start.py
+```
+
+Open the address it prints, choose **Two knobs (Wokwi)**, press **Run** and turn a knob.
+
+The ESP32 projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
+be passed on here; `engine/scripts/rp2040-rom.sh` fetches it from Raspberry Pi. More about the
+Studio, and how to open your own board, is in [studio/README.md](studio/README.md).
+
+## How it is built
+
+Plain Rust and plain JavaScript, without a framework.
+
+| Folder | What it does |
+|---|---|
+| `engine/crates/arm`, `riscv`, `xtensa` | run the instructions of the processors |
+| `engine/crates/rp2`, `esp` | the chips around them: timers, pins, buses, radio |
+| `engine/crates/solver` | voltages and currents of a circuit over time |
+| `engine/crates/board` | parts, wires, checks, defects and run-throughs |
+| `engine/crates/copper`, `diagram` | read KiCad boards and Wokwi diagrams |
+| `engine/crates/debug` | lets GDB connect to a simulated chip |
+| `studio` | the page in the browser |
+
+## How we know that it is right
+
+The models are compared with something else wherever that is possible: the processors with the
+official RISC-V tests, QEMU and CoreMark, the circuit solver with formulas and ngspice, and the
+connections of a board with KiCad. Parts follow their data sheets, and the source of each is noted in
+[rules.txt](engine/crates/board/src/parts/rules.txt).
+
+```sh
+cd engine
+cargo test --workspace
+```
+
+These are 858 tests. Those that need a file which may not be passed on say so and are skipped.
+
+## Not there yet
+
+- **Speed.** A small ESP32 project runs at nearly real time in the browser, a full board such as the
+  one above at about a tenth of it.
+- **Sound** is simulated, but the Studio does not play it yet.
+- **Drawing a circuit.** Boards come from KiCad or Wokwi; the Studio opens them and does not edit.
+- **Compiling.** Bring the compiled program along.
+- Two voltage regulators that share one load can stop a simulation with an error.
+
+## Looking for your opinion
+
+Does it start for you? Where did you get stuck? Is something wrong compared with a real board?
+Please [open an issue](https://github.com/YogPanjarale/simple/issues).
+
+## Licence
+
+No licence has been chosen for the project yet. Files made by others and their licences are listed in
+[engine/THIRD_PARTY.md](engine/THIRD_PARTY.md).
