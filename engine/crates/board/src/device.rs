@@ -367,6 +367,14 @@ pub struct Sound<'a> {
     pub samples: &'a std::collections::VecDeque<f32>,
 }
 
+/// A colour screen as it looks: red, green and blue of each pixel, row by row. It is large, so
+/// it is not part of the state; the state carries a `version` that tells when to fetch it.
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Vec<u8>,
+}
+
 #[allow(unused_variables)]
 pub trait Device: Send {
     fn build(&mut self, build: &mut Build);
@@ -389,6 +397,9 @@ pub trait Device: Send {
         false
     }
     fn sound(&self) -> Option<Sound<'_>> {
+        None
+    }
+    fn picture(&self) -> Option<Picture> {
         None
     }
 }

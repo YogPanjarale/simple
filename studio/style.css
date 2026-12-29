@@ -85,6 +85,8 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 .bench .pcb { fill: #1d2125; stroke: #08090a; }
 .bench .pcb.pico { fill: #1d7a41; stroke: #0f4a26; }
 .bench .pcb.lcd { fill: #1d6b3a; stroke: #0f4022; }
+.bench .pcb.red { fill: #96271f; stroke: #5f1712; }
+.bench canvas { width: 100%; height: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; object-fit: contain; }
 .bench .pcb.blue { fill: #1b4a9c; stroke: #10306a; }
 .bench .pad { fill: #e3c26a; stroke: #7f6a2c; stroke-width: .6; }
 .bench .leg { fill: none; stroke: #a3a9af; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

@@ -124,7 +124,7 @@ fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
 }
 
 pub(crate) struct Translation<'a> {
-    diagram: &'a Diagram,
+    pub(crate) diagram: &'a Diagram,
     indexes: BTreeMap<Pin, usize>,
     parents: Vec<usize>,
     ranks: Vec<u8>,
@@ -476,6 +476,8 @@ impl<'a> Translation<'a> {
         let root = self.root(&from);
         let net = self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned());
         let name = self.free("monitor".to_owned());
+        // A test script reads the serial text under the name the diagram has for it.
+        self.names.insert(MONITOR.to_owned(), name.clone());
         let pins = [
             ("VCC", "3V3".to_owned()),
             ("GND", "GND".to_owned()),

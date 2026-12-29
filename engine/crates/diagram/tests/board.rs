@@ -362,11 +362,11 @@ fn a_pico_blinks_the_led_on_its_board() {
 fn unknown_parts_are_named_and_the_rest_works() {
     // The id alone would make it a resistor by the part rules.
     let imported = with_c3(
-        r#"{"id":"r1","type":"wokwi-stepper-motor"},{"id":"led1","type":"wokwi-led","attrs":{"color":"teal"}}"#,
+        r#"{"id":"r1","type":"wokwi-not-a-part"},{"id":"led1","type":"wokwi-led","attrs":{"color":"teal"}}"#,
         r#"["r1:A-","esp:4","",[]],["led1:A","esp:4","",[]]"#,
     );
-    assert_eq!(imported.missing, ["r1 (wokwi-stepper-motor)"]);
-    assert!(imported.board.contains("// not simulated: r1 (wokwi-stepper-motor)"));
+    assert_eq!(imported.missing, ["r1 (wokwi-not-a-part)"]);
+    assert!(imported.board.contains("// not simulated: r1 (wokwi-not-a-part)"));
     assert!(
         imported
             .notes
@@ -682,4 +682,107 @@ fn motion_sensor_and_clock_bring_their_resistors_and_start_values() {
     // The bus of the sensor rests at 3.3 V, that of the clock at 5 V.
     close(volts(&session, "GPIO4"), 3.3, 0.05);
     close(volts(&session, "GPIO7"), 5.0, 0.1);
+}
+
+#[test]
+fn the_display_modules_are_written_for_their_models() {
+    let imported = with_c3(
+        r#"{"id":"tft","type":"wokwi-ili9341","attrs":{"flipHorizontal":"1"}},
+           {"id":"m","type":"wokwi-max7219-matrix","attrs":{"chain":"4","layout":"fc16","color":"green"}},
+           {"id":"panel","type":"wokwi-led-matrix","attrs":{"rows":"2","cols":"3","layout":"serpentine"}}"#,
+        r#"["esp:3V3.1","tft:VCC","red",[]],["tft:GND","esp:GND.3","black",[]],["tft:CS","esp:7","green",[]],
+           ["tft:D/C","esp:2","green",[]],["tft:MOSI","esp:6","green",[]],["tft:SCK","esp:4","green",[]],
+           ["m:VCC","esp:5V.1","red",[]],["m:GND","esp:GND.4","black",[]],["m:DIN","esp:10","green",[]],
+           ["m:CS","esp:5","green",[]],["m:CLK","esp:8","green",[]],
+           ["panel:VDD","esp:5V.2","red",[]],["panel:VSS","esp:GND.5","black",[]],["panel:DIN","esp:3","green",[]]"#,
+    );
+    let tft = line(&imported, "tft");
+    assert!(
+        tft.starts_with("tft ILI9341 Symbol=Display:ILI9341: VCC=3V3 GND=GND CS="),
+        "{tft}"
+    );
+    // Neither reset nor read line has a wire.
+    assert!(!tft.contains("RST") && !tft.contains("MISO"), "{tft}");
+    assert_eq!(
+        imported.settings["parts"]["tft"],
+        json!({"kind": "ili9341", "flipx": "1"})
+    );
+    assert_eq!(
+        imported.settings["parts"]["m"],
+        json!({"kind": "max7219", "chain": "4", "layout": "fc16"})
+    );
+    assert!(!line(&imported, "m").contains("DOUT"));
+    let panel = "panel WS2812B Symbol=LED:WS2812B: VDD=5V DOUT=- VSS=GND DIN=";
+    assert!(line(&imported, "panel").starts_with(panel), "{}", imported.board);
+    assert_eq!(
+        imported.settings["parts"]["panel"],
+        json!({"kind": "ws2812", "pixels": "6"})
+    );
+    let mut session = open(&imported);
+    session.run(0.001).unwrap();
+    assert_eq!(session.states()["m"]["width"], 32);
+    assert_eq!(session.states()["panel"]["leds"].as_array().unwrap().len(), 6);
+    assert_eq!(session.picture("tft").unwrap().rgb.len(), 240 * 320 * 3);
+
+    for (part, problem) in [
+        (
+            r#""wokwi-led-matrix","attrs":{"rows":"32","cols":"33"}"#,
+            "1 to 1024 pixels",
+        ),
+        (r#""wokwi-max7219-matrix","attrs":{"chain":"0"}"#, "1 to 32 units"),
+        (r#""wokwi-max7219-matrix","attrs":{"layout":"other"}"#, "parola"),
+    ] {
+        let problems = import(&format!(r#"{ESP},{{"id":"x","type":{part}}}"#), "").unwrap_err();
+        assert!(problems[0].contains(problem), "{problems:?}");
+    }
+}
+
+#[test]
+fn a_stepper_motor_turns_behind_its_driver() {
+    // STEP by a button, DIR high, RESET tied to SLEEP as the public docs of the driver show.
+    let imported = with_c3(
+        r#"{"id":"drv","type":"wokwi-a4988"},{"id":"motor","type":"wokwi-stepper-motor","attrs":{"gearRatio":"2:1"}},
+           {"id":"btn","type":"wokwi-pushbutton","attrs":{"bounce":"0"}}"#,
+        r#"["drv:VDD","esp:3V3.1","",[]],["drv:GND","esp:GND.1","",[]],["drv:RESET","drv:SLEEP","",[]],
+           ["drv:DIR","esp:3V3.2","",[]],["btn:1.l","esp:3V3.2","",[]],["btn:2.l","drv:STEP","",[]],
+           ["drv:2A","motor:A+","",[]],["drv:2B","motor:A-","",[]],["drv:1A","motor:B+","",[]],
+           ["drv:1B","motor:B-","",[]]"#,
+    );
+    assert!(line(&imported, "drv").contains("VMOT=- "), "{}", imported.board);
+    let mut session = open(&imported);
+    session.run(0.05).unwrap();
+    for _ in 0..10 {
+        for action in ["press", "release"] {
+            session.command(&json!({"part": "btn", "do": action})).unwrap();
+            session.run(0.01).unwrap();
+        }
+    }
+    let states = session.states();
+    close(states["motor"]["steps"].as_f64().unwrap(), 10.0, 0.3);
+    // A gear of 2:1 halves the angle of a step: 400 steps go once around.
+    close(states["motor"]["mm"].as_f64().unwrap(), 10.0 * 40.0 / 400.0, 0.05);
+}
+
+#[test]
+fn a_remote_without_wires_reaches_the_receiver_and_a_scale_has_its_range() {
+    let imported = with_c3(
+        r#"{"id":"tv","type":"wokwi-ir-remote"},{"id":"eye","type":"wokwi-ir-receiver"},
+           {"id":"scale","type":"wokwi-hx711","attrs":{"type":"5kg"}}"#,
+        r#"["eye:VCC","esp:3V3.1","",[]],["eye:GND","esp:GND.1","",[]],["eye:DAT","esp:4","",[]],
+           ["scale:VCC","esp:3V3.2","",[]],["scale:GND","esp:GND.3","",[]],["scale:DT","esp:5","",[]],
+           ["scale:SCK","esp:6","",[]]"#,
+    );
+    assert_eq!(imported.settings["parts"]["tv"]["to"], "eye");
+    let mut session = open(&imported);
+    session.run(0.02).unwrap();
+    session
+        .command(&json!({"part": "tv", "do": "press", "value": "Play"}))
+        .unwrap();
+    session
+        .command(&json!({"part": "scale", "do": "load", "value": 7}))
+        .unwrap();
+    session.run(0.1).unwrap();
+    let states = session.states();
+    assert_eq!(states["eye"]["command"], 168);
+    assert_eq!(states["scale"]["load"], 5.0);
 }

@@ -1,4 +1,6 @@
-//! WS2812B: an LED with three colours and a one-wire input.
+//! WS2812B: an LED with three colours and a one-wire input. With `pixels=N` it is a chain of N of
+//! them as one part: a panel of hundreds of single parts, each passing on the bits of all those
+//! behind it, costs work with the square of its size.
 
 use super::{Spec, boxed};
 use crate::design::{NodeId, Part};
@@ -8,8 +10,14 @@ use silicon::chip::Severity;
 use silicon::time::Ps;
 
 pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, String>> {
+    let pixels = spec.num("pixels", 1.0) as usize;
     match spec.kind.as_str() {
+        "ws2812" if !(1..=MOST_PIXELS).contains(&pixels) => {
+            Some(Err(format!("a chain of pixels has 1 to {MOST_PIXELS} of them")))
+        }
         "ws2812" => boxed(Ws2812 {
+            colours: vec![[0; 3]; pixels],
+            coming: vec![[0; 3]; pixels],
             spec: spec.clone(),
             supply: 0,
             ground: 0,
@@ -24,7 +32,6 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
             shift: 0,
             total: 0,
             pass: false,
-            colour: [0; 3],
             latch_at: 0,
             latch_waits: false,
             told: false,
@@ -32,6 +39,8 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
         _ => None,
     }
 }
+
+const MOST_PIXELS: usize = 1024;
 
 /// Current of the chip with its LEDs dark. Typical value of the old model, not
 /// in every data sheet.
@@ -66,7 +75,9 @@ struct Ws2812 {
     total: u32,
     /// The bit that comes in is for the LEDs behind.
     pass: bool,
-    colour: [u8; 3],
+    /// What each LED shows, and what it has been sent since the last pause.
+    colours: Vec<[u8; 3]>,
+    coming: Vec<[u8; 3]>,
     latch_at: Ps,
     latch_waits: bool,
     told: bool,
@@ -78,10 +89,11 @@ impl Ws2812 {
     }
 
     fn set_current(&mut self, context: &mut Context) {
-        let sum: u32 = self.colour.iter().map(|&part| part as u32).sum();
+        let sum: u32 = self.colours.iter().flatten().map(|&part| part as u32).sum();
         let light = self.spec.num("led", 12e-3) * sum as f64 / 255.0;
         self.loaded_at = self.supply_volts(context);
-        let amps = if self.awake { DARK + light } else { 0.0 };
+        let dark = DARK * self.colours.len() as f64;
+        let amps = if self.awake { dark + light } else { 0.0 };
         context.load(self.current, amps, self.loaded_at);
     }
 
@@ -94,6 +106,11 @@ impl Ws2812 {
             let one = context.t - self.rose > 480_000;
             self.shift = self.shift << 1 | one as u32;
             self.bits += 1;
+            if self.bits.is_multiple_of(24) {
+                // Green comes first, then red and blue.
+                let [_, green, red, blue] = self.shift.to_be_bytes();
+                self.coming[self.bits as usize / 24 - 1] = [red, green, blue];
+            }
         }
         // Shows its colour after a pause, 280 us for the V5 type.
         let pause = (self.spec.num("reset", 280e-6) * 1e12) as Ps;
@@ -106,10 +123,9 @@ impl Ws2812 {
 
     fn latch(&mut self, context: &mut Context) {
         let extra = self.total % 24;
-        if self.bits == 24 {
-            // Green comes first, then red and blue.
-            let [_, green, red, blue] = self.shift.to_be_bytes();
-            self.colour = [red, green, blue];
+        let whole = self.bits as usize / 24;
+        if whole > 0 {
+            self.colours[..whole].copy_from_slice(&self.coming[..whole]);
             self.set_current(context);
             if extra != 0 && !self.told {
                 self.told = true;
@@ -173,7 +189,7 @@ impl Device for Ws2812 {
         if awake != self.awake {
             self.awake = awake;
             (self.bits, self.total, self.shift, self.pass) = (0, 0, 0, false);
-            self.colour = [0; 3];
+            self.colours.fill([0; 3]);
             self.set_current(context);
         } else if awake && (supply - self.loaded_at).abs() > 0.02 * supply {
             self.set_current(context);
@@ -192,7 +208,7 @@ impl Device for Ws2812 {
         }
         if high {
             self.rose = context.t;
-            self.pass = self.bits >= 24;
+            self.pass = self.bits as usize >= 24 * self.colours.len();
             if self.pass {
                 context.timer(OUTPUT_HIGH, PASS_ON);
             }
@@ -217,6 +233,10 @@ impl Device for Ws2812 {
     }
 
     fn state(&self, _seen: &Seen) -> Value {
-        json!({ "kind": "rgb", "rgb": self.colour })
+        let mut state = json!({ "kind": "rgb", "rgb": self.colours[0] });
+        if self.colours.len() > 1 {
+            state["leds"] = json!(self.colours);
+        }
+        state
     }
 }

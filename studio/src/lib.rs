@@ -33,6 +33,9 @@ pub struct Engine {
     pcb: Value,
     /// The project's test script, and how far it is played.
     script: Value,
+    /// For a diagram: its names for the parts, and the script in the board's names.
+    names: Option<wokwi::Names>,
+    played: Value,
     play: Option<Play>,
     stopped: Option<String>,
     /// For each speaker the number of the first sample the page does not have.
@@ -66,12 +69,21 @@ impl Engine {
         }
         load::prepare(&mut session, &project.files)?;
         let script = script(&project.files)?;
+        let names = wokwi::Names::new(&imported);
+        let played = match &names {
+            Some(names) if !script.is_null() => names
+                .script(&script)
+                .map_err(|error| format!("test.json: {error}"))?,
+            _ => script.clone(),
+        };
         Ok(Self {
             session,
             next_finding: 0,
             imported,
             pcb,
             script,
+            names,
+            played,
             play: None,
             stopped: None,
             heard: HashMap::new(),
@@ -106,7 +118,7 @@ impl Engine {
 
     pub fn command(&mut self, command: &Value) -> Result<Value, String> {
         if command["do"] == "play" {
-            self.play = Some(Play::new(&self.script)?);
+            self.play = Some(Play::new(&self.played)?);
             self.stopped = None;
             return Ok(Value::Null);
         }
@@ -127,6 +139,9 @@ impl Engine {
             snapshot["play"] = play.result(&self.session);
             if let Some(error) = &self.stopped {
                 snapshot["play"]["error"] = json!(error);
+            }
+            if let Some(names) = &self.names {
+                names.result(&mut snapshot["play"], &self.script["steps"]);
             }
         }
         for state in snapshot["parts"]
@@ -177,6 +192,16 @@ impl Engine {
     }
 
     pub fn screen(&self, part: &str) -> Result<Option<Screen>, String> {
+        // A colour screen comes as it is; the others as lit and dark dots.
+        if let Some(picture) = self.session.picture(part) {
+            let version = self.session.states()[part]["version"].as_u64().unwrap_or(0);
+            return Ok(Some(Screen {
+                width: picture.width,
+                height: picture.height,
+                version,
+                rgb: picture.rgb,
+            }));
+        }
         let states = self.session.states();
         let state = &states[part];
         if state["kind"] != "display" {

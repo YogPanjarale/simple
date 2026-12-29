@@ -33,6 +33,12 @@ export function cardFiles(files, diagram, drawing, program) {
   return others.filter(f => !f.name.slice(root.length).includes('/') && !/\.(bin|elf|uf2|hex|zip|toml|kicad_pcb)$/i.test(f.name));
 }
 
+/** The test script beside the diagram, which goes to the engine with it. */
+export function scriptFiles(files, drawing) {
+  const root = drawing.name.slice(0, drawing.name.length - base(drawing.name).length);
+  return files.filter(f => f.name === `${root}test.json`);
+}
+
 /** Files worth keeping when a whole folder is dropped. */
 export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
 
@@ -209,7 +215,68 @@ function ring(count) {
   return { size: [width, width + 8], pins: line('GND VCC DIN DOUT', width / 2 - 14.4, width + 6), pixels: n, radius, shape: 'ring' };
 }
 
+// A 2.8 inch TFT on its board, and 8 x 8 modules of 32 mm in a row with the input at the right, as
+// the Parola and FC-16 modules have it. These sizes are ours.
+const TFT = { size: [196, 290], pins: line('VCC GND CS RST D/C MOSI SCK LED MISO', 59.6, 284), glass: [10, 14, 176, 235], shape: 'tft' };
+
+/** MAX7219 modules side by side. */
+function modules(chain) {
+  const n = Math.min(32, Math.max(1, Number.parseInt(chain, 10) || 1)), width = 122 * n + 38;
+  const pins = { ...Object.fromEntries('VCC GND DIN CS CLK'.split(' ').map((name, i) => [name, [width - 3, 23 + i * PITCH * 2]])), DOUT: [3, 61.4] };
+  return { size: [width, 122], pins, units: n, shape: 'matrix' };
+}
+
+/** A panel of WS2812 pixels. The room for one goes by the size of its package (our choice). */
+function panel({ rows, cols, pixelSize }) {
+  const count = text => Math.min(1024, Math.max(1, Number.parseInt(text, 10) || 8));
+  const down = count(rows), across = Math.min(count(cols), Math.floor(1024 / down));
+  const pitch = { 2020: 10, 3535: 15 }[pixelSize] ?? 20, width = Math.max(48, across * pitch + 8), height = down * pitch + 18;
+  return { size: [width, height], pins: line('DIN VDD VSS DOUT', width / 2 - 14.4, height - 3), rows: down, cols: across, pitch, shape: 'panel' };
+}
+
+/** Column and row of pixel `k`, counted from 0 along the chain, on a panel `cols` wide. */
+export function pixelPlace(k, cols, layout) {
+  const row = Math.floor(k / cols), along = k % cols;
+  return [layout === 'serpentine' && row % 2 ? cols - 1 - along : along, row];
+}
+
+/** A motor seen at its shaft. A NEMA frame is its number in tenths of an inch wide (NEMA ICS 16). */
+function stepper(size) {
+  const frame = [8, 11, 14, 17, 23, 34].includes(Number(size)) ? Number(size) : 23;
+  const width = frame * 0.1 * 96;
+  return { size: [width, width + 8], pins: line('A- A+ B+ B-', width / 2 - 1.5 * PITCH, width + 6), shape: 'stepper' };
+}
+
+// The usual module, 15.2 by 20.3 mm with two rows of eight pins half an inch apart. The two
+// ground pins have their places; a diagram may name the upper one `GND`.
+const A4988 = (() => {
+  const right = 'VMOT GND.2 2B 2A 1A 1B VDD GND.1', size = [57.6, 76.8];
+  const pins = {
+    ...rows(...size, 4.8, 4.8, 'ENABLE MS1 MS2 MS3 RESET SLEEP STEP DIR', right).pins,
+  };
+  pins.GND = pins['GND.1'];
+  return { size, pins, shape: 'a4988' };
+})();
+
+// Infrared and the scale: our own sizes. The remote has its 20 keys in seven rows.
+const IR_RECEIVER = { size: [48, 76], pins: line('GND VCC DAT', 14.4, 74), shape: 'irreceiver' };
+export const REMOTE_KEYS = ['Power', 'Menu', 'Test', 'Plus', 'Back', 'Previous', 'Play', 'Next', '0', 'Minus', 'C', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+const IR_REMOTE = { size: [130, 292], pins: {}, shape: 'irremote' };
+
+/** A converter board with its load cell above; `range` is what the cell takes, in kilograms. */
+function scale(type) {
+  return { size: [164, 142], pins: line('VCC DT SCK GND', 67.6, 140), range: type === '5kg' ? 5 : 50, shape: 'scale' };
+}
+
 const KINDS = {
+  'wokwi-ili9341': TFT,
+  'wokwi-max7219-matrix': modules(1),
+  'wokwi-led-matrix': panel({}),
+  'wokwi-ir-receiver': IR_RECEIVER,
+  'wokwi-ir-remote': IR_REMOTE,
+  'wokwi-hx711': scale(),
+  'wokwi-stepper-motor': stepper(),
+  'wokwi-a4988': A4988,
   'wokwi-analog-joystick': JOYSTICK,
   'wokwi-ky-040': ENCODER,
   'wokwi-photoresistor-sensor': EYE,
@@ -356,6 +423,10 @@ export function plan(diagram) {
     if (part.type === 'wokwi-7segment') known = digits(part.attrs.digits);
     if (part.type === 'wokwi-led-ring') known = ring(part.attrs.pixels);
     if (part.type === 'wokwi-slide-potentiometer') known = slider(part.attrs.travelLength);
+    if (part.type === 'wokwi-max7219-matrix') known = modules(part.attrs.chain);
+    if (part.type === 'wokwi-led-matrix') known = panel(part.attrs);
+    if (part.type === 'wokwi-stepper-motor') known = stepper(part.attrs.size);
+    if (part.type === 'wokwi-hx711') known = scale(part.attrs.type);
     if (known === KEYPAD && String(part.attrs.columns) === '3') known = KEYPAD3;
     let pins = { ...known.pins };
     if (part.type === 'wokwi-led' && String(part.attrs.flip ?? '') === '1') pins = { A: [15, 42], C: [25, 42] };
@@ -436,6 +507,7 @@ export function keypadKeys(columns) {
 
 /** What the person can set on a sensor, by shape. The part's state has the same names as `do`. */
 export const SLIDERS = {
+  scale: [{ do: 'load', label: 'weight', min: 0, max: 50, step: 0.01, unit: 'kg', start: 0 }],
   sonar: [{ do: 'distance', label: 'distance', min: 2, max: 400, step: 1, unit: 'cm', attr: 'distance', start: 400 }],
   ntc: [{ do: 'temp', label: 'temperature', min: -24, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 }],
   // Light is felt by its power of ten.

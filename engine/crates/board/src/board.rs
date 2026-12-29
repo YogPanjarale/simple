@@ -3,7 +3,7 @@
 use crate::checks::Audit;
 use crate::design::{Design, NodeId};
 use crate::device::{
-    Action, Build, Context, Device, ElId, ElementDef, ElementLimit, I2cAddress, LogicInput, Seen, SupplyLimit,
+    Action, Build, Context, Device, ElId, ElementDef, ElementLimit, I2cAddress, LogicInput, Picture, Seen, SupplyLimit,
 };
 use crate::fake::Scripted;
 use crate::faults::{self, Fault, Noise, Step, Weak};
@@ -1461,6 +1461,12 @@ impl Board {
         let skip = from.saturating_sub(sound.first);
         let samples = sound.samples.iter().skip(skip as usize).copied().collect();
         Some((sound.rate, sound.first + skip, samples))
+    }
+
+    pub fn picture(&self, part: &str) -> Option<Picture> {
+        let placed = &self.placed[self.design.part(part)?];
+        let device = placed.at.filter(|_| placed.status == Status::Simulated)?;
+        self.devices[device].device.picture()
     }
 
     /// Types text into the USB serial port of a chip.

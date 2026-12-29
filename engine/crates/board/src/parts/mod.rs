@@ -1,5 +1,6 @@
 //! Rules that choose a part model, and the basic electrical models.
 
+mod a4988;
 mod basic;
 mod breakout;
 mod charge;
@@ -11,9 +12,13 @@ mod encoder;
 mod fan;
 mod fat;
 mod heat;
+mod hx711;
 mod i2c;
+mod ili9341;
+mod infrared;
 mod keypad;
 mod lcd;
+mod max7219;
 mod mpu6050;
 mod onewire;
 mod power;
@@ -281,6 +286,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         return Ok(Made::Chip(spec.text("chip", &part.value).into()));
     }
     basic::make(spec, part)
+        .or_else(|| a4988::make(spec, part))
         .or_else(|| power::make(spec, part))
         .or_else(|| charge::make(spec, part))
         .or_else(|| contacts::make(spec, part))
@@ -297,6 +303,8 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| keypad::make(spec, part))
         .or_else(|| lcd::make(spec, part))
         .or_else(|| heat::make(spec, part))
+        .or_else(|| hx711::make(spec, part))
+        .or_else(|| infrared::make(spec, part))
         .or_else(|| encoder::make(spec, part))
         .or_else(|| fan::make(spec, part))
         .or_else(|| st7920::make(spec, part))
@@ -307,6 +315,8 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| transceiver::make(spec, part))
         .or_else(|| ds1307::make(spec, part))
         .or_else(|| mpu6050::make(spec, part))
+        .or_else(|| ili9341::make(spec, part))
+        .or_else(|| max7219::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

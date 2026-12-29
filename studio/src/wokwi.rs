@@ -3,8 +3,172 @@
 use board::parts::{self, Spec};
 use diagram::{Diagram, Imported};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 type Files = Vec<(String, Vec<u8>)>;
+
+/// The two ways a part is called in an imported diagram: the id there (also `id:piece` for a
+/// part that is several) and the name on the board.
+pub struct Names {
+    to_board: BTreeMap<String, String>,
+    to_diagram: BTreeMap<String, String>,
+}
+
+impl Names {
+    /// From what `translate` answered; none for a project that is not from Wokwi.
+    pub fn new(imported: &Value) -> Option<Self> {
+        let names = imported["names"].as_object()?;
+        let to_board: BTreeMap<String, String> = names
+            .iter()
+            .filter_map(|(id, name)| Some((id.clone(), name.as_str()?.to_owned())))
+            .collect();
+        let mut to_diagram = BTreeMap::new();
+        for (id, name) in &to_board {
+            // The first piece is also known by the id alone; `id:piece` says more.
+            if id.contains(':') || !to_diagram.contains_key(name) {
+                to_diagram.insert(name.clone(), id.clone());
+            }
+        }
+        Some(Self {
+            to_board,
+            to_diagram,
+        })
+    }
+
+    /// A name the diagram does not have stays, and the board says that it does not know it.
+    fn board(&self, id: &str) -> String {
+        self.to_board
+            .get(id)
+            .map_or_else(|| id.to_owned(), String::clone)
+    }
+
+    /// The script as the board can play it. `volts` takes nets, which have no other name.
+    pub fn script(&self, script: &Value) -> Result<Value, String> {
+        let mut script = script.clone();
+        let steps = script["steps"].as_array_mut();
+        for step in steps.into_iter().flatten() {
+            for (what, argument) in step.as_object_mut().into_iter().flatten() {
+                match what.as_str() {
+                    "press" | "release" | "tap" => {
+                        let list = match argument {
+                            Value::Array(list) => list.iter_mut().collect(),
+                            one => vec![one],
+                        };
+                        for part in list {
+                            if let Some(id) = part.as_str() {
+                                *part = json!(self.board(id));
+                            }
+                        }
+                    }
+                    "set" | "send" => self.keys(argument)?,
+                    "expect" => {
+                        for key in ["serial", "state", "screen"] {
+                            if let Some(parts) = argument.get_mut(key) {
+                                self.keys(parts)?;
+                            }
+                        }
+                    }
+                    "do" | "fault" => {
+                        let list = match argument {
+                            Value::Array(list) => list.iter_mut().collect(),
+                            one => vec![one],
+                        };
+                        for command in list {
+                            self.command(command);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(script)
+    }
+
+    fn keys(&self, parts: &mut Value) -> Result<(), String> {
+        let Some(object) = parts.as_object_mut() else {
+            return Ok(());
+        };
+        for (id, value) in std::mem::take(object) {
+            if object.insert(self.board(&id), value).is_some() {
+                return Err(format!(
+                    "{id} names the same part as another name of this step"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn command(&self, command: &mut Value) {
+        if let Some(id) = command["part"].as_str() {
+            command["part"] = json!(self.board(id));
+        }
+        // Pins of a bridge are written `part.pin`.
+        let pins = command.get_mut("pins").and_then(Value::as_array_mut);
+        for end in pins.into_iter().flatten() {
+            if let Some((id, pin)) = end.as_str().and_then(|end| end.rsplit_once('.')) {
+                *end = json!(format!("{}.{pin}", self.board(id)));
+            }
+        }
+    }
+
+    /// Replaces the board's names in the result of a script by those of the diagram. `steps`
+    /// are those of the script as it was written.
+    pub fn result(&self, result: &mut Value, steps: &Value) {
+        let done = result["steps"].as_array_mut();
+        for (step, written) in done
+            .into_iter()
+            .flatten()
+            .zip(steps.as_array().into_iter().flatten())
+        {
+            step["step"] = written.clone();
+            // Each reason begins with what it is about.
+            for why in step["why"].as_array_mut().into_iter().flatten() {
+                let text = why.as_str().unwrap_or_default();
+                let end = text.find([' ', ':']).unwrap_or(text.len());
+                if let Some(id) = self.to_diagram.get(&text[..end]) {
+                    *why = json!(format!("{id}{}", &text[end..]));
+                }
+            }
+        }
+        if let Some(text) = result["error"].as_str() {
+            let words: Vec<_> = text
+                .split(' ')
+                .map(|word| {
+                    let bare = word.trim_end_matches([':', ',']);
+                    match self.to_diagram.get(bare) {
+                        Some(id) => format!("{id}{}", &word[bare.len()..]),
+                        None => word.to_owned(),
+                    }
+                })
+                .collect();
+            result["error"] = json!(words.join(" "));
+        }
+        // What the board carries besides the parts of the diagram is not the reader's to check.
+        let Some(coverage) = result.get_mut("coverage").and_then(Value::as_object_mut) else {
+            return;
+        };
+        for list in coverage.values_mut() {
+            match list {
+                Value::Array(parts) => {
+                    *parts = parts
+                        .iter()
+                        .filter_map(|part| self.to_diagram.get(part.as_str()?))
+                        .map(|id| json!(id))
+                        .collect();
+                }
+                Value::Object(parts) => {
+                    *parts = std::mem::take(parts)
+                        .into_iter()
+                        .filter_map(|(part, nets)| {
+                            Some((self.to_diagram.get(&part)?.clone(), nets))
+                        })
+                        .collect();
+                }
+                _ => {}
+            }
+        }
+    }
+}
 
 /// Replaces `diagram.json` by our own two files. Answers what the page shows about it, or null
 /// for a project that is not from Wokwi.
@@ -23,8 +187,10 @@ pub fn translate(files: &mut Files) -> Result<Value, String> {
 
     let program = program(files)?;
     imported.settings["firmware"] = json!({ imported.controller.as_str(): program });
-    // A settings file of the diagram's own folder would be a second one.
-    files.retain(|file| !file.0.ends_with(".json"));
+    // A settings file of the diagram's own folder would be a second one. The test script stays.
+    files.retain(|file| {
+        !file.0.ends_with(".json") || file.0.rsplit('/').next() == Some("test.json")
+    });
     files.push(("board.txt".into(), imported.board.clone().into_bytes()));
     files.push((
         "project.json".into(),

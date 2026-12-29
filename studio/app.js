@@ -7,7 +7,7 @@ import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
 import { drawPcb, supplyOf, withSupply } from './pcb.js';
 import { coverageText, playText, stepStates, stepText } from './steps.js';
-import { cardFiles, clockStarts, needsRom, pickBoard, pickFiles, wanted } from './wokwi.js';
+import { cardFiles, clockStarts, needsRom, pickBoard, pickFiles, wanted, scriptFiles } from './wokwi.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, text, parent) => {
@@ -160,7 +160,8 @@ async function choose(project) {
         complain(problem, 'Not opened.');
         return;
       }
-      files = [drawing, program, ...cardFiles(files, diagram, drawing, program)];
+      // The script may also be one of the files on the card.
+      files = [...new Set([drawing, program, ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program)])];
     }
     if (project.kicad) files = pickBoard(files).files;
     const why = missing(project, rom);

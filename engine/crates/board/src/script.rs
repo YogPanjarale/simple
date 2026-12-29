@@ -22,6 +22,7 @@
 
 use crate::board::{Board, Status};
 use crate::design::NodeId;
+use crate::device::Picture;
 use crate::faults::{describe, seconds};
 use crate::session::{Session, text};
 use serde_json::{Map, Value, json};
@@ -331,6 +332,25 @@ fn lit(picture: &Value, at: &Value) -> Option<f64> {
     (all > 0).then(|| lit as f64 / all as f64)
 }
 
+/// A colour picture as rows of `#` and `.`: lit is what has a colour of half strength or more.
+fn rows(picture: &Picture) -> Value {
+    let lines = picture.rgb.chunks_exact(3 * picture.width as usize);
+    let row = |line: &[u8]| {
+        line.as_chunks::<3>()
+            .0
+            .iter()
+            .map(|pixel| {
+                if pixel.iter().any(|&part| part >= 128) {
+                    '#'
+                } else {
+                    '.'
+                }
+            })
+            .collect::<String>()
+    };
+    lines.map(row).collect()
+}
+
 /// Every key of `want` is in `have` with a fitting value.
 fn matches(want: &Value, have: &Value) -> bool {
     match (want, have) {
@@ -400,7 +420,10 @@ impl Seen {
                             return Err(format!("expect: {part} is no display"));
                         }
                         // Without power it has no picture.
-                        let shown = lit(&states[part]["picture"], &want["at"]).unwrap_or(0.0);
+                        // A colour screen keeps its picture apart from its state.
+                        let colour = session.picture(part).map(|picture| rows(&picture));
+                        let picture = colour.as_ref().unwrap_or(&states[part]["picture"]);
+                        let shown = lit(picture, &want["at"]).unwrap_or(0.0);
                         if !fits(&want["lit"], shown) {
                             why.push(format!("{part}: {:.1} % of the pixels are lit", 100.0 * shown));
                         }

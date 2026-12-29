@@ -246,12 +246,12 @@ fn an_import_says_what_it_cannot_do() {
         .contains("diagram.json"));
 
     let more = format!(
-        r#"{{"parts":[{esp},{{"id":"arm","type":"wokwi-stepper-motor"}},{{"id":"bz1","type":"wokwi-buzzer"}}],
+        r#"{{"parts":[{esp},{{"id":"arm","type":"wokwi-not-a-part"}},{{"id":"bz1","type":"wokwi-buzzer"}}],
             "connections":[["arm:A-","esp:4","",[]],["bz1:1","esp:5","",[]],["bz1:2","esp:GND.1","",[]]]}}"#
     );
     let mut engine = open(&more, &["a.bin"]).unwrap();
     let missing = engine.describe()["imported"]["missing"].to_string();
-    assert!(missing.contains("arm (wokwi-stepper-motor)"), "{missing}");
+    assert!(missing.contains("arm (wokwi-not-a-part)"), "{missing}");
     // A buzzer is either simulated or named, whatever this copy of the engine has.
     let sounds = engine.snapshot()["parts"].get("bz1").is_some();
     assert_ne!(sounds, missing.contains("bz1 (wokwi-buzzer)"), "{missing}");
@@ -313,4 +313,70 @@ fn a_wokwi_card_holds_the_files_of_the_project() {
         used(&[("p/sketch.ino", b"x"), ("p/sdcard/data.bin", b"\xff\x00")]),
         6
     );
+}
+
+#[test]
+fn a_test_script_of_a_wokwi_project_uses_the_names_of_the_diagram() {
+    let script = serde_json::json!({"name": "the button", "go_on": true, "steps": [
+        {"wait": "10ms"},
+        {"press": "btn1"},
+        {"expect": {"within": "3s", "serial": {"$serialMonitor": "Cali Voltage"},
+            "state": {"led1": {"amps": [0.001, 1]}}}},
+        {"do": {"part": "btn1", "do": "release"}},
+        {"expect": {"state": {"rgb:R": {"amps": [0.5, 1]}}}}
+    ]});
+    // A button that lights an LED by itself, and a part that is three parts on the board.
+    let diagram = serde_json::json!({
+        "parts": [{"id": "esp", "type": "board-esp32-c3-devkitm-1"}, {"id": "btn1", "type": "wokwi-pushbutton"},
+            {"id": "r1", "type": "wokwi-resistor", "attrs": {"value": "330"}}, {"id": "led1", "type": "wokwi-led"},
+            {"id": "rgb", "type": "wokwi-rgb-led"}],
+        "connections": [["btn1:1.l", "esp:3V3.1", "", []], ["btn1:2.l", "r1:1", "", []], ["r1:2", "led1:A", "", []],
+            ["led1:C", "esp:GND.1", "", []]]
+    });
+    let program = std::fs::read(root().join("projects/wokwi-knob/adc-c3.bin")).unwrap();
+    let mut engine = Engine::open(Project {
+        id: "own".into(),
+        files: vec![
+            ("p/diagram.json".into(), diagram.to_string().into_bytes()),
+            ("p/test.json".into(), script.to_string().into_bytes()),
+            ("p/adc-c3.bin".into(), program),
+        ],
+        rom: None,
+    })
+    .unwrap();
+    // The page shows the script as it was written.
+    assert_eq!(engine.describe()["script"], script);
+    engine.command(&serde_json::json!({"do": "play"})).unwrap();
+    engine.run(3.5).unwrap();
+    let play = engine.snapshot()["play"].clone();
+    assert_eq!(play["finished"], true, "{play}");
+    let marks: Vec<_> = play["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["ok"].clone())
+        .collect();
+    assert_eq!(
+        marks,
+        [true, true, true, true, false].map(Value::Bool),
+        "{play}"
+    );
+    assert_eq!(play["steps"][4]["step"], script["steps"][4]);
+    let why = play["steps"][4]["why"][0].as_str().unwrap();
+    assert!(why.starts_with("rgb:R is "), "{why}");
+    let coverage = &play["coverage"];
+    let list = |key: &str| {
+        let parts = coverage[key].as_array().unwrap().iter();
+        let mut parts: Vec<_> = parts.filter_map(Value::as_str).collect();
+        parts.sort_unstable();
+        parts
+    };
+    assert_eq!(
+        list("checked"),
+        ["$serialMonitor", "led1", "rgb:R"],
+        "{coverage}"
+    );
+    assert_eq!(coverage["used"], serde_json::json!(["btn1"]), "{coverage}");
+    // What the board carries besides the diagram (supplies, pull-ups) is not listed.
+    assert_eq!(list("never"), ["esp", "r1", "rgb:B", "rgb:G"], "{coverage}");
 }
