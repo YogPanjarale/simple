@@ -132,13 +132,13 @@ const BUTTON = { size: [67, 45], pins: { '1.l': [0, 13], '2.l': [0, 32], '1.r': 
 const POT = { size: [76, 76], pins: line('GND SIG VCC', 29, 68.5, 10), shape: 'pot' };
 const DS18B20 = { size: [28, 48], pins: line('GND DQ VCC', 4.4, 46), shape: 'to92' };
 const KINDS = {
-  'wokwi-pi-pico': { ...PICO, name: 'Pico' },
-  'board-esp32-devkit-c-v4': { ...rows(28 * MM, 54.4 * MM, 23, 5, '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND.1 13 D2 D3 CMD 5V', 'GND.2 23 22 TX RX 21 GND.3 19 18 5 17 16 4 0 2 15 D1 D0 CLK'), name: 'ESP32' },
-  'wokwi-esp32-devkit-v1': { ...DEVKIT_V1, name: 'ESP32' },
-  'board-esp32-devkit-v1': { ...DEVKIT_V1, name: 'ESP32' },
-  'board-esp32-s3-devkitc-1': { ...rows(25.4 * MM, 63 * MM, 24, 5, '3V3.1 3V3.2 RST 4 5 6 7 15 16 17 18 8 3 46 9 10 11 12 13 14 5V GND.1', 'GND.2 TX RX 1 2 42 41 40 39 38 37 36 35 0 45 48 47 21 20 19 GND.3 GND.4'), name: 'ESP32-S3' },
-  'board-esp32-c3-devkitm-1': { ...rows(25.4 * MM, 42 * MM, 12, 5, 'GND.1 3V3.1 3V3.2 2 3 GND.2 RST GND.3 0 1 10 GND.4 5V.1 5V.2 GND.5', 'GND.6 TX RX GND.7 9 8 GND.8 7 6 5 4 GND.9 18 19 GND.10'), name: 'ESP32-C3' },
-  'board-esp32-c6-devkitc-1': { ...rows(25.4 * MM, 52 * MM, 26, 5, '3V3 RST 4 5 6 7 0 1 8 10 11 2 3 5V GND.1 NC', 'GND.2 TX RX 15 23 22 21 20 19 18 9 GND.3 13 12 GND.4 NC.2'), name: 'ESP32-C6' },
+  'wokwi-pi-pico': { ...PICO, look: 'pico' },
+  'board-esp32-devkit-c-v4': { ...rows(28 * MM, 54.4 * MM, 23, 5, '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND.1 13 D2 D3 CMD 5V', 'GND.2 23 22 TX RX 21 GND.3 19 18 5 17 16 4 0 2 15 D1 D0 CLK'), look: 'esp32' },
+  'wokwi-esp32-devkit-v1': { ...DEVKIT_V1, look: 'esp32' },
+  'board-esp32-devkit-v1': { ...DEVKIT_V1, look: 'esp32' },
+  'board-esp32-s3-devkitc-1': { ...rows(25.4 * MM, 63 * MM, 24, 4, '3V3.1 3V3.2 RST 4 5 6 7 15 16 17 18 8 3 46 9 10 11 12 13 14 5V GND.1', 'GND.2 TX RX 1 2 42 41 40 39 38 37 36 35 0 45 48 47 21 20 19 GND.3 GND.4'), look: 's3' },
+  'board-esp32-c3-devkitm-1': { ...rows(25.4 * MM, 42 * MM, 12, 4, 'GND.1 3V3.1 3V3.2 2 3 GND.2 RST GND.3 0 1 10 GND.4 5V.1 5V.2 GND.5', 'GND.6 TX RX GND.7 9 8 GND.8 7 6 5 4 GND.9 18 19 GND.10'), look: 'c3' },
+  'board-esp32-c6-devkitc-1': { ...rows(25.4 * MM, 52 * MM, 26, 4, '3V3 RST 4 5 6 7 0 1 8 10 11 2 3 5V GND.1 NC', 'GND.2 TX RX 15 23 22 21 20 19 18 9 GND.3 13 12 GND.4 NC.2'), look: 'c6' },
   'wokwi-led': { size: [40, 50], pins: { A: [25, 42], C: [15, 42] }, shape: 'led' },
   'wokwi-resistor': { size: [59, 11.4], pins: { 1: [0, 5.7], 2: [58.8, 5.7] }, shape: 'resistor' },
   'wokwi-pushbutton': BUTTON,
@@ -244,7 +244,8 @@ export function plan(diagram) {
   for (const part of diagram.parts) {
     const at = { id: part.id, type: part.type, attrs: part.attrs, x: part.left, y: part.top, rotate: part.rotate };
     if (Object.hasOwn(BREADBOARDS, part.type)) {
-      boards.set(part.id, { ...at, size: BREADBOARDS[part.type].size });
+      const { size, columns } = BREADBOARDS[part.type];
+      boards.set(part.id, { ...at, size, columns });
       continue;
     }
     if (part.type === 'wokwi-text') {
