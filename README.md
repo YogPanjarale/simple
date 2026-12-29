@@ -31,7 +31,7 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 | Basic parts | resistor, capacitor, coil, diode, LED, transistors, regulators, battery and charger |
 | Input | button, switch, DIP switch, tilt switch, knob, slider, joystick, rotary encoder, touch pads, keypad |
 | Output | SSD1306, LCD1602 and LCD2004, ST7920, 7-segment digits, LED bar, NeoPixel, buzzer, speaker, relay, servo, stepper motor, fan |
-| Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, thermistor, light and motion modules, EEPROM, flash, SD card, 74HC595 |
+| Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, thermistor, light and motion modules, MPU-6050, DS1307, EEPROM, flash, SD card, 74HC595 |
 | Wires | UART, I2C, SPI, 1-Wire, CAN, and Wi-Fi to a simulated network |
 | Tools | scripted run-throughs of a board, trying out defects, debugging with GDB |
 
@@ -88,7 +88,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 893 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 905 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 

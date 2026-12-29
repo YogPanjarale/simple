@@ -645,3 +645,41 @@ fn a_program_mounts_the_memory_card() {
         "{text}"
     );
 }
+
+#[test]
+fn motion_sensor_and_clock_bring_their_resistors_and_start_values() {
+    let imported = with_c3(
+        r#"{"id":"imu","type":"wokwi-mpu6050","attrs":{"accelX":"0.5","temperature":"30"}},
+           {"id":"rtc","type":"wokwi-ds1307","attrs":{"initTime":"2019-11-19T11:41:56Z"}},
+           {"id":"old","type":"wokwi-ds1307","attrs":{"initTime":"0"}},{"id":"new","type":"wokwi-ds1307"}"#,
+        r#"["imu:VCC","esp:3V3.1","",[]],["imu:GND","esp:GND.1","",[]],["imu:SDA","esp:4","",[]],["imu:SCL","esp:5","",[]],
+           ["imu:AD0","esp:3V3.1","",[]],["imu:INT","esp:6","",[]],
+           ["rtc:5V","esp:5V.1","",[]],["rtc:GND","esp:GND.1","",[]],["rtc:SDA","esp:7","",[]],["rtc:SCL","esp:8","",[]]"#,
+    );
+    assert!(imported.missing.is_empty(), "{:?}", imported.missing);
+    assert_eq!(
+        line(&imported, "imu"),
+        "imu MPU-6050 Symbol=Sensor_Motion:MPU-6050: VCC=3V3 GND=GND SCL=GPIO5 SDA=GPIO4 AD0=3V3 INT=GPIO6"
+    );
+    assert_eq!(
+        line(&imported, "rtc"),
+        "rtc DS1307 Symbol=Timer_RTC:DS1307: VCC=5V GND=GND SCL=GPIO8 SDA=GPIO7 SQW=-"
+    );
+    let starts = imported.settings["start"].as_array().unwrap();
+    assert_eq!(starts.len(), 4, "{starts:?}");
+    let mut session = open(&imported);
+    for start in starts {
+        session.command(start).unwrap();
+    }
+    session.run(0.01).unwrap();
+    let states = session.states();
+    assert_eq!(states["imu"]["accelX"], 0.5);
+    assert_eq!(states["imu"]["accelZ"], 1.0);
+    assert_eq!(states["imu"]["temp"], 30.0);
+    assert_eq!(states["rtc"]["time"], "2019-11-19 11:41:56");
+    assert_eq!(states["old"]["time"], "2000-01-01 00:00:00");
+    assert_eq!(states["new"]["time"], "2000-01-01 00:00:00");
+    // The bus of the sensor rests at 3.3 V, that of the clock at 5 V.
+    close(volts(&session, "GPIO4"), 3.3, 0.05);
+    close(volts(&session, "GPIO7"), 5.0, 0.1);
+}

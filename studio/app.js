@@ -7,7 +7,7 @@ import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
 import { drawPcb, supplyOf, withSupply } from './pcb.js';
 import { coverageText, playText, stepStates, stepText } from './steps.js';
-import { cardFiles, needsRom, pickBoard, pickFiles, wanted } from './wokwi.js';
+import { cardFiles, clockStarts, needsRom, pickBoard, pickFiles, wanted } from './wokwi.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, text, parent) => {
@@ -52,6 +52,7 @@ const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
     open = true;
     build(message.snapshot);
     show(message);
+    for (const [id, time] of imported ? clockStarts(imported.diagram, new Date()) : []) act(id, 'time', time);
     setRunning(false, 'Ready. Press Run.');
     if (chosen.needsRom && rom) keepRom(rom);
     if (playNext) {

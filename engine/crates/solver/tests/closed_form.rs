@@ -733,3 +733,26 @@ fn crossed_transistors_that_float_come_to_rest() {
         failed[..failed.len().min(12)].join("\n")
     );
 }
+
+#[test]
+fn a_regulator_fed_from_behind_its_own_output_has_no_solution() {
+    // 3.3 V at `out`, 10 M from there to ground, 40 ohm on to a node with nothing else.
+    // With the current taken from a supply of its own, that node follows the output.
+    let regulated = |own_supply: bool| {
+        let mut c = Circuit::new();
+        let (out, end, vcc) = (c.node(), c.node(), c.node());
+        c.voltage_source(vcc, GROUND, Wave::Constant(5.0));
+        let supply = if own_supply { vcc } else { end };
+        c.regulated_source(out, GROUND, supply, Wave::Constant(3.3));
+        c.resistor(out, GROUND, 1e7);
+        c.resistor(out, end, 40.0);
+        (c.settle(), c.voltage(end))
+    };
+    let (solved, end) = regulated(true);
+    solved.unwrap();
+    near(end, 3.3, 1e-12);
+    // Taken from that node, the current only goes round: the 10 M would have to carry nothing
+    // and yet lies at 3.3 V.
+    let (solved, _) = regulated(false);
+    assert!(matches!(solved, Err(Error::NoSolution { .. })), "{solved:?}");
+}

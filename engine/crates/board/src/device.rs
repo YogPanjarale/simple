@@ -375,6 +375,10 @@ pub trait Device: Send {
     fn i2c_address(&self) -> Option<I2cAddress> {
         None
     }
+    /// A pin that adds one to the I2C address while it is high.
+    fn i2c_strap(&self) -> Option<NodeId> {
+        None
+    }
     fn command(&mut self, context: &mut Context, name: &str, value: &Value) -> Result<(), String> {
         Err(format!("does not understand {name:?}"))
     }

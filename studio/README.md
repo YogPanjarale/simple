@@ -17,7 +17,8 @@ python start.py
 
 Open the `http://127.0.0.1:8765/` address printed by the server. The first
 example is open already: press **Run**. **Pause** takes its place and stops
-simulated time; **Reset** opens the same project again at zero. The server listens only on `127.0.0.1`.
+simulated time; **Reset** opens the same project again at zero. The server
+listens only on `127.0.0.1`.
 
 The ESP32 projects open immediately. Projects with an RP2040 ask for its
 boot ROM, a file from the user's own computer. The ROM is not included in the
@@ -65,15 +66,19 @@ NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
 LCD2004, analog joystick, KY-040 rotary encoder, RGB LED, 7-segment display,
 LED bar, LED ring, DIP switch, NTC and photoresistor modules, PIR motion
 sensor, relay module, 74HC595, slide potentiometer, tilt switch, microSD card,
-breadboards, Pi Pico, ESP32, ESP32-S3, ESP32-C3
-and ESP32-C6. The sensors have sliders below the drawing. While the board runs,
-a hand reaches through the wires; paused, a wire tells where it goes. Every other part is drawn as a dashed box and named under
-Findings.
+MPU-6050 motion sensor, DS1307 clock, breadboards, Pi Pico, ESP32, ESP32-S3,
+ESP32-C3 and ESP32-C6. The sensors have sliders below the drawing. While the
+board runs, a hand reaches through the wires; paused, a wire tells where it
+goes. Every other part is drawn as a dashed box and named under Findings.
+
+The DS1307 starts at the time of this computer unless its `initTime` says
+otherwise, and then counts simulated time.
 
 Added to what the diagram says: 3.3 V (and 5 V where it is used) at the
 controller, the 10 kohm resistors on its reset and boot pins, the LED on the
-board of the Pico and the DevKit V1, 4.7 kohm pull-ups on a display module, and
-a listener on the serial output. The translation is shown as board text.
+board of the Pico and the DevKit V1, 4.7 kohm pull-ups on a display module, a
+clock module (to 5 V) and a motion sensor module (to its own 3.3 V), and a
+listener on the serial output. The translation is shown as board text.
 
 Buttons are pressed with the pointer, with Space or Enter, or with the key that
 the diagram gives them (`"key": "b"`). A potentiometer is turned with the
@@ -81,18 +86,18 @@ pointer or the arrow keys.
 
 ## What is shown
 
-The circuit view names every part, pin and wire. LED brightness follows simulated
-current. Buttons work with pointer or keyboard input. The SSD1306 picture is
-sent as RGB pixels, and serial bytes are decoded into text. Findings exclude the
-serial traffic itself. Simulated time, wall time spent running, and measured
-simulated seconds per wall second are displayed separately. A slow simulation
-falls behind; the page does not claim real-time speed.
+The circuit view names every part, pin and wire. LED brightness follows
+simulated current. Buttons work with pointer or keyboard input. The SSD1306
+picture is sent as RGB pixels, and serial bytes are decoded into text. Findings
+exclude the serial traffic itself. Simulated time, wall time spent running, and
+measured simulated seconds per wall second are displayed separately. A slow
+simulation falls behind; the page does not claim real-time speed.
 
 A speaker plays the waveform that the board works out (48,000 samples a second)
-while the board keeps up with real time (`sound.js`). A slower board would leave
-holes in it, so then each speaker is heard as one tone with the pitch and strength
-of the moment, as a buzzer always is. On a slow board the pitch stays right and
-the tones last longer.
+while the board keeps up with real time (`sound.js`). A slower board would
+leave holes in it, so then each speaker is heard as one tone with the pitch and
+strength of the moment, as a buzzer always is. On a slow board the pitch stays
+right and the tones last longer.
 
 ## Projects
 
@@ -110,9 +115,9 @@ the tones last longer.
   diagrams with a breadboard, opened the same way as your own.
 - `mistake`: the diagram of `wokwi-fade` with 10 ohm instead of 220 at the red LED.
 
-The other firmware files are copies of the existing engine fixtures. Project text
-and settings are under `projects/`. In `project.json`, `firmware` names the
-program of each chip and `start` may hold first commands.
+The other firmware files are copies of the existing engine fixtures. Project
+text and settings are under `projects/`. In `project.json`, `firmware` names
+the program of each chip and `start` may hold first commands.
 
 ## Engine border
 
@@ -153,10 +158,11 @@ After building and copying `studio.wasm` as above, page and wasm tests:
 node --test test/*.test.js
 ```
 
-The native button test leaves its snapshot in `target/`; the wasm test compares its own
-with it, for the same project and input sequence. Both snapshots must contain the firmware's two GPIO edge
-messages. Other tests cover ESP32-C3 serial firmware, I2C display pixels,
-broken input, recovery, missing ROMs and the worker host. Tests of RP2040
-projects are skipped without the boot ROM in `../engine/crates/rp2/rom`.
+The native button test leaves its snapshot in `target/`; the wasm test compares
+its own with it, for the same project and input sequence. Both snapshots must
+contain the firmware's two GPIO edge messages. Other tests cover ESP32-C3
+serial firmware, I2C display pixels, broken input, recovery, missing ROMs and
+the worker host. Tests of RP2040 projects are skipped without the boot ROM in
+`../engine/crates/rp2/rom`.
 
 Build output, including `target/` and `studio.wasm`, is excluded from delivery.

@@ -1,7 +1,7 @@
 //! Parts of a diagram that are several parts on a board, and the small modules.
 
 use crate::Part;
-use crate::board::Translation;
+use crate::board::{DISPLAY_PULL, Translation};
 use serde_json::json;
 
 const SEGMENTS: [&str; 8] = ["A", "B", "C", "D", "E", "F", "G", "DP"];
@@ -98,6 +98,17 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
         "wokwi-ntc-temperature-sensor" => &[&["GND"], &["OUT"], &["VCC"]],
         "wokwi-photoresistor-sensor" => &[&["VCC"], &["GND"], &["DO"], &["AO"]],
         "wokwi-pir-motion-sensor" => &[&["VCC"], &["OUT"], &["GND"]],
+        "wokwi-mpu6050" => &[
+            &["VCC"],
+            &["GND"],
+            &["SCL"],
+            &["SDA"],
+            &["XDA"],
+            &["XCL"],
+            &["AD0"],
+            &["INT"],
+        ],
+        "wokwi-ds1307" => &[&["GND"], &["5V"], &["SDA"], &["SCL"], &["SQW"]],
         "wokwi-relay-module" => &[&["VCC"], &["GND"], &["IN"], &["NC"], &["COM"], &["NO"]],
         "wokwi-74hc595" => &[
             &["DS"],
@@ -340,6 +351,44 @@ impl Translation<'_> {
                     }
                 }
                 self.write(&name, "74HC595", "74xx:74HC595", &pins, json!({"kind": "hc595"}));
+            }
+            "wokwi-mpu6050" => {
+                let pins = ["VCC", "GND", "SCL", "SDA", "AD0", "INT"].map(|pin| (pin, self.net(part, pin)));
+                // The usual module: its own 3.3 V, and the resistors of the bus to it.
+                let settings = json!({"kind": "mpu6050", "regulator": "3.3", "pullup": DISPLAY_PULL});
+                self.write(&name, "MPU-6050", "Sensor_Motion:MPU-6050", &pins, settings);
+                for key in ["accelX", "accelY", "accelZ", "rotationX", "rotationY", "rotationZ"] {
+                    self.starts_at(part, key, key);
+                }
+                self.starts_at(part, "temperature", "temp");
+                self.note(
+                    part,
+                    &format!("with the {DISPLAY_PULL} pull-up resistors of the usual module, to its 3.3 V"),
+                );
+            }
+            "wokwi-ds1307" => {
+                let pins = [
+                    ("VCC", "5V"),
+                    ("GND", "GND"),
+                    ("SCL", "SCL"),
+                    ("SDA", "SDA"),
+                    ("SQW", "SQW"),
+                ]
+                .map(|(name, pin)| (name, self.net(part, pin)));
+                let settings = json!({"kind": "ds1307", "pullup": DISPLAY_PULL});
+                self.write(&name, "DS1307", "Timer_RTC:DS1307", &pins, settings);
+                self.note(
+                    part,
+                    &format!("with the {DISPLAY_PULL} pull-up resistors of the usual module, to its 5 V"),
+                );
+                // "now" is for the page to say; the engine does not look at a clock.
+                match attribute("initTime") {
+                    None | Some("now") => {}
+                    Some(time) => {
+                        let time = if time == "0" { "2000-01-01T00:00:00" } else { time };
+                        self.start_text(part, "time", time);
+                    }
+                }
             }
             _ => return false,
         }

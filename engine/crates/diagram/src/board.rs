@@ -31,7 +31,7 @@ const MONITOR: &str = "$serialMonitor";
 const MONITOR_PULL: &str = "47k";
 
 /// Pull-up resistors on the usual display module.
-const DISPLAY_PULL: &str = "4.7k";
+pub(crate) const DISPLAY_PULL: &str = "4.7k";
 
 /// Translates every part or says by its id and kind why not. An error lists what makes the
 /// whole diagram impossible to run; parts without a model only end up in `missing`.
@@ -665,6 +665,12 @@ impl<'a> Translation<'a> {
                 .problems
                 .push(format!("{}: its {attribute} is not a number", label(part))),
         }
+    }
+
+    /// A command with a text that the part is given at the start; the part checks it.
+    pub(crate) fn start_text(&mut self, part: &Part, command: &str, value: &str) {
+        let name = &self.names[&part.id];
+        self.start.push(json!({"part": name, "do": command, "value": value}));
     }
 
     pub(crate) fn problem(&mut self, part: &Part, text: &str) {

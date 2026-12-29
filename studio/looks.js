@@ -795,6 +795,49 @@ export const SHAPES = {
       one.setAttribute('fill', level > 0 ? `color-mix(in srgb, rgb(${rgb.join(' ')}) ${Math.round(100 * level)}%, #d9dcd6)` : '#d9dcd6');
     });
   },
+  imu(part, g) {
+    const [w, h] = part.size;
+    draw('rect', { class: 'pcb blue', width: w, height: h, rx: 3 }, g);
+    for (const cx of [7, w - 7]) draw('circle', { cx, cy: h - 8, r: 3.6, fill: '#f5f3ec', stroke: '#d9b75c', 'stroke-width': 1.4 }, g);
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      draw('circle', { class: 'pad', cx: x, cy: y, r: 2.8 }, g);
+      draw('circle', { cx: x, cy: y, r: 1.3, fill: '#b9bfc4' }, g);
+      words(g, x, y + 7.5, name, 3.6, { fill: '#e8ecf0' });
+    }
+    chip(g, 34, 39, 18, 18, 'MPU6050');
+    // The axes as they lie on the chip.
+    draw('path', { d: 'M54 50H70M67 47.5L70 50L67 52.5M54 50V26M51.5 29L54 26L56.5 29', fill: 'none', stroke: '#e8ecf0', 'stroke-width': 0.9 }, g);
+    words(g, 74, 52, 'X', 5, { fill: '#e8ecf0' });
+    words(g, 54, 23, 'Y', 5, { fill: '#e8ecf0' });
+    small(g, [[4, 9, 'r'], [4, 11.5, 'c'], [20, 9, 'c', true]]);
+    words(g, w / 2, h - 5, 'GY-521', 5.5, { fill: '#e8ecf0' });
+    const note = draw('text', { class: 'sound', x: 34, y: 57, 'text-anchor': 'middle' }, g);
+    return ({ state }) => { note.textContent = state.asleep ? 'asleep' : ''; };
+  },
+  rtc(part, g) {
+    const [w, h] = part.size;
+    draw('rect', { class: 'pcb blue', width: w, height: h, rx: 3 }, g);
+    for (const cy of [7, h - 7]) draw('circle', { cx: w - 7, cy, r: 3.6, fill: '#f5f3ec', stroke: '#d9b75c', 'stroke-width': 1.4 }, g);
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      draw('circle', { class: 'pad', cx: x, cy: y, r: 2.8 }, g);
+      draw('circle', { cx: x, cy: y, r: 1.3, fill: '#b9bfc4' }, g);
+      words(g, x + 5, y + 1.6, name, 4.4, { fill: '#e8ecf0', 'text-anchor': 'start' });
+    }
+    chip(g, 41, 34, 18, 24, 'DS1307', 2);
+    // The quartz of the clock, and the cell that keeps it going.
+    box(g, 36, 8, 18, 7, { rx: 3.5, fill: 'url(#shell)', stroke: '#757c83', 'stroke-width': 0.5 });
+    draw('circle', { cx: 82, cy: 35, r: 24, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 1 }, g);
+    draw('circle', { cx: 82, cy: 35, r: 19, fill: 'none', stroke: '#9da4ab', 'stroke-width': 0.8 }, g);
+    words(g, 82, 33, 'CR2032', 6, { fill: '#3b4045' });
+    words(g, 82, 44, '+', 9, { fill: '#3b4045' });
+    box(g, 21, h - 20, 74, 14, { rx: 2, fill: 'url(#glass)' });
+    const read = draw('text', { class: 'sound', x: 58, y: h - 10.5, 'text-anchor': 'middle' }, g);
+    read.style.fill = '#beebff';
+    return ({ state }) => {
+      // Date and time of day, and a mark when the clock stands.
+      read.textContent = state.time ? `${state.time.slice(2)}${state.running === false ? ' II' : ''}` : '';
+    };
+  },
   gnd(part, g) { draw('path', { class: 'leg', d: 'M10 0V7M2 7H18M5 10.5H15M8 14H12' }, g); },
   vcc(part, g) { draw('path', { class: 'leg', d: 'M10 16V6M4 10L10 3L16 10' }, g); },
   junction(part, g) { draw('circle', { cx: 3, cy: 3, r: 3, fill: '#2c3138' }, g); },

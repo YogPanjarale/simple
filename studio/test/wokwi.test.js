@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { SLIDERS, cardFiles, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
+import { SLIDERS, cardFiles, clockStarts, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
 import { SHAPES, bands, lcdRows } from '../looks.js';
 import { drawBench } from '../bench.js';
 import { PROJECTS } from '../projects.js';
@@ -343,4 +343,28 @@ test('slide potentiometer, tilt switch and card are drawn with their pins', () =
   control.setAttribute('aria-pressed', 'true');
   control.fire('click');
   assert.deepEqual(sent, [['t', 'set', '23'], ['t', 'set', '12']]);
+}));
+
+test('the motion sensor and the clock: pins, sliders, state and the time of day', () => withDocument(() => {
+  const [imu, rtc] = lay([{ id: 'i', type: 'wokwi-mpu6050' }, { id: 'c', type: 'wokwi-ds1307' }]);
+  assert.deepEqual(Object.keys(imu.pins), ['INT', 'AD0', 'XCL', 'XDA', 'SDA', 'SCL', 'GND', 'VCC']);
+  assert.deepEqual(Object.keys(rtc.pins), ['GND', '5V', 'SDA', 'SCL', 'SQW']);
+  const texts = [imu, rtc].map((part, i) => {
+    assert.ok(Object.values(part.pins).every(([x, y]) => x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1]), part.type);
+    const g = element('g'), update = SHAPES[part.shape](part, g);
+    update({ state: {} });
+    update({ state: [{ asleep: true }, { time: '2024-05-01 12:30:05', running: false }][i] });
+    return all(g).map(e => e.textContent);
+  });
+  assert.ok(texts[0].includes('asleep'));
+  assert.ok(texts[1].includes('24-05-01 12:30:05 II'));
+
+  const diagram = readDiagram(JSON.stringify({ connections: [], parts: [
+    { id: 'i', type: 'wokwi-mpu6050', attrs: { accelX: '0.5', temperature: '30' } },
+    { id: 'now', type: 'wokwi-ds1307' }, { id: 'said', type: 'wokwi-ds1307', attrs: { initTime: 'now' } },
+    { id: 'zero', type: 'wokwi-ds1307', attrs: { initTime: '0' } },
+  ] }));
+  const { sliders } = drawBench(element('svg'), diagram, () => {});
+  assert.deepEqual(sliders.map(s => `${s.do} ${s.value}`), ['accelX 0.5', 'accelY 0', 'accelZ 1', 'rotationX 0', 'rotationY 0', 'rotationZ 0', 'temp 30']);
+  assert.deepEqual(clockStarts(diagram, new Date(2026, 0, 5, 7, 8, 9)), [['now', '2026-01-05T07:08:09'], ['said', '2026-01-05T07:08:09']]);
 }));
