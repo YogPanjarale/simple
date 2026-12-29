@@ -683,3 +683,53 @@ fn a_regulated_source_takes_its_current_from_the_supply() {
         -(5.0 - 4.5) / 2.0,
     );
 }
+
+/// The two transistors that start a chip over from a serial port, while nothing drives the port:
+/// base and emitter are joined crosswise and hold each other by their leakage alone. The search
+/// can swing between two points for ever there.
+#[test]
+fn crossed_transistors_that_float_come_to_rest() {
+    let model = Bipolar {
+        polarity: Polarity::N,
+        saturation: 30e-15,
+        forward_gain: 200.0,
+        reverse_gain: 3.0,
+        early: 60.0,
+        knee: 0.6,
+    };
+    let mut failed = Vec::new();
+    for ohms in [0.0001, 0.001, 0.01, 0.1, 10e3] {
+        for leak in [1e12, 1e14, f64::INFINITY] {
+            for first in 0..60 {
+                for second in 0..20 {
+                    let (first, second) = (
+                        0.0437557561 + 0.0005 * (first - 30) as f64,
+                        0.61001817 - 0.03 * second as f64,
+                    );
+                    let mut c = Circuit::new();
+                    let [reset, boot, dtr, rts, one, two] = [(); 6].map(|_| c.node());
+                    let high = c.voltage_source(reset, GROUND, Wave::Constant(0.0));
+                    let low = c.voltage_source(boot, GROUND, Wave::Constant(0.0));
+                    c.resistor(dtr, one, 10e3);
+                    c.resistor(rts, two, ohms);
+                    c.resistor(dtr, GROUND, leak);
+                    c.resistor(rts, GROUND, leak);
+                    c.bipolar(reset, one, rts, model);
+                    c.bipolar(boot, two, dtr, model);
+                    c.settle().unwrap();
+                    c.set_source(high, Wave::Constant(first));
+                    c.set_source(low, Wave::Constant(second));
+                    if let Err(error) = c.run_to(1000) {
+                        failed.push(format!("{ohms} ohm, {leak} ohm, {first} V, {second} V: {error}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "{} failed:\n{}",
+        failed.len(),
+        failed[..failed.len().min(12)].join("\n")
+    );
+}

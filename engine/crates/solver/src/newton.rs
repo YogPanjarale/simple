@@ -13,6 +13,10 @@ use std::fmt;
 
 /// Rounds before the search is given up: default of the option ITL1 (ngspice manual).
 const ROUNDS: usize = 100;
+/// From this round on it is enough that the currents fit: where only leakage flows beside a wire,
+/// rounding moves the voltages by more than `POINT_ABSOLUTE`, and they never come to rest.
+/// Own choice; searches that get anywhere are done long before.
+const ONLY_CURRENTS: usize = 50;
 
 /// A working point has to repeat within these, in volts. A solution errs only by the square of
 /// what its tangents missed, so the error of a diode current stays below one in a million:
@@ -419,7 +423,7 @@ impl Circuit {
     /// Looks for the working points of the curved elements.
     fn search(&mut self, plan: &mut Plan) -> Result<(), Failure> {
         let mut restless = 0;
-        for _ in 0..ROUNDS {
+        for round in 0..ROUNDS {
             plan.equations.start_rest();
             let rest = &mut plan.equations.rest;
             let first = rest.size - plan.curved_nodes.len();
@@ -460,6 +464,9 @@ impl Circuit {
                 let used = self.solution.points[element];
                 let wanted = part.wanted(volts, used, &plan.tangents[k]);
                 for (wanted, used) in wanted.iter().zip(used) {
+                    if round >= ONLY_CURRENTS && plan.tangents[k].hardly_moves((wanted - used).abs()) {
+                        continue;
+                    }
                     let miss = (wanted - used).abs() / (POINT_RELATIVE * wanted.abs() + POINT_ABSOLUTE);
                     if miss > largest_miss {
                         largest_miss = miss;

@@ -88,7 +88,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 862 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 863 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 
