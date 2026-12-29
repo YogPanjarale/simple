@@ -277,3 +277,40 @@ fn a_speaker_hands_over_each_sample_once() {
     assert!(engine.sound("LS1").unwrap().1.is_empty());
     assert!(engine.sound("V1").is_none());
 }
+
+#[test]
+fn a_wokwi_card_holds_the_files_of_the_project() {
+    let program = std::fs::read(root().join("projects/wokwi-knob/adc-c3.bin")).unwrap();
+    let diagram = br#"{"parts":[{"id":"esp","type":"board-esp32-c3-devkitm-1"},{"id":"sd","type":"wokwi-microsd-card"}],"connections":[]}"#;
+    let used = |more: &[(&str, &[u8])]| {
+        let mut files = vec![
+            ("p/diagram.json".to_string(), diagram.to_vec()),
+            ("p/adc-c3.bin".to_string(), program.clone()),
+        ];
+        files.extend(
+            more.iter()
+                .map(|(name, bytes)| (name.to_string(), bytes.to_vec())),
+        );
+        let project = Project {
+            id: "own".into(),
+            files,
+            rom: None,
+        };
+        let mut engine = Engine::open(project).unwrap();
+        engine.snapshot()["parts"]["sd"]["used"].as_u64().unwrap()
+    };
+    // Partition table, boot sector, two tables, the directory and the diagram itself.
+    assert_eq!(used(&[]), 6);
+    assert_eq!(
+        used(&[
+            ("p/sketch.ino", b"void setup() {}"),
+            ("p/wokwi.toml", b"[wokwi]")
+        ]),
+        7
+    );
+    // The folder `sdcard` alone fills the card when there is one; a .bin in it is data.
+    assert_eq!(
+        used(&[("p/sketch.ino", b"x"), ("p/sdcard/data.bin", b"\xff\x00")]),
+        6
+    );
+}

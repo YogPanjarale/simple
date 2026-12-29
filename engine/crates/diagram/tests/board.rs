@@ -544,3 +544,104 @@ fn a_dial_shows_its_number_on_two_digits() {
         "{most:?}"
     );
 }
+
+#[test]
+fn memory_card_and_tilt_switch() {
+    let imported = with_c3(
+        r#"{"id":"sd","type":"wokwi-microsd-card"},{"id":"tilt","type":"wokwi-tilt-switch"}"#,
+        r#"["sd:VCC","esp:3V3.1","",[]],["sd:GND","esp:GND.1","",[]],["sd:SCK","esp:4","",[]],["sd:DI","esp:6","",[]],["sd:DO","esp:5","",[]],["sd:CS","esp:7","",[]],
+           ["tilt:VCC","esp:3V3.1","",[]],["tilt:GND","esp:GND.1","",[]],["tilt:OUT","esp:0","",[]]"#,
+    );
+    assert_eq!(
+        line(&imported, "sd"),
+        "sd microSD Symbol=Connector:Micro_SD_Card: VCC=3V3 GND=GND SCK=GPIO4 DI=GPIO6 DO=GPIO5 CS=GPIO7"
+    );
+    let mut session = open(&imported);
+    for start in imported.settings["start"].as_array().unwrap() {
+        session.command(start).unwrap();
+    }
+    session.run(0.01).unwrap();
+    // A formatted card without files: partition table, boot sector and two tables.
+    assert_eq!(session.states()["sd"]["used"], 4);
+    close(volts(&session, "GPIO0"), 0.0, 0.01);
+    for (action, level) in [("off", 3.3), ("on", 0.0)] {
+        session.command(&json!({"part": "tilt", "do": action})).unwrap();
+        session.run(0.01).unwrap();
+        close(volts(&session, "GPIO0"), level, 0.01);
+    }
+    // Files may be text or bytes.
+    let files = json!({"part": "sd", "do": "files", "value": {"a long name.txt": "x", "d/x.bin": {"hex": "00ff"}}});
+    session.command(&files).unwrap();
+    assert!(session.states()["sd"]["used"].as_u64().unwrap() > 4);
+}
+
+#[test]
+fn bar_graph_colours_from_the_top() {
+    for (wanted, colours) in [
+        (
+            "GYR",
+            [
+                "green", "green", "green", "green", "green", "yellow", "yellow", "yellow", "red", "red",
+            ],
+        ),
+        (
+            "BCYR",
+            [
+                "blue", "cyan", "cyan", "cyan", "cyan", "yellow", "yellow", "yellow", "red", "red",
+            ],
+        ),
+    ] {
+        let part = format!(r#"{{"id":"bar","type":"wokwi-led-bar-graph","attrs":{{"color":"{wanted}"}}}}"#);
+        let imported = with_c3(&part, "");
+        for (k, colour) in colours.into_iter().enumerate() {
+            let name = &imported.names[&format!("bar:{}", k + 1)];
+            assert_eq!(imported.settings["parts"][name]["color"], colour, "{wanted} {}", k + 1);
+        }
+        open(&imported);
+    }
+}
+
+/// A program of ESP-IDF on the card as the diagram gives it: tests/fixtures/sd-c3/main.c.
+#[test]
+fn a_program_mounts_the_memory_card() {
+    let wires = r#"["sd:VCC","esp:3V3.1","",[]],["sd:GND","esp:GND.1","",[]],["sd:SCK","esp:4","",[]],["sd:DO","esp:5","",[]],["sd:DI","esp:6","",[]],["sd:CS","esp:7","",[]]"#;
+    let imported = with_c3(r#"{"id":"sd","type":"wokwi-microsd-card"}"#, wires);
+    let mut session = open(&imported);
+    // The empty card of the diagram, then the files of a project on it.
+    for start in imported.settings["start"].as_array().unwrap() {
+        session.command(start).unwrap();
+    }
+    let files = json!({"a file with a long name.txt": "hello from the project\n"});
+    session
+        .command(&json!({"part": "sd", "do": "files", "value": files}))
+        .unwrap();
+    let program = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sd-c3/sd-c3.bin")).unwrap();
+    session.board.load("esp", &elf::raw(&program, 0)).unwrap();
+    for _ in 0..30 {
+        session.run(0.1).unwrap();
+        if shown(&session).contains("\nend") {
+            break;
+        }
+    }
+    let text = shown(&session);
+    let ours = ["bus:", "mount:", "file:", "read ", "open ", "write:", "unmount:", "end"];
+    let lines: Vec<_> = text
+        .lines()
+        .filter(|line| ours.iter().any(|start| line.starts_with(start)))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "bus: ESP_OK",
+            "mount: ESP_OK",
+            "file: a file with a long name.txt",
+            "read a file with a long name.txt: hello from the project",
+            "write: done",
+            "unmount: ESP_OK",
+            "mount: ESP_OK",
+            "read written by the program.txt: kept over a second mount",
+            "end",
+        ],
+        "{text}"
+    );
+}

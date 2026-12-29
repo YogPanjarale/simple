@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { SLIDERS, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
+import { SLIDERS, cardFiles, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted } from '../wokwi.js';
 import { SHAPES, bands, lcdRows } from '../looks.js';
 import { drawBench } from '../bench.js';
 import { PROJECTS } from '../projects.js';
@@ -237,7 +237,7 @@ test('characters are made of dots, and only changed cells are drawn again', () =
   assert.equal(drawnAgain, 14);
 }));
 
-const MODULES = ['analog-joystick', 'ky-040', 'photoresistor-sensor', 'ntc-temperature-sensor', 'pir-motion-sensor', 'relay-module', '74hc595', 'dip-switch-8', 'led-bar-graph', 'rgb-led', '7segment', 'led-ring'].map(name => `wokwi-${name}`);
+const MODULES = ['analog-joystick', 'ky-040', 'photoresistor-sensor', 'ntc-temperature-sensor', 'pir-motion-sensor', 'relay-module', '74hc595', 'dip-switch-8', 'microsd-card', 'tilt-switch', 'slide-potentiometer', 'led-bar-graph', 'rgb-led', '7segment', 'led-ring'].map(name => `wokwi-${name}`);
 
 test('modules: every pin has a place on its part, and all can be drawn without a state', () => withDocument(() => {
   for (const attrs of [{}, { digits: '4', pixels: '60' }]) {
@@ -302,4 +302,45 @@ test('hands on the modules', () => withDocument(() => {
     assert.deepEqual(took(), ['joy:x turn 0.5', 'joy:y turn 1', 'joy:x turn 0.5', 'joy:y turn 0.5', 'joy:button press']);
     assert.deepEqual(sliders.map(s => `${s.id} ${s.do} ${s.value}`), ['eye lux 20']);
   } finally { delete globalThis.requestAnimationFrame; }
+}));
+
+test('a memory card takes the folder sdcard, or else the files of the project', () => {
+  const card = file('p/diagram.json', '{"parts":[{"id":"sd","type":"wokwi-microsd-card"}],"connections":[]}');
+  const sent = files => {
+    const { diagram, drawing, program, problem } = pickFiles(files);
+    assert.equal(problem, null);
+    return cardFiles(files, diagram, drawing, program).map(f => f.name);
+  };
+  const own = [card, file('p/app.bin'), file('p/sketch.ino'), file('p/wokwi.toml', ''), file('p/build/notes.txt')];
+  assert.deepEqual(sent(own), ['p/sketch.ino']);
+  // A file of the card is data, also when its name ends like a program.
+  assert.deepEqual(sent([...own, file('p/sdcard/a.bin'), file('p/sdcard/d/b.csv')]), ['p/sdcard/a.bin', 'p/sdcard/d/b.csv']);
+  const { diagram, drawing, program } = pickFiles([DIAGRAM, file('p/app.bin'), file('p/x.txt')]);
+  assert.deepEqual(cardFiles([DIAGRAM, file('p/x.txt')], diagram, drawing, program), [], 'no card, no files');
+  for (const name of ['p/sdcard/photo.jpg', 'p/config.txt']) assert.ok(wanted(name), name);
+});
+
+test('slide potentiometer, tilt switch and card are drawn with their pins', () => withDocument(() => {
+  const [slide, long, tilt, card] = lay([
+    { id: 's', type: 'wokwi-slide-potentiometer' }, { id: 'l', type: 'wokwi-slide-potentiometer', attrs: { travelLength: '100' } },
+    { id: 't', type: 'wokwi-tilt-switch' }, { id: 'c', type: 'wokwi-microsd-card' },
+  ]);
+  assert.ok(long.size[0] > slide.size[0] + 200);
+  assert.deepEqual(Object.keys(slide.pins), ['VCC', 'SIG', 'GND']);
+  assert.deepEqual(Object.keys(card.pins), ['CD', 'DO', 'GND', 'SCK', 'VCC', 'DI', 'CS']);
+  for (const part of [slide, long, tilt, card]) {
+    for (const [x, y] of Object.values(part.pins)) assert.ok(x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1], part.type);
+    SHAPES[part.shape](part, element('g'))?.({ state: {} });
+  }
+  const g = element('g'), update = SHAPES.tilt(tilt, g);
+  update({ state: { closed: false } });
+  assert.equal(g.getAttribute('aria-pressed'), 'true');
+
+  const sent = [], svg = element('svg');
+  drawBench(svg, readDiagram('{"parts":[{"id":"t","type":"wokwi-tilt-switch"}],"connections":[]}'), (...command) => sent.push(command));
+  const control = all(svg).find(e => e.getAttribute('aria-label') === 't, tilt switch');
+  control.fire('click');
+  control.setAttribute('aria-pressed', 'true');
+  control.fire('click');
+  assert.deepEqual(sent, [['t', 'set', '23'], ['t', 'set', '12']]);
 }));

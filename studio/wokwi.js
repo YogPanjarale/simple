@@ -17,8 +17,24 @@ const BOARD = /(^|\/)(?!_autosave-)[^/]*\.kicad_pcb$/i;
 const base = name => name.replaceAll('\\', '/').split('/').pop();
 const text = file => new TextDecoder().decode(file.bytes);
 
+/** The folder whose files a project wants on its memory card. */
+const ON_CARD = /(^|\/)sdcard\//i;
+
+/**
+ * What goes on a memory card of the diagram, as the engine chooses it: the folder `sdcard`
+ * beside the diagram, or else the project's own files. Only these are sent along.
+ */
+export function cardFiles(files, diagram, drawing, program) {
+  if (!diagram.parts.some(part => part.type === 'wokwi-microsd-card')) return [];
+  const root = drawing.name.slice(0, drawing.name.length - base(drawing.name).length);
+  const others = files.filter(f => f !== drawing && f !== program && f.name.startsWith(root));
+  const folder = others.filter(f => f.name.startsWith(`${root}sdcard/`));
+  if (folder.length) return folder;
+  return others.filter(f => !f.name.slice(root.length).includes('/') && !/\.(bin|elf|uf2|hex|zip|toml|kicad_pcb)$/i.test(f.name));
+}
+
 /** Files worth keeping when a whole folder is dropped. */
-export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
+export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
 
 /** The program named in wokwi.toml: `firmware = 'build/app.bin'`, or null. */
 export function tomlFirmware(toml) {
@@ -51,7 +67,8 @@ export function pickFiles(files) {
   const give = (program, problem = null) => ({ diagram, drawing, program, problem });
   const toml = files.find(f => base(f.name) === 'wokwi.toml');
   let asked = toml && tomlFirmware(text(toml));
-  let programs = files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name));
+  // What lies on the card is data, whatever its name ends in.
+  let programs = files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name) && !ON_CARD.test(f.name));
 
   // ESP-IDF writes down which of its images is the program.
   const flasher = files.find(f => base(f.name) === 'flasher_args.json');
@@ -157,6 +174,19 @@ const RELAY = { size: [138, 70], pins: { VCC: [4, 25], GND: [4, 34.6], IN: [4, 4
 const HC595 = { size: [82, 42], pins: { ...line('Q1 Q2 Q3 Q4 Q5 Q6 Q7 GND', 7.4, 40), ...line('VCC Q0 DS OE STCP SHCP MR Q7S', 7.4, 2) }, shape: 'dip' };
 const DIP = { size: [84, 54], pins: { ...line('1a 2a 3a 4a 5a 6a 7a 8a', 8.4, 52), ...line('1b 2b 3b 4b 5b 6b 7b 8b', 8.4, 2) }, shape: 'switches' };
 const BAR = { size: [40, 98], pins: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`A${i + 1}`, [3, 6 + i * PITCH]], [`C${i + 1}`, [37, 6 + i * PITCH]]]).flat()), shape: 'bar' };
+// Sizes and pin places of these three as in the diagrams' own drawings.
+const SDCARD = { size: [21.6 * MM, 20.4 * MM], pins: Object.fromEntries('CD DO GND SCK VCC DI CS'.split(' ').map((name, i) => [name, [76.7, 9.4 + i * PITCH]])), shape: 'sdcard' };
+const TILT = { size: [88.4, 55.6], pins: Object.fromEntries('GND VCC OUT'.split(' ').map((name, i) => [name, [88, 18.2 + i * PITCH]])), shape: 'tilt' };
+
+/** A slide potentiometer: 25 mm longer than the way of its handle, which is 30 mm unless said. */
+function slider(travel) {
+  const way = Math.min(200, Math.max(5, Number(travel) || 30));
+  return { size: [(way + 25) * MM, 29 * MM], way: way * MM, pins: { VCC: [1, 43], SIG: [1, 63], GND: [93.6 + way * MM, 43] }, shape: 'slider' };
+}
+
+/** The two ends of the handle's way, from the left of the part. */
+export const slideEnds = part => [(part.size[0] - part.way) / 2, (part.size[0] + part.way) / 2];
+
 const RGB = { size: [44, 72], pins: { R: [8, 64], COM: [17.6, 70], G: [27.2, 64], B: [36.8, 64] }, shape: 'rgb' };
 
 /** A display of 1 to 4 digits, with its pins where the real ones have them. */
@@ -186,6 +216,8 @@ const KINDS = {
   'wokwi-74hc595': HC595,
   'wokwi-dip-switch-8': DIP,
   'wokwi-led-bar-graph': BAR,
+  'wokwi-microsd-card': SDCARD,
+  'wokwi-tilt-switch': TILT,
   'wokwi-rgb-led': RGB,
   'wokwi-7segment': digits(1),
   'wokwi-led-ring': ring(16),
@@ -205,7 +237,7 @@ const KINDS = {
   'wokwi-pushbutton': BUTTON,
   'wokwi-pushbutton-6mm': { size: [28, 28], pins: { '1.l': [0, 7], '2.l': [0, 21], '1.r': [28, 7], '2.r': [28, 21] }, shape: 'button' },
   'wokwi-potentiometer': POT,
-  'wokwi-slide-potentiometer': POT,
+  'wokwi-slide-potentiometer': slider(30),
   'wokwi-slide-switch': { size: [32, 35], pins: line('1 2 3', 6.5, 34, 9.5), shape: 'slide' },
   'wokwi-buzzer': { size: [64, 84], pins: line('1 2', 27, 84, 10), shape: 'buzzer' },
   'wokwi-neopixel': { size: [21.4, 19], pins: { VDD: [1, 3.5], DOUT: [1, 16], VSS: [20.4, 16], DIN: [20.4, 3.5] }, shape: 'pixel' },
@@ -318,6 +350,7 @@ export function plan(diagram) {
     if (Object.hasOwn(LCDS, part.type)) known = LCDS[part.type][part.attrs.pins === 'i2c' ? 'i2c' : 'full'];
     if (part.type === 'wokwi-7segment') known = digits(part.attrs.digits);
     if (part.type === 'wokwi-led-ring') known = ring(part.attrs.pixels);
+    if (part.type === 'wokwi-slide-potentiometer') known = slider(part.attrs.travelLength);
     if (known === KEYPAD && String(part.attrs.columns) === '3') known = KEYPAD3;
     let pins = { ...known.pins };
     if (part.type === 'wokwi-led' && String(part.attrs.flip ?? '') === '1') pins = { A: [15, 42], C: [25, 42] };

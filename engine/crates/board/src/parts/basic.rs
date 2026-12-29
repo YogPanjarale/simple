@@ -215,6 +215,8 @@ fn led(spec: &Spec, part: &Part) -> Result<(Spec, Led), String> {
         ("yellow", 2.05),
         ("green", 2.2),
         ("blue", 3.1),
+        // The same material as blue.
+        ("cyan", 3.1),
         ("white", 3.0),
         ("pink", 3.0),
         ("uv", 3.4),

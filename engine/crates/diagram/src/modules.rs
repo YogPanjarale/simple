@@ -93,6 +93,8 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
             &["8b"],
         ],
         "wokwi-led-ring" => &[&["GND"], &["VCC"], &["DIN"], &["DOUT"]],
+        "wokwi-microsd-card" => &[&["CD"], &["DO"], &["GND"], &["SCK"], &["VCC"], &["DI"], &["CS"]],
+        "wokwi-tilt-switch" => &[&["GND"], &["VCC"], &["OUT"]],
         "wokwi-ntc-temperature-sensor" => &[&["GND"], &["OUT"], &["VCC"]],
         "wokwi-photoresistor-sensor" => &[&["VCC"], &["GND"], &["DO"], &["AO"]],
         "wokwi-pir-motion-sensor" => &[&["VCC"], &["OUT"], &["GND"]],
@@ -221,10 +223,13 @@ impl Translation<'_> {
                     color => Some(self.led_color(part, color)),
                 };
                 for (k, (anode, cathode)) in BAR.into_iter().enumerate() {
-                    // The colours from one end to the other; how many of each is a guess.
+                    // From A1, the top, downwards. The docs name the colours of the two special
+                    // values but not how many segments each has; the counts are those of the
+                    // part's published drawing element.
                     let color = own.unwrap_or(match (wanted, k) {
                         ("GYR", 0..=4) => "green",
-                        ("BCYR", 0..=4) => "blue",
+                        ("BCYR", 0) => "blue",
+                        ("BCYR", 1..=4) => "cyan",
                         (_, 5..=7) => "yellow",
                         _ => "red",
                     });
@@ -266,6 +271,25 @@ impl Translation<'_> {
                     line = next;
                 }
                 self.known_as(part, "1");
+            }
+            // In the simulator there is always a card and its detect pin is not connected (docs
+            // of the part), so `CD` stays out. The card starts formatted and empty; whoever has
+            // the files of the project puts them on it with the same command.
+            "wokwi-microsd-card" => {
+                let pins = ["VCC", "GND", "SCK", "DI", "DO", "CS"].map(|pin| (pin, self.net(part, pin)));
+                // The volume of 64 MB and the megabyte in front of it.
+                let settings = json!({"kind": "sd", "bytes": "68157440"});
+                self.write(&name, "microSD", "Connector:Micro_SD_Card", &pins, settings);
+                self.start_with(json!({"part": name, "do": "files", "value": {}}));
+            }
+            // A ball between two contacts and a pull-up: low while the part is level, high once
+            // it is tilted. The docs have no page for it, so the levels are our choice.
+            "wokwi-tilt-switch" => {
+                let (supply, output, ground) = (self.net(part, "VCC"), self.net(part, "OUT"), self.net(part, "GND"));
+                let settings = json!({"kind": "selector", "rest": "12"});
+                let pins = [("1", output.clone()), ("2", ground)];
+                self.write(&name, "tilt", "Switch:SW_Tilt", &pins, settings);
+                self.resistor(format!("{name}-R"), "10k", supply, output);
             }
             "wokwi-ntc-temperature-sensor" => {
                 let (supply, output, ground) = (self.net(part, "VCC"), self.net(part, "OUT"), self.net(part, "GND"));
