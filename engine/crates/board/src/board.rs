@@ -184,6 +184,8 @@ pub struct Board {
     pub(crate) supplies: Vec<SupplyLimit>,
     pub(crate) logic: Vec<LogicInput>,
     pub(crate) audit: Audit,
+    /// What fingers add to the nodes they touch, in farads.
+    fingers: BTreeMap<NodeId, f64>,
 }
 
 fn root(parents: &mut [usize], node: usize) -> usize {
@@ -232,7 +234,7 @@ fn source_pair(
 }
 
 /// Takes the text out of `bytes`; the beginning of a character at the end stays there.
-fn whole_characters(bytes: &mut Vec<u8>) -> String {
+pub(crate) fn whole_characters(bytes: &mut Vec<u8>) -> String {
     let whole = match std::str::from_utf8(bytes) {
         Err(error) if error.error_len().is_none() => error.valid_up_to(),
         _ => bytes.len(),
@@ -687,13 +689,11 @@ impl Board {
             supplies: supply_limits,
             logic,
             audit: Audit::default(),
+            fingers: BTreeMap::new(),
         };
         // What is broken from the start never carried a current.
         board.faults_due();
-        for island in &mut board.islands {
-            island.circuit.settle().map_err(|error| error.to_string())?;
-        }
-        board.refresh();
+        board.start()?;
         board.device_volts.clone_from(&board.volts);
         for (device, timers) in initial_timers {
             for (id, at) in timers {
@@ -708,6 +708,82 @@ impl Board {
         board.run(0)?;
         board.check_i2c(&i2c_devices);
         Ok(board)
+    }
+
+    /// The state at power-on. A chip drives and pulls its pads with its supply, which is known only
+    /// once the circuit has been solved without them: they must not feed a board without power.
+    fn start(&mut self) -> Result<(), String> {
+        for chip in 0..self.chips.len() {
+            for pad in 0..self.chips[chip].pads.len() {
+                let ChipPad { drive, pull, .. } = self.chips[chip].pads[pad];
+                self.set_source(drive.0, 0.0);
+                self.set_source(pull.0, 0.0);
+            }
+        }
+        self.rest()?;
+        for index in 0..self.chips.len() {
+            let slot = &mut self.chips[index];
+            for supply in &mut slot.supplies {
+                let volts = self.volts[supply.node] - self.volts[self.ground];
+                slot.chip.set_supply(0, supply.index, volts);
+                supply.last_volts = Some(volts);
+            }
+            for pad in 0..slot.pads.len() {
+                let slot = &self.chips[index];
+                let pin = slot.pads[pad].pin;
+                let pad = slot.chip.pad(pin);
+                self.apply_chip_event(index, Event::Pad { pin, pad });
+            }
+        }
+        self.rest()?;
+        self.feel();
+        Ok(())
+    }
+
+    /// Tells the chips how much hangs on their pads: the copper and whoever touches it.
+    fn feel(&mut self) {
+        /// Pad, bond wire and the way through a module. Own choice; the finger brings about 40 pF.
+        const PIN: f64 = 8e-12;
+        for chip in 0..self.chips.len() {
+            for pad in 0..self.chips[chip].pads.len() {
+                let ChipPad { pin, node, .. } = self.chips[chip].pads[pad];
+                let farads = self.one_signal(node).into_iter().map(|node| {
+                    let finger = self.fingers.get(&node).copied().unwrap_or(0.0);
+                    self.design.nodes[node].farads + finger
+                });
+                let farads = PIN + farads.sum::<f64>();
+                self.chips[chip].chip.set_capacitance(pin, farads);
+            }
+        }
+    }
+
+    /// Nodes that are one signal with this one: joined by closed contacts and series resistors.
+    /// Supplies end the search.
+    fn one_signal(&self, node: NodeId) -> Vec<NodeId> {
+        let mut reached = vec![node];
+        let mut index = 0;
+        while let Some(&from) = reached.get(index) {
+            index += 1;
+            for element in &self.elements {
+                let ElementDef::Resistor { a, b, ohms } = *element else {
+                    continue;
+                };
+                let to = if a == from { b } else { a };
+                let supply = to == self.ground || self.supplies.iter().any(|supply| supply.vdd == to);
+                if (a == from || b == from) && ohms < 10e3 && !supply && !reached.contains(&to) {
+                    reached.push(to);
+                }
+            }
+        }
+        reached
+    }
+
+    fn rest(&mut self) -> Result<(), String> {
+        for island in &mut self.islands {
+            island.circuit.settle().map_err(|error| error.to_string())?;
+        }
+        self.refresh();
+        Ok(())
     }
 
     fn check_i2c(&mut self, devices: &[(usize, I2cAddress)]) {
@@ -959,6 +1035,15 @@ impl Board {
                 Action::Resistance(element, ohms) => self.set_resistance(element, ohms),
                 Action::Voltage(element, volts) | Action::Current(element, volts) => self.set_source(element, volts),
                 Action::Timer { id, at } => self.timers.entry(at).or_default().push((device, id)),
+                Action::Say(text) => self.console.push(Console {
+                    part: self.design.parts[self.devices[device].part].id.clone(),
+                    t: self.t,
+                    text,
+                }),
+                Action::Touch(node, farads) => {
+                    self.fingers.insert(node, farads);
+                    self.feel();
+                }
                 Action::Finding(finding) => self.findings.push(finding),
                 Action::Tell { part, name, value } => {
                     if let Err(error) = self.tell(&part, name, &value) {

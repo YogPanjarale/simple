@@ -109,6 +109,7 @@ struct TouchPads {
 struct TouchPad {
     /// Pin number and net, either of them names the pad.
     names: [String; 2],
+    node: crate::NodeId,
     skin: ElId,
     touched: bool,
 }
@@ -133,6 +134,7 @@ impl Device for TouchPads {
             });
             self.pads.push(TouchPad {
                 names: [pin.number, build.design.net_name(pin.node)],
+                node: pin.node,
                 skin,
                 touched: false,
             });
@@ -149,6 +151,7 @@ impl Device for TouchPads {
         let pad = self.pads.iter_mut().find(|pad| pad.names.contains(&wanted));
         let pad = pad.ok_or_else(|| format!("has no pad {wanted}"))?;
         pad.touched = touched;
+        context.touch(pad.node, if touched { self.farads } else { 0.0 });
         context.resistance(pad.skin, if touched { SKIN_OHMS } else { OPEN });
         Ok(())
     }

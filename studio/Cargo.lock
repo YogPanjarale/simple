@@ -141,6 +141,7 @@ name = "studio"
 version = "0.1.0"
 dependencies = [
  "board",
+ "copper",
  "diagram",
  "esp",
  "rp2",

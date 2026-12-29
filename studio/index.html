@@ -17,9 +17,9 @@
 <main>
   <nav aria-labelledby="h-projects">
     <div id="drop">
-      <h2>Your own Wokwi project</h2>
-      <p>Drop its folder here, or choose <code>diagram.json</code> together with the compiled program (.bin, .elf or .uf2).</p>
-      <label class="button">Choose files<input id="own" type="file" multiple accept=".json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
+      <h2>Your own project</h2>
+      <p>Drop a KiCad or Wokwi folder here, or choose the board (<code>.kicad_pcb</code> or <code>diagram.json</code>) together with the compiled program (.bin, .elf or .uf2).</p>
+      <label class="button">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
       <p id="own-files" class="quiet"></p>
     </div>
     <p id="rom" hidden><label>Boot ROM file from your computer <input id="rom-file" type="file"></label></p>
@@ -41,6 +41,11 @@
     </dl>
     <section aria-labelledby="h-circuit">
       <h2 id="h-circuit">Circuit</h2>
+      <div id="board-bar" class="bar" hidden>
+        <button id="turn" type="button">Show the back</button>
+        <label>Power at <select id="supply-net"></select></label>
+        <label><input id="supply-volts" type="number" min="0" max="60" step="0.1" inputmode="decimal"> volts</label>
+      </div>
       <svg id="circuit" role="group" aria-label="Circuit" viewBox="0 0 516 60"></svg>
     </section>
     <section id="display-section" aria-labelledby="h-display" hidden>

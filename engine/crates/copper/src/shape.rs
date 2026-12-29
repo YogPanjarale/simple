@@ -146,6 +146,11 @@ impl Shape {
         shape
     }
 
+    /// Its points, the distance from them that still belongs to it, and whether the inside does.
+    pub fn outline(&self) -> (&[Point], i64, bool) {
+        (&self.points, self.radius, self.filled)
+    }
+
     pub fn min(&self) -> Point {
         self.min
     }

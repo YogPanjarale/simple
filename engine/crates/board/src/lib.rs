@@ -13,6 +13,7 @@ mod modules;
 pub mod parts;
 pub mod script;
 pub mod session;
+mod stray;
 
 pub use board::{Board, Registry, Sidecar, Status};
 pub use design::{Design, NodeId, Part, Pin};

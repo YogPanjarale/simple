@@ -179,3 +179,14 @@ fn a_bracket_too_many_is_reported_and_not_fatal() {
     let cut = Board::read("(kicad_pcb (version 20241229) (net 1 \"GND\"))\n(net 2 \"VCC\"))").unwrap();
     assert_eq!((cut.nets.len(), cut.cut_off_at), (2, Some(2)));
 }
+
+#[test]
+fn the_outline_of_the_board_is_not_copper() {
+    let text =
+        board(r#"(gr_rect (start 5 5) (end 95 60) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))"#);
+    let board = Board::read(&text).unwrap();
+    assert!(board.drawings.is_empty());
+    let (points, radius, filled) = board.edges[0].outline();
+    assert_eq!((points.len(), radius, filled), (5, 50_000, false));
+    assert_eq!(points[2], nm(95.0, 60.0));
+}

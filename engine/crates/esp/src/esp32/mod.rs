@@ -138,15 +138,6 @@ impl Esp32 {
         self.image = image.clone();
     }
 
-    /// The capacitance of what is connected to a pad of the touch sensor. False for other pads.
-    pub fn set_capacitance(&mut self, pin: u8, farads: f64) -> bool {
-        let channel = Sens::touch_channel(pin as usize);
-        if let Some(channel) = channel {
-            self.bus.sens.farads[channel] = farads;
-        }
-        channel.is_some()
-    }
-
     // Resets and clocks
 
     fn start(&mut self, reset: Reset) {
@@ -429,6 +420,12 @@ impl Chip for Esp32 {
         if self.powered {
             self.bus.route();
             self.bus.check_wake(0);
+        }
+    }
+
+    fn set_capacitance(&mut self, pin: u8, farads: f64) {
+        if let Some(channel) = Sens::touch_channel(pin as usize) {
+            self.bus.sens.farads[channel] = farads;
         }
     }
 

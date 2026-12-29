@@ -113,6 +113,8 @@ pub trait Chip: Send {
     fn pad(&self, pin: u8) -> Pad;
     /// Applies the analog voltage present on a pad at a given time.
     fn set_pad(&mut self, t: Ps, pin: u8, volts: f64);
+    /// Tells what is connected to a pad, in farads, for chips that feel a touch.
+    fn set_capacitance(&mut self, _pin: u8, _farads: f64) {}
     /// Returns the number of named pads.
     fn pad_count(&self) -> usize;
     /// Returns a pad's datasheet name.

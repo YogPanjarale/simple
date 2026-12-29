@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 board = { path = "../engine/crates/board" }
+copper = { path = "../engine/crates/copper" }
 diagram = { path = "../engine/crates/diagram" }
 esp = { path = "../engine/crates/esp" }
 rp2 = { path = "../engine/crates/rp2" }

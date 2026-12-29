@@ -28,8 +28,8 @@
 
 ## Not included: programs of the board tests
 
-`crates/board/tests/console.rs` runs Arduino programs (with code under the LGPL) and `crates/board/tests/marlin.rs` runs
-Marlin (GPL). Both take them from outside, from the paths in the variables `CONSOLE` and `MARLIN`, and are skipped
+`crates/board/tests/console.rs` and `crates/board/tests/musickit.rs` run Arduino programs (with code under the LGPL) and `crates/board/tests/marlin.rs` runs
+Marlin (GPL). They take them from outside, from the paths in the variables `CONSOLE`, `MUSICKIT` and `MARLIN`, and are skipped
 without them. They must not be committed or passed on.
 
 ## Not included: the boot ROM of the RP2040

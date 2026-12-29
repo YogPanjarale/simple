@@ -86,6 +86,35 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 .bench .control:hover .case { stroke: #0b62c4; stroke-width: 1.8; }
 #circuit.bench .control:focus-visible .case { stroke: #0b62c4; stroke-width: 3; }
 
+/* A KiCad board, in millimetres. */
+#circuit.kicad { max-width: 100%; max-height: 80vh; }
+#board-bar { margin-bottom: 12px; }
+#board-bar select, #board-bar input { font: inherit; min-height: 44px; padding: 6px 8px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+#board-bar select { max-width: 220px; }
+#board-bar input { width: 84px; }
+.kicad .mask { fill: #14532d; }
+.kicad .plane { fill: #1a6338; stroke: none; }
+.kicad .track { fill: none; stroke: #2c8a50; stroke-linecap: round; stroke-linejoin: round; }
+.kicad .rim { fill: none; stroke: #d9c27a; stroke-width: .25; }
+.kicad .drills circle { fill: #10151a; pointer-events: none; }
+.kicad .land { fill: #d9b75c; stroke: #d9b75c; stroke-linecap: round; stroke-linejoin: round; }
+.kicad .skin { cursor: pointer; touch-action: none; }
+.kicad .skin:hover { fill: #f2d98a; }
+.kicad .skin.down { fill: #6fb4ff; stroke: #6fb4ff; }
+.kicad .skin:focus { outline: none; }
+.kicad .skin:focus-visible { stroke: #8fc7ff; }
+.kicad .outline { fill: #0c0f12; fill-opacity: .35; stroke: #e9efe9; stroke-width: .12; }
+.kicad .outline.glass { fill: #07090c; fill-opacity: .95; }
+.kicad .lit { fill: #beebff; pointer-events: none; }
+.kicad .shine { fill: transparent; filter: blur(.8px); pointer-events: none; }
+.kicad .lens { fill: #d9dcd6; stroke: #5d646b; stroke-width: .1; }
+.kicad .cap { fill: #c9d1d9; stroke: #15181c; stroke-width: .15; }
+.kicad .mark { stroke: #15181c; stroke-width: .3; stroke-linecap: round; }
+.kicad .control:hover .outline { stroke: #8fc7ff; stroke-width: .3; }
+.kicad .control.down .cap { fill: #6fb4ff; }
+#circuit.kicad .control:focus-visible .outline { stroke: #8fc7ff; stroke-width: .5; }
+#circuit.kicad text { font: inherit; fill: #f3f6f2; pointer-events: none; }
+
 #drop { margin: 0 0 14px; padding: 12px; border: 2px dashed var(--line); border-radius: 10px; }
 #drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
 #drop p { margin: 0 0 8px; font-size: 14px; color: var(--quiet); overflow-wrap: anywhere; }
@@ -104,6 +133,8 @@ details pre { margin-top: 10px; }
 
 canvas { display: block; width: 100%; max-width: 512px; margin: 0 auto 6px; image-rendering: pixelated; background: #000; border: 6px solid #000; border-radius: 6px; }
 pre { margin: 0 0 8px; padding: 8px 10px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.45 ui-monospace, Consolas, monospace; }
+.send { display: flex; gap: 8px; margin-bottom: 12px; }
+.send input { flex: 1; font: 14px ui-monospace, Consolas, monospace; min-height: 44px; padding: 6px 10px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 h3 { margin: 0 0 4px; font-size: 13px; color: var(--quiet); font-weight: 600; }
 #findings li, #notes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 #findings small, #notes small { display: block; color: var(--quiet); }

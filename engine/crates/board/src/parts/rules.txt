@@ -7,6 +7,7 @@ open | s:Connector:* s:Connector_Generic:* f:Connector_* f:TerminalBlock* r:J r:
 open | f:MountingHole* f:Fiducial* f:TestPoint* r:TP r:H r:FID
 # The oscillator is part of the chip.
 open | s:Device:Crystal*
+terminal | CP210* CH340* CH343* FT232* CH9102* | min=3 max=5.5 iq=10m | | CP2102N datasheet
 mcu | script&!s:Connector* | chip=script
 mcu | Pico* RP2040* SC0914* | chip=pico | | | Raspberry Pi Pico datasheet
 mcu | ESP32-C3* ESP32C3* | chip=esp32c3 | | | ESP32-C3 datasheet

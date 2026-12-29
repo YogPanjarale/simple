@@ -323,6 +323,16 @@ impl Device for Ssd1306 {
         } else {
             let scl = build.pin("SCL|SCK|D0");
             let sda = build.pin("SDA|D1");
+            // Most display modules bring the resistors of the bus along.
+            if let Some(ohms) = self.spec.opt("pullup") {
+                for line in [scl, sda] {
+                    build.add(ElementDef::Resistor {
+                        a: supply,
+                        b: line,
+                        ohms,
+                    });
+                }
+            }
             Some(DisplayBus::I2c(I2cWire::new(build, scl, sda)))
         };
     }
