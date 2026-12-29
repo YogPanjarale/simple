@@ -6,7 +6,7 @@ use crate::design::{NodeId, Part};
 use crate::device::{Build, Context, Device, ElId, ElementDef, Seen};
 use serde_json::{Value, json};
 use silicon::chip::Severity;
-use silicon::time::{MS, Ps};
+use silicon::time::{MS, Ps, US};
 use solver::Diode;
 
 pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, String>> {
@@ -18,14 +18,14 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
             ground: 0,
             enable: None,
             source: 0,
-            series: 0,
+            pass: 0,
+            open: 0,
             quiescent: 0,
             dropout: (0.0, 0.0),
-            target: 0.0,
             on: false,
             state: State::Off,
-            since: 0,
-            lift: 0.0,
+            ohms: f64::INFINITY,
+            changes: (0, 0),
             short: 0,
             short_from: 0.0,
             last_input: 0.0,
@@ -35,28 +35,45 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
     }
 }
 
-/// So many times the rated current is an overload. Own choice: data sheets give a typical limit
-/// between once and twice the rated current.
-const OVERLOAD: f64 = 2.0;
+/// So many times the rated current is the most it gives. Own choice: data sheets give a typical
+/// limit between once and twice the rated current.
+const LIMIT: f64 = 2.0;
 
+/// So much current into the output closes it, in ampere. Own choice, above the noise of a
+/// capacitor that settles.
+const BACKWARD: f64 = 5e-3;
+
+/// After so many changes at one moment it keeps its state and looks again a little later. Two
+/// regulators with one load can otherwise take turns for ever.
+const TURNS: u32 = 20;
+const LOOK: u32 = 0;
+const AGAIN: u32 = 1;
+const SOON: Ps = 5 * US;
+
+/// Its current is the least of three: what the regulated voltage drives through the resistance
+/// of the output, what the fully open transistor lets through, and the limit. It never flows back.
 struct Regulator {
     spec: Spec,
     input: NodeId,
     output: NodeId,
     ground: NodeId,
     enable: Option<NodeId>,
-    /// Voltage from input to output, so that the output current comes from the
-    /// input, and the resistance behind it.
-    source: ElId,
-    series: ElId,
+    /// The regulated voltage, before the resistance of the output. A defect may lower it.
+    source: NodeId,
+    /// From the regulated voltage to the output. That source stands on the ground, so the output
+    /// does not feel the input, but its current comes from the input.
+    pass: ElId,
+    /// From the input to the output, with the transistor fully open.
+    open: ElId,
     quiescent: ElId,
+    /// Fixed part of the dropout in volt, and its resistance.
     dropout: (f64, f64),
-    target: f64,
     on: bool,
     state: State,
-    /// The moment of the last change of state.
-    since: Ps,
-    lift: f64,
+    /// Resistance of `pass` or `open`, whichever is in use.
+    ohms: f64,
+    /// A moment, and the changes at it.
+    changes: (Ps, u32),
     /// Looks in a row with too little input voltage, and the input at the first.
     short: u32,
     short_from: f64,
@@ -69,65 +86,92 @@ struct Regulator {
 enum State {
     Off,
     Regulating,
-    /// It tries to regulate, but the current is far above the rated one.
-    Overload,
-    /// Fully open, because the input is too close to the output.
+    /// It gives the largest current it can, into a short circuit or an empty capacitor.
+    Limiting,
+    /// Fully open, because the input is too low for the voltage of the output.
     Dropout,
-    /// The input is below the output: nothing flows back.
+    /// The output is above its voltage or above the input: nothing flows back.
     Blocked,
 }
 
 impl Regulator {
+    fn wanted(&self) -> f64 {
+        self.spec.num("v", 0.0)
+    }
+
+    fn output_ohms(&self) -> f64 {
+        self.spec.num("rout", 0.02)
+    }
+
+    fn open_ohms(&self) -> f64 {
+        self.output_ohms() + self.dropout.1
+    }
+
+    fn most(&self) -> f64 {
+        LIMIT * self.spec.num("i", 1.0)
+    }
+
+    fn amps(&self, amps: impl Fn(ElId) -> f64) -> f64 {
+        match self.state {
+            State::Off | State::Blocked => 0.0,
+            State::Regulating | State::Limiting => amps(self.pass),
+            State::Dropout => amps(self.open),
+        }
+    }
+
+    /// The state for these voltages, and the resistance that gives its current.
+    fn fitting(&self, wanted: f64, input: f64, output: f64) -> (State, f64) {
+        if !self.on {
+            return (State::Off, f64::INFINITY);
+        }
+        let missing = wanted - output;
+        let regulated = missing / self.output_ohms();
+        let headroom = input - self.dropout.0;
+        let open = (headroom - output) / self.open_ohms();
+        // Its own current tells whether something flows back.
+        let blocks = match self.state {
+            State::Regulating | State::Limiting => regulated < -BACKWARD,
+            State::Dropout => open < -BACKWARD,
+            State::Off | State::Blocked => regulated.min(open) < 0.0,
+        };
+        if blocks {
+            (State::Blocked, f64::INFINITY)
+        } else if regulated <= open.min(self.most()) {
+            (State::Regulating, self.output_ohms())
+        } else if headroom <= wanted && open <= self.most() {
+            (State::Dropout, self.open_ohms())
+        } else {
+            // Towards its voltage, so that a capacitor behind it is never charged above that.
+            let ohms = missing.max(0.0) / open.clamp(1e-3, self.most());
+            (State::Limiting, ohms.max(self.output_ohms()))
+        }
+    }
+
     fn set(&mut self, context: &mut Context) {
         let ground = context.volts(self.ground);
         let input = context.volts(self.input) - ground;
         let output = context.volts(self.output) - ground;
-        let amps = context.amps(self.series);
-        let wanted = self.spec.num("v", 0.0);
-        // The data sheet gives the dropout up to the rated current. More is a short circuit or a
-        // capacitor being charged, and no reason to open fully: the output would shoot up to the
-        // input. A change of state moves the current at once, so it is judged at a later moment.
-        let rated = self.spec.num("i", f64::INFINITY);
-        let load = amps.clamp(0.0, rated);
-        let overloaded = match self.state {
-            State::Overload => amps > rated || context.t == self.since,
-            _ => amps > OVERLOAD * rated && context.t != self.since,
-        };
-        let state = if !self.on {
-            State::Off
-        } else if input - self.dropout.0 - self.dropout.1 * load >= wanted {
-            if overloaded { State::Overload } else { State::Regulating }
-        } else if self.state == State::Dropout && amps < 0.0
-            || self.state == State::Blocked && input - self.dropout.0 <= output
-        {
-            State::Blocked
-        } else {
-            State::Dropout
-        };
-        let changed = state != self.state;
-        if changed {
-            self.state = state;
-            self.since = context.t;
-            let ohms = match state {
-                State::Off | State::Blocked => f64::INFINITY,
-                State::Regulating => self.spec.num("rout", 0.02),
-                State::Dropout | State::Overload => self.spec.num("rout", 0.02) + self.dropout.1,
-            };
-            context.resistance(self.series, ohms);
+        let (state, ohms) = self.fitting(context.volts(self.source) - ground, input, output);
+        if state == self.state && (ohms == self.ohms || (ohms / self.ohms - 1.0).abs() < 1e-3) {
+            return;
         }
-        self.target = match state {
-            State::Off => 0.0,
-            State::Regulating | State::Overload => wanted,
-            State::Dropout | State::Blocked => (input - self.dropout.0).max(0.0),
-        };
-        let lift = match state {
-            State::Regulating | State::Overload => wanted - input,
-            _ => -self.dropout.0,
-        };
-        // The first rush of current may pull the input down; that is over before the next look.
-        if (changed || context.t != self.since) && (lift - self.lift).abs() > 1e-5 {
-            self.lift = lift;
-            context.voltage(self.source, lift);
+        if self.changes.0 != context.t {
+            self.changes = (context.t, 0);
+        }
+        self.changes.1 += 1;
+        if self.changes.1 > TURNS {
+            if self.changes.1 == TURNS + 1 {
+                context.timer(AGAIN, SOON);
+            }
+            return;
+        }
+        (self.state, self.ohms) = (state, ohms);
+        let when = |on: bool| if on { ohms } else { f64::INFINITY };
+        context.resistance(self.pass, when(matches!(state, State::Regulating | State::Limiting)));
+        context.resistance(self.open, when(state == State::Dropout));
+        // Nobody tells it when a capacitor behind it is charged, or empty.
+        if matches!(state, State::Limiting | State::Blocked) {
+            context.timer(AGAIN, SOON);
         }
     }
 
@@ -141,14 +185,14 @@ impl Regulator {
         let own = if self.on { self.spec.num("iq", 100e-6) } else { 0.0 };
         context.load(self.quiescent, own, input);
         self.headroom(context, input);
-        context.timer(0, MS);
+        context.timer(LOOK, MS);
     }
 
     /// With its input too close to its output the output sags with the input.
     fn headroom(&mut self, context: &mut Context, input: f64) {
         let wanted = self.spec.num("v", 0.0);
         let output = context.volts(self.output) - context.volts(self.ground);
-        let amps = context.amps(self.series);
+        let amps = self.amps(|element| context.amps(element));
         let need = self.dropout.0 + self.dropout.1 * amps;
         let sags = self.on && output < 0.97 * wanted && output > 0.3 * wanted && input - output < need + 0.05;
         // An input that falls all the time is a board that was switched off.
@@ -197,17 +241,27 @@ impl Device for Regulator {
             }
             _ => (0.0, 0.0),
         };
-        let internal = build.fresh();
-        self.source = build.add(ElementDef::Voltage {
-            plus: internal,
-            minus: self.input,
-            volts: 0.0,
-        });
-        self.series = build.add(ElementDef::Resistor {
-            a: internal,
-            b: self.output,
+        let (input, output, ground) = (self.input, self.output, self.ground);
+        let closed = |a, b| ElementDef::Resistor {
+            a,
+            b,
             ohms: f64::INFINITY,
+        };
+        self.source = build.fresh();
+        build.add(ElementDef::Regulated {
+            output: self.source,
+            reference: ground,
+            supply: input,
+            volts: self.wanted(),
         });
+        self.pass = build.add(closed(self.source, output));
+        let dropped = build.fresh();
+        build.add(ElementDef::Voltage {
+            plus: dropped,
+            minus: input,
+            volts: -self.dropout.0,
+        });
+        self.open = build.add(closed(dropped, output));
         self.quiescent = build.add(ElementDef::Resistor {
             a: self.input,
             b: self.ground,
@@ -229,23 +283,34 @@ impl Device for Regulator {
                 },
             });
         }
-        build.timer(0, 0);
+        build.timer(LOOK, 0);
     }
 
     fn input(&mut self, context: &mut Context, _node: NodeId, _volts: f64) {
         self.set(context);
     }
 
-    fn timer(&mut self, context: &mut Context, _id: u32) {
+    fn timer(&mut self, context: &mut Context, id: u32) {
+        if id == AGAIN {
+            self.set(context);
+            return;
+        }
         self.update(context);
     }
 
     fn state(&self, seen: &Seen) -> Value {
+        let volts = match self.state {
+            State::Off => 0.0,
+            State::Regulating | State::Limiting => self.wanted(),
+            State::Dropout | State::Blocked => {
+                (seen.volts[self.input] - seen.volts[self.ground] - self.dropout.0).max(0.0)
+            }
+        };
         json!({
             "kind": "regulator",
             "on": self.on,
-            "amps": seen.amps(self.series),
-            "volts": self.target,
+            "amps": self.amps(|element| seen.amps(element)),
+            "volts": volts,
         })
     }
 }

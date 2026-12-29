@@ -5,7 +5,7 @@ import { createEngine } from '../engine.js';
 import { createHost, MAX_DEBT_MS, SLICE_MS } from '../host.js';
 import { createDemoEngine } from '../demo-engine.js';
 import { PROJECTS, missing } from '../projects.js';
-import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText, echoes } from '../view.js';
+import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText, echoes, cause } from '../view.js';
 import { layout, railName } from '../circuit.js';
 
 test('LED light follows the current', () => {
@@ -267,4 +267,15 @@ test('colour codes of terminals are left out of serial text', () => {
 test('a serial text that only repeats another one is recognised', () => {
   assert.deepEqual(echoes(['hello', 'hel', 'help', '', '']), [false, true, false, false, false]);
   assert.deepEqual(echoes(['hel', 'hello']), [false, true]);
+});
+
+test('findings that differ only in the part have one cause', () => {
+  const low = part => ({ severity: 'error', code: 'supply-low', detail: `VCC only reaches 3.299357 V, ${part} needs 3.700000 V; WS2812B datasheet` });
+  const parts = { 'LED1.D1': {}, 'LED1.D2': {}, U3: {} };
+  const [one, two] = ['LED1.D1', 'LED1.D2'].map(part => cause(low(part), parts));
+  assert.equal(one.key, two.key);
+  assert.deepEqual([one.named, two.named], [['LED1.D1'], ['LED1.D2']]);
+  assert.notEqual(cause({ ...low('U3'), detail: 'VCC only reaches 3.1 V, U3 needs 3.7 V' }, parts).key, one.key);
+  assert.notEqual(cause({ ...low('LED1.D1'), code: 'other' }, parts).key, one.key);
+  assert.match(findingText(low('U3')).text, /3\.299 V, U3 needs 3\.700 V/);
 });

@@ -145,6 +145,39 @@ fn regulator_has_output_and_headroom() {
     close(dropout, 3.0 * 330.0 / (330.0 + 0.02 + 0.25 / 0.6 + 0.001), 2e-6);
 }
 
+/// Two regulators side by side and an empty capacitor switched onto their output. What one takes
+/// leaves the other less input voltage.
+#[test]
+fn two_regulators_share_a_load() {
+    for (ohms, farads) in [0.05, 0.1, 0.2, 0.3, 0.5]
+        .into_iter()
+        .flat_map(|ohms| ["1uF", "10uF", "47uF"].map(|farads| (ohms, farads)))
+    {
+        let text = format!(
+            "V1 5V Symbol=Simulation_SPICE:VDC: 1=5V 2=GND\nR1 {ohms}: 5V IN\n\
+             U1 LM1117T-3.3: GND=GND VO=OUT VI=IN\nU2 AMS1117-3.3: GND=GND VO=OUT VI=IN\n\
+             C1 1uF: OUT GND\nSW1 button Symbol=Switch:SW_Push: OUT X\nC2 {farads}: X GND\nR2 3: X GND"
+        );
+        let mut session = session(&text, &[]);
+        session.run(0.005).unwrap();
+        session.command(&json!({"part": "SW1", "do": "press"})).unwrap();
+        session
+            .run(0.020)
+            .unwrap_or_else(|error| panic!("{ohms} ohm, {farads}: {error}"));
+        let volts = session.board.net_volts("OUT").unwrap();
+        // 3 ohm and the 50 mohm of the button, behind two output resistances of 20 mohm.
+        let expected = 3.3 * 3.05 / 3.06;
+        close(volts, expected, 1e-5);
+        let states = session.states();
+        for part in ["U1", "U2"] {
+            close(states[part]["amps"].as_f64().unwrap(), expected / 6.1, 1e-3);
+        }
+        // What they give comes from the input, and 5 mA for each of them.
+        let input = session.board.net_volts("IN").unwrap();
+        close(input, 5.0 - (ohms + 1e-3) * (expected / 3.05 + 2.0 * 5e-3), 2e-3);
+    }
+}
+
 /// Without a capacitor at the input nothing slows down the start: the output must not follow the
 /// input while the capacitor behind it is charged.
 #[test]

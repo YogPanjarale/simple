@@ -233,8 +233,8 @@ impl Circuit {
                 Kind::VoltageSource(_) | Kind::Coil(_) | Kind::Diode(_) => [a, b, b],
                 Kind::Capacitor(_) if through_capacitors => [a, b, b],
                 Kind::Bipolar(_) => [a, b, c],
-                // Nothing flows through a gate.
-                Kind::Mosfet(_) => [a, c, c],
+                // Nothing flows through a gate, nor at the reference of a regulator.
+                Kind::Mosfet(_) | Kind::Regulated(_) => [a, c, c],
                 _ => continue,
             };
             let roots = joined.map(|node| lowest(&groups, node));
@@ -346,7 +346,7 @@ impl Circuit {
             equations.clear_right();
         }
         for (element, slot) in self.slots.iter().enumerate() {
-            let [plus, minus, _] = slot.pins.map(|pin| plan.unknowns[pin]);
+            let [plus, minus, third] = slot.pins.map(|pin| plan.unknowns[pin]);
             // What is known goes to the right side; these are zero for an unknown.
             let [plus_volts, minus_volts, _] = slot.pins.map(|pin| {
                 if plan.unknowns[pin].is_some() {
@@ -357,7 +357,7 @@ impl Circuit {
             });
             // The equation of a branch: across * voltage + along * current = right.
             let (across, along, right) = match (slot.kind, moment) {
-                (Kind::VoltageSource(wave), _) => (1.0, 0.0, wave.value(self.time, later)),
+                (Kind::VoltageSource(wave) | Kind::Regulated(wave), _) => (1.0, 0.0, wave.value(self.time, later)),
                 (Kind::Capacitor(_), Moment::Rest) => (0.0, 1.0, 0.0),
                 (Kind::Coil(_), Moment::Rest) => (1.0, 0.0, 0.0),
                 (Kind::Capacitor(farads), Moment::Moving { span, base, .. }) => (1.0, -span / farads, base[element]),
@@ -391,9 +391,19 @@ impl Circuit {
             let Some(branch) = plan.branches[element] else { continue };
             equations.add_right(branch, right - across * (plus_volts - minus_volts));
             if new {
-                for (pin, sign) in [(plus, 1.0), (minus, -1.0)] {
+                // Where its current comes back.
+                let back = if matches!(slot.kind, Kind::Regulated(_)) {
+                    third
+                } else {
+                    minus
+                };
+                for (pin, sign) in [(plus, 1.0), (back, -1.0)] {
                     if let Some(pin) = pin {
                         equations.add(pin, branch, sign);
+                    }
+                }
+                for (pin, sign) in [(plus, 1.0), (minus, -1.0)] {
+                    if let Some(pin) = pin {
                         equations.add(branch, pin, sign * across);
                     }
                 }
@@ -482,7 +492,10 @@ impl Circuit {
                 Kind::CurrentSource(wave) => wave.value(self.time, later),
                 _ => plan.branches[element].map_or(0.0, |branch| unknowns[branch]),
             };
-            self.solution.currents[element] = [current, -current, 0.0];
+            self.solution.currents[element] = match slot.kind {
+                Kind::Regulated(_) => [current, 0.0, -current],
+                _ => [current, -current, 0.0],
+            };
         }
         for (tangent, &element) in plan.tangents.iter().zip(&plan.curved) {
             let at = self.slots[element].pins.map(|pin| volts[pin]);

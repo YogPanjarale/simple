@@ -61,6 +61,7 @@ fn value(kind: &Kind) -> Option<f64> {
     match *kind {
         Kind::Resistor(value)
         | Kind::VoltageSource(Wave::Constant(value))
+        | Kind::Regulated(Wave::Constant(value))
         | Kind::CurrentSource(Wave::Constant(value)) => Some(value),
         Kind::Removed => Some(0.0),
         _ => None,
