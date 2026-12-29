@@ -128,6 +128,8 @@ pub struct Board {
     pub vias: Vec<Via>,
     pub fills: Vec<Fill>,
     pub drawings: Vec<Drawing>,
+    /// The lines along which the board is cut out, from the layer Edge.Cuts.
+    pub edges: Vec<Shape>,
     /// Copper thickness of the layers that the stackup names, in nanometres.
     pub thickness: HashMap<u8, i64>,
     /// The line from which on the file was not read, because one bracket too many had closed the
@@ -415,6 +417,12 @@ impl Loader {
         };
         let layers = self.layers_of(list)?;
         if layers == 0 {
+            if list.texts().any(|name| name == "Edge.Cuts") {
+                if let Some((points, radius, _)) = drawn_outline(item)? {
+                    let points = points.into_iter().map(place).collect();
+                    self.board.edges.push(shape(item, points, radius, false)?);
+                }
+            }
             return Ok(());
         }
         if let Some((points, radius, filled)) = drawn_outline(item)? {

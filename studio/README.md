@@ -24,6 +24,18 @@ The ESP32 projects open immediately. Projects with an RP2040 ask for the
 in the source, page or wasm. A project that needs it explains why it cannot open
 until a file is chosen.
 
+## Your own KiCad board
+
+Drop the project's folder on the page, or choose the `.kicad_pcb` file (KiCad 8
+or newer) and the compiled program. The board is drawn from its copper, front
+and back; LEDs shine, and buttons, switches and knobs work with mouse and keys.
+
+A board file does not say where power comes in. A part called `BT1` becomes a
+battery; otherwise the net `VBUS`, or the rail with the highest voltage in its
+name, gets a supply. The page shows the choice above the board and changes it.
+If one chip can run programs, it gets the program. For anything else add a
+`project.json`, described under "Projects" below.
+
 ## Your own Wokwi project
 
 Drop the project's folder on the page, or choose its files: `diagram.json` and

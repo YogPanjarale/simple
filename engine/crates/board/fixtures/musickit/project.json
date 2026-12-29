@@ -1,0 +1,12 @@
+{
+  "board": "music-kit.kicad_pcb",
+  "parts": {
+    "J1": { "kind": "source", "v": 5, "r": 0.1, "pins": { "1": "-", "2": "+" } },
+    "PAM1": { "kind": "PAM8403-Module" },
+    "J12": { "kind": "speaker", "ohm": 8, "w": 0.5 },
+    "J3": { "kind": "jumper", "closed": 1 },
+    "J5": { "kind": "touchpads" },
+    "LED1": { "kind": "WS2812-Strip-7" },
+    "U3": { "pullup": 4700 }
+  }
+}

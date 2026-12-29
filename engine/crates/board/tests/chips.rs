@@ -402,3 +402,55 @@ U2 script: 3V3=3V3 GND=GND";
     assert!(session.command(&send).unwrap_err().contains("no USB serial port"));
     no_errors(&session);
 }
+
+/// The pull-up at GPIO9 is on from the start, but an ESP32-C3 without power has nothing to pull with.
+#[test]
+fn a_chip_without_power_does_not_feed_the_board() {
+    let text = "U1 ESP32-C3: VDD=3V3 GND=GND CHIP_EN=EN GPIO9=BOOT\n\
+                R1 10k: 3V3 BOOT\nR2 10k: 3V3 EN\nC1 10uF: 3V3 GND\n\
+                V1 3.3V Symbol=Simulation_SPICE:VDC: 1=IN 2=GND\nSW1 SW_SPST Symbol=Switch:SW_SPST: 1=IN 2=3V3";
+    let files = [("board.txt".to_string(), text.as_bytes().to_vec())];
+    let mut session = Session::open(&files, &board::chips::registry).unwrap();
+    session.run(0.001).unwrap();
+    assert!(session.board.net_volts("3V3").unwrap().abs() < 1e-3);
+    session
+        .command(&serde_json::json!({"part": "SW1", "do": "press"}))
+        .unwrap();
+    session.run(0.02).unwrap();
+    assert!(session.board.net_volts("BOOT").unwrap() > 3.2);
+}
+
+/// Text goes both ways through the USB converter of a development board, over its real pads.
+#[test]
+fn a_development_board_talks_over_its_usb_converter() {
+    let text = "V1 5V Symbol=Simulation_SPICE:VDC: 1=5V 2=GND\nU1 ESP32-DevKitC: 5V=5V GND=GND";
+    let files = [("board.txt".to_string(), text.as_bytes().to_vec())];
+    let mut session = Session::open(&files, &board::chips::registry).unwrap();
+    let program = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../esp/fixtures/hello-esp32.bin")).unwrap();
+    session.board.load("U1.MCU", &elf::raw(&program, 0)).unwrap();
+    session.run(1.0).unwrap();
+    let said: String = session.board.console.iter().map(|line| line.text.as_str()).collect();
+    assert!(said.contains("Hello world!"), "{said}");
+    let rxd = session
+        .board
+        .design
+        .nodes
+        .iter()
+        .position(|node| node.name == "U1.IO3")
+        .unwrap();
+    session
+        .command(&json!({"part": "U1.UART", "do": "send", "text": "@"}))
+        .unwrap();
+    // 0x40 at 115200 baud: a start bit and six zeros of 8.68 us each, then a one.
+    let mut levels = Vec::new();
+    for _ in 0..10 {
+        session.run(4.34e-6).unwrap();
+        levels.push(session.board.volts(rxd) > 1.65);
+        session.run(4.34e-6).unwrap();
+    }
+    assert_eq!(
+        levels,
+        [false, false, false, false, false, false, false, true, false, true]
+    );
+    no_errors(&session);
+}

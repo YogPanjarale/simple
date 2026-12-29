@@ -11,11 +11,14 @@ const SOURCE = /\.(ino|c|cpp|cc|h|hpp|s|py|rs|go|zig)$|platformio\.ini$|CMakeLis
 /** Pieces of a flash image that are not the program. */
 const PIECE = /bootloader|partition|boot_app0|ota_data|\/boot\./i;
 
+/** KiCad's boards, without the copies it saves on its own. */
+const BOARD = /(^|\/)(?!_autosave-)[^/]*\.kicad_pcb$/i;
+
 const base = name => name.replaceAll('\\', '/').split('/').pop();
 const text = file => new TextDecoder().decode(file.bytes);
 
 /** Files worth keeping when a whole folder is dropped. */
-export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json)$/.test(name) || /\.zip$/i.test(name);
+export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json)$/.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
 
 /** The program named in wokwi.toml: `firmware = 'build/app.bin'`, or null. */
 export function tomlFirmware(toml) {
@@ -72,6 +75,19 @@ export function pickFiles(files) {
   const rank = f => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.elf$/i].findIndex(form => form.test(f.name));
   programs = [...programs].sort((a, b) => rank(a) - rank(b));
   return give(programs[0]);
+}
+
+/**
+ * The files of a KiCad project that the engine needs, or null if there is no board among them.
+ * A program may be missing: the circuit runs without it.
+ */
+export function pickBoard(files) {
+  const board = files.find(f => BOARD.test(f.name));
+  if (!board) return null;
+  const settings = files.find(f => base(f.name) === 'project.json');
+  const programs = files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name));
+  const others = files.filter(f => f !== board && BOARD.test(f.name));
+  return { files: [board, ...others, settings, ...programs].filter(Boolean), settings, programs, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
 }
 
 export const needsRom = diagram => diagram.parts.some(part => part.type === 'wokwi-pi-pico');

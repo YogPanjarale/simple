@@ -17,6 +17,7 @@ pub mod sound;
 mod spi;
 mod st7920;
 mod stepper;
+mod terminal;
 mod tmc2209;
 mod transceiver;
 
@@ -287,6 +288,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| st7920::make(spec, part))
         .or_else(|| sd::make(spec, part))
         .or_else(|| stepper::make(spec, part))
+        .or_else(|| terminal::make(spec, part))
         .or_else(|| tmc2209::make(spec, part))
         .or_else(|| transceiver::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?

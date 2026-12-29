@@ -3,8 +3,10 @@
 use board::Session;
 use serde_json::{json, Value};
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 mod abi;
+mod kicad;
 mod load;
 mod wokwi;
 
@@ -26,11 +28,14 @@ pub struct Engine {
     next_finding: u64,
     /// For the page: what became of an imported diagram.
     imported: Value,
+    /// For the page: how a KiCad board looks.
+    pcb: Value,
 }
 
 impl Engine {
     pub fn open(mut project: Project) -> Result<Self, String> {
         let imported = wokwi::translate(&mut project.files)?;
+        let copper = kicad::read(&project.files)?;
         let rom = project.rom.as_deref().unwrap_or_default();
         let trouble = RefCell::new(None);
         let registry = |name: &str| {
@@ -39,17 +44,25 @@ impl Engine {
                 .ok()
                 .flatten()
         };
-        let session = Session::open(&project.files, &registry);
-        // The board only knows that a chip is missing; the reason matters more.
-        if let Some(error) = trouble.take() {
-            return Err(error);
+        let open = |files: &[(String, Vec<u8>)]| {
+            let session = Session::open(files, &registry);
+            // The board only knows that a chip is missing; the reason matters more.
+            trouble.take().map_or(session, Err)
+        };
+        let mut session = open(&project.files)?;
+        let mut pcb = Value::Null;
+        if let Some(copper) = copper {
+            if kicad::complete(&session, &mut project.files)? {
+                session = open(&project.files)?;
+            }
+            pcb = kicad::look(&copper, &session, &project.files);
         }
-        let mut session = session?;
         load::prepare(&mut session, &project.files)?;
         Ok(Self {
             session,
             next_finding: 0,
             imported,
+            pcb,
         })
     }
 
@@ -57,6 +70,9 @@ impl Engine {
         let mut describe = self.session.describe();
         if !self.imported.is_null() {
             describe["imported"] = self.imported.clone();
+        }
+        if !self.pcb.is_null() {
+            describe["pcb"] = self.pcb.clone();
         }
         describe
     }
@@ -105,6 +121,9 @@ impl Engine {
         }
         if let Some(findings) = snapshot["findings"].as_array_mut() {
             findings.retain(|finding| finding["code"] != "console");
+            // A chip with several supply pins reports each of them in the same words.
+            let mut seen = HashSet::new();
+            findings.retain(|finding| seen.insert(finding["message"].to_string()));
             for finding in findings {
                 finding["id"] = json!(self.next_finding);
                 self.next_finding += 1;

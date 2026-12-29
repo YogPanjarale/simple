@@ -7,6 +7,8 @@ pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+// Not every test file opens one of these.
+#[allow(dead_code)]
 pub fn project(id: &str) -> Project {
     let directory = root().join("projects").join(id);
     let firmware = match id {

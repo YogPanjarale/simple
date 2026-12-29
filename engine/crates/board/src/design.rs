@@ -1,5 +1,6 @@
 //! Parts, pins and electrical nodes, from text or from physical copper.
 
+use crate::stray;
 use copper::{Copper, Item};
 use std::collections::{BTreeMap, HashMap};
 
@@ -55,6 +56,8 @@ impl CopperLayout {
 pub struct Node {
     pub name: String,
     pub pins: usize,
+    /// Capacitance of its copper to its surroundings.
+    pub farads: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -234,6 +237,7 @@ impl Design {
                     .find(|(_, items)| items.contains(&Item::Track(index)))
                     .map(|(island, _)| islands[&island])
                     .unwrap_or(0);
+                design.nodes[node].farads += stray::track(board, track);
                 CopperTrack {
                     node,
                     width: track.width as f64 * 1e-6,
@@ -283,6 +287,7 @@ impl Design {
                 }
                 let node = islands[&island];
                 design.nodes[node].pins += 1;
+                design.nodes[node].farads += stray::pad(board, pad);
                 pads.push(pad_index);
                 part.pins.push(Pin {
                     number: pad.number.clone(),
@@ -313,7 +318,10 @@ impl Design {
     }
 
     fn fresh(&mut self, name: String) -> NodeId {
-        self.nodes.push(Node { name, pins: 0 });
+        self.nodes.push(Node {
+            name,
+            ..Node::default()
+        });
         self.nodes.len() - 1
     }
 

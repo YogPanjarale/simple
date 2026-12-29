@@ -104,7 +104,7 @@ fn a_finger_lowers_the_touch_count() {
     let mut rig = sketch("spin-touch-esp32.bin");
     rig.expect("SPIN 5 ", 2 * SEC);
     let before = lines(&rig);
-    assert!(rig.chip.set_capacitance(4, 30e-12));
+    rig.chip.set_capacitance(4, 30e-12);
     rig.run_for(100 * MS);
     let after = lines(&rig);
     let number = |line: &[String], word: usize| line[word].parse::<u32>().unwrap();

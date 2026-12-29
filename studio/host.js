@@ -110,7 +110,7 @@ export function createHost({ makeEngine, post, now, every, cancel }) {
           send('state', { running: false });
           break;
         case 'command':
-          engine.command({ part: message.part, do: message.do, value: message.value });
+          engine.command({ part: message.part, do: message.do, value: message.value, text: message.do === 'send' ? message.value : undefined });
           send('snapshot', ...look());
           break;
         case 'snapshot':

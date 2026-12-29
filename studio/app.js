@@ -4,7 +4,8 @@ import { PROJECTS, missing } from './projects.js';
 import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
 import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
-import { needsRom, pickFiles, wanted } from './wokwi.js';
+import { drawPcb, supplyOf, withSupply } from './pcb.js';
+import { needsRom, pickBoard, pickFiles, wanted } from './wokwi.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, text, parent) => {
@@ -26,6 +27,10 @@ let describe = { parts: [] };
 let chosen = null, loaded = null, rom = null, open = false, running = false;
 /** The Wokwi drawing on screen: `diagram`, `bench` and the board's names of its parts. */
 let imported = null;
+/** Shows the state of the KiCad board on screen, and which side it is seen from. */
+let updatePcb = null, back = false;
+/** Pictures of the displays, for when the board is turned over. */
+let pictures = new Map();
 /** Files the person gave, so that a forgotten one can be added later. */
 let given = [];
 const drawn = new Map(), canvases = new Map(), serialBoxes = new Map(), findingItems = new Map();
@@ -70,7 +75,10 @@ function clear() {
   $('error').hidden = true;
   $('text-section').hidden = true;
   $('note-section').hidden = true;
-  $('circuit').classList.remove('bench');
+  $('circuit').classList.remove('bench', 'kicad');
+  $('board-bar').hidden = true;
+  updatePcb = null;
+  pictures = new Map();
   for (const id of ['t-simulated', 't-real', 't-speed']) $(id).textContent = '-';
 }
 
@@ -110,6 +118,7 @@ async function choose(project) {
       }
       files = [drawing, program];
     }
+    if (project.kicad) files = pickBoard(files).files;
     const why = missing(project, rom);
     if (why) {
       setRunning(false, why);
@@ -135,13 +144,44 @@ function showBench() {
   imported.bench = drawBench(svg, imported.diagram, act);
 }
 
+function showPcb() {
+  const { pcb } = describe;
+  const svg = $('circuit');
+  svg.classList.add('kicad');
+  updatePcb = drawPcb(svg, pcb, view.parts, back, (name, action, value) => { if (open) engine.command(name, action, value); });
+  updatePcb(view.parts, [...pictures.values()]);
+  $('board-bar').hidden = false;
+  $('turn').textContent = back ? 'Show the front' : 'Show the back';
+  const supply = supplyOf(pcb.settings);
+  $('supply-net').replaceChildren(new Option('its own battery or socket', ''), ...pcb.nets.map(net => new Option(net, net)));
+  $('supply-net').value = supply?.net ?? '';
+  $('supply-volts').value = supply?.volts ?? 5;
+  $('supply-volts').disabled = !supply;
+}
+
+/** Opens the same board again with power at another place. */
+function supply() {
+  const net = $('supply-net').value, volts = Number($('supply-volts').value);
+  if (!open || !describe.pcb || !Number.isFinite(volts)) return;
+  const bytes = new TextEncoder().encode(JSON.stringify(withSupply(describe.pcb.settings, net, volts), null, 2));
+  const project = { ...chosen, given: [{ name: 'project.json', bytes }, ...chosen.given.filter(file => file.name.split('/').pop() !== 'project.json')] };
+  given = project.given;
+  choose(project);
+}
+
 /** Opens what was chosen or dropped; files given before stay unless a new diagram came. */
 function take(files) {
   if (!files.length) return;
-  const fresh = files.some(file => file.name.split('/').pop() === 'diagram.json');
+  const fresh = files.some(file => file.name.split('/').pop() === 'diagram.json') || pickBoard(files);
   given = fresh ? files : [...files, ...given.filter(old => !files.some(file => file.name === old.name))];
-  const { diagram } = pickFiles(given);
+  const board = pickBoard(given);
+  const { diagram } = board ? {} : pickFiles(given);
   $('own-files').textContent = given.map(file => file.name.split('/').pop()).join(', ');
+  if (board) {
+    back = false;
+    choose({ id: 'own', name: 'This board', given, kicad: true, needsRom: board.needsRom });
+    return;
+  }
   choose({ id: 'own', name: 'This project', given, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
 }
 
@@ -211,6 +251,14 @@ function build(snapshot) {
     for (const words of describe.imported.notes) addFinding(words, { severity: 'Note', text: words, where: '' });
     return;
   }
+  if (describe.pcb) {
+    showPcb();
+    const { settings, chips, cut_off_at: line } = describe.pcb;
+    if (chips.length && !settings?.firmware) addFinding('program', { severity: 'Note', text: `${chips.join(', ')} has no program yet. Add the compiled .bin, .elf or .uf2 file.`, where: '' });
+    if (line) addFinding('cut', { severity: 'Warning', text: `The board file ends early: from line ${line} on it was not read.`, where: '' });
+    for (const words of gaps(describe)) addFinding(words, { severity: 'Note', text: words, where: '' }, 'notes');
+    return;
+  }
   const plan = layout(describe);
   const svg = $('circuit');
   svg.setAttribute('viewBox', `0 0 ${plan.width} ${plan.height}`);
@@ -250,6 +298,21 @@ function build(snapshot) {
     draw('text', { class: 'small', x: tag.x + 8 * out, y: tag.y + 4, 'text-anchor': tag.side ? 'start' : 'end' }, svg, tag.text);
   }
   for (const words of gaps(describe)) addFinding(words, { severity: 'Note', text: words, where: '' });
+}
+
+/** A line to send to the program, as the serial monitor of a computer does. */
+function typeInto(part) {
+  const form = make('form', '', $('serial'));
+  form.className = 'send';
+  const input = make('input', '', form);
+  input.setAttribute('aria-label', `Text for ${part}`);
+  input.placeholder = 'Type and press Enter';
+  make('button', 'Send', form);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (open) engine.command(part, 'send', `${input.value}\n`);
+    input.value = '';
+  });
 }
 
 /** `list` is `notes` for remarks of the engine about registers and the like: folded away. */
@@ -301,6 +364,8 @@ function show({ snapshot, screens, pace }) {
     }
   }
   screens.forEach(paint);
+  for (const screen of screens) pictures.set(screen.part, screen);
+  updatePcb?.(view.parts, screens);
   if (imported && open) {
     const { names } = describe.imported;
     for (const [id, update] of imported.bench.updates) {
@@ -317,6 +382,7 @@ function show({ snapshot, screens, pace }) {
       make('h3', key, $('serial'));
       box = make('pre', '', $('serial'));
       box.tabIndex = 0;
+      if (key.endsWith(' console')) typeInto(key.slice(0, -' console'.length));
       serialBoxes.set(key, box);
     }
     // Follow the end only while the reader is there.
@@ -388,6 +454,8 @@ $('rom-file').addEventListener('change', async event => {
   rom = file ? new Uint8Array(await file.arrayBuffer()) : null;
   if (chosen) choose(chosen);
 });
+$('turn').addEventListener('click', () => { back = !back; if (describe.pcb) showPcb(); });
+for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change', supply);
 $('run').addEventListener('click', () => { engine.run(); $('pause').disabled = false; $('pause').focus(); });
 $('pause').addEventListener('click', () => { engine.pause(); $('run').disabled = false; $('run').focus(); });
 $('reset').addEventListener('click', () => {

@@ -5,6 +5,7 @@ use board::{Session, chips};
 use serde_json::{Value, json};
 
 const BOARD: &str = include_str!("../fixtures/musickit/music-kit.kicad_pcb");
+const SETTINGS: &str = include_str!("../fixtures/musickit/project.json");
 
 /// What plugs into the connectors is not in the board file: 5 V at J1, the
 /// amplifier module, a speaker of 8 ohm, the strip of LEDs, and the cap on J3.
@@ -13,15 +14,11 @@ fn kit(supply: f64, more: &[(&str, Value)]) -> Session {
 }
 
 fn kit_on(copper: &str, supply: f64, more: &[(&str, Value)]) -> Session {
-    let mut settings = json!({"board": "music-kit.kicad_pcb", "parts": {
-        "J1": {"kind": "source", "v": supply, "r": 0.1, "pins": {"1": "-", "2": "+"}},
-        "PAM1": {"kind": "PAM8403-Module"},
-        "J12": {"kind": "speaker", "ohm": 8, "w": 0.5},
-        "J3": {"kind": "jumper", "closed": 1},
-        "J5": {"kind": "touchpads"},
-        "LED1": {"kind": "WS2812-Strip-7"},
-        "U2.MCU": {"kind": "mcu", "chip": "script", "script": "amps 0.05\nin 4\nin 14"},
-    }});
+    let mut settings: Value = serde_json::from_str(SETTINGS).unwrap();
+    settings["parts"]["J1"]["v"] = json!(supply);
+    // Without the kit's own program a script keeps its chip busy.
+    let script = "amps 0.05\nin 4\nin 14";
+    settings["parts"]["U2.MCU"] = json!({"kind": "mcu", "chip": "script", "script": script});
     for (part, value) in more {
         settings["parts"][part] = value.clone();
     }
@@ -56,8 +53,8 @@ fn every_part_has_a_model() {
         .filter(|part| part["status"] == "not simulated")
         .map(|part| part["id"].as_str().unwrap().to_string())
         .collect();
-    // The converter to USB talks only to a computer.
-    assert_eq!(missing, ["U2.UART"]);
+    assert!(missing.is_empty(), "{missing:?}");
+    assert!(!has(&session, "i2c-no-pullup"), "{:?}", session.board.findings);
 }
 
 /// JP4, closed as the board comes, feeds the module past the switch, and the
@@ -112,4 +109,89 @@ fn a_note_reaches_the_speaker() {
         .command(&json!({"part": "J5", "do": "touch", "value": "S1"}))
         .unwrap();
     assert_eq!(session.states()["J5"]["touched"], json!(["S1"]));
+}
+
+// The kit's own program is an Arduino build with code under the LGPL. The tests take it from the
+// folder that the variable `MUSICKIT` names and are skipped without it.
+
+/// The kit with its program, switched on and past its start tune.
+fn playing(program: &str) -> Option<Session> {
+    let Some(folder) = std::env::var("MUSICKIT").ok().filter(|folder| !folder.is_empty()) else {
+        eprintln!("skipped: needs the folder with the kit's program in the variable MUSICKIT");
+        return None;
+    };
+    let program = std::fs::read(format!("{folder}/{program}.bin")).unwrap();
+    let mut session = kit(5.0, &[("U2.MCU", json!({}))]);
+    session.board.load("U2.MCU", &silicon::elf::raw(&program, 0)).unwrap();
+    switch(&mut session, 12);
+    session.run(6.8).unwrap();
+    let text = said(&mut session);
+    assert!(
+        text.contains("Ready - Capacitive mode.") && !text.contains("touch pad"),
+        "{text}"
+    );
+    Some(session)
+}
+
+fn said(session: &mut Session) -> String {
+    let snapshot = session.snapshot();
+    let lines = snapshot["serial"].as_array().unwrap().iter();
+    lines.filter_map(|line| line["text"].as_str()).collect()
+}
+
+fn act(session: &mut Session, part: &str, name: &str, value: Value) {
+    session
+        .command(&json!({"part": part, "do": name, "value": value}))
+        .unwrap();
+}
+
+/// The menu of the kit: one step of the knob, a press, another step.
+fn chosen(session: &mut Session) -> String {
+    act(session, "ENC1", "turn", json!(1));
+    session.run(0.15).unwrap();
+    act(session, "ENC1", "press", Value::Null);
+    session.run(0.1).unwrap();
+    act(session, "ENC1", "release", Value::Null);
+    session.run(0.2).unwrap();
+    act(session, "ENC1", "turn", json!(1));
+    session.run(0.15).unwrap();
+    said(session).trim().to_string()
+}
+
+/// A finger on the first pad: the text, the note at the speaker and the LED beside it. Then the
+/// knob: the board has its contacts the other way round than the program thinks, so the menu goes
+/// from its first line to the last.
+#[test]
+fn a_finger_plays_and_the_knob_runs_backwards() {
+    let Some(mut session) = playing("musickit") else { return };
+    act(&mut session, "J5", "touch", json!("S1"));
+    session.run(0.1).unwrap();
+    let led = session.states()["LED1.D1"]["rgb"].clone();
+    let from = session.sound("J12", 0).unwrap();
+    session.run(0.1).unwrap();
+    act(&mut session, "J5", "release", json!("S1"));
+    session.run(0.3).unwrap();
+    let text = said(&mut session);
+    assert!(text.contains("touch pad1  261.6 Hz"), "{text}");
+    // Turquoise, whitened by the touch.
+    assert!(led[0].as_u64() < led[1].as_u64() && led[2].as_u64() > Some(60), "{led}");
+    let (rate, _, samples) = session.sound("J12", from.1 + from.2.len() as u64).unwrap();
+    let loudness = |cents: i32| {
+        let hertz = 261.63 * 2f64.powf(cents as f64 / 1200.0);
+        board::parts::sound::tone(&samples, rate as f64, hertz)
+    };
+    let best = (-60..=60).max_by(|a, b| loudness(*a).total_cmp(&loudness(*b))).unwrap();
+    // Its strings are half a sample too short: 20000 / (76 - 1/2) Hz is 21 cents high.
+    assert!((12..=45).contains(&best), "{best} cents");
+    session.run(0.5).unwrap();
+    assert_eq!(chosen(&mut session), "screen -> flipped 180");
+}
+
+/// The corrected program turns the menu the right way.
+#[test]
+fn the_corrected_program_turns_the_right_way() {
+    let Some(mut session) = playing("musickit-fixed") else {
+        return;
+    };
+    assert_eq!(chosen(&mut session), "voice -> Piano");
 }

@@ -224,6 +224,10 @@ pub enum Action {
         at: Ps,
     },
     Finding(Finding),
+    /// Text for the person at the computer.
+    Say(String),
+    /// A finger comes near a node, adding so many farads to ground, or leaves with none.
+    Touch(NodeId, f64),
     /// A command to another part: what a push rod or warm metal does, not a signal.
     Tell {
         part: String,
@@ -279,6 +283,14 @@ impl Context<'_> {
             id,
             at: self.t.saturating_add(delay),
         });
+    }
+
+    pub fn say(&mut self, text: String) {
+        self.actions.push(Action::Say(text));
+    }
+
+    pub fn touch(&mut self, node: NodeId, farads: f64) {
+        self.actions.push(Action::Touch(node, farads));
     }
 
     pub fn tell(&mut self, part: &str, name: &'static str, value: Value) {
