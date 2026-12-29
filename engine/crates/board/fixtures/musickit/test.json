@@ -1,0 +1,25 @@
+{
+  "name": "A finger plays C, the knob runs backwards, the switch does not switch off",
+  "steps": [
+    { "do": { "part": "SW1", "do": "set", "value": 12 } },
+    { "expect": {
+      "within": "7s",
+      "volts": { "VCC": [3.2, 3.4] },
+      "state": { "U3": { "on": true } },
+      "serial": { "U2.UART": "Ready - Capacitive mode." } } },
+    { "do": { "part": "J5", "do": "touch", "value": "S1" } },
+    { "expect": { "within": "200ms", "serial": { "U2.UART": "touch pad1  261.6 Hz" } } },
+    { "expect": { "within": "200ms", "state": { "J12": { "db": [40, 100] } } } },
+    { "do": { "part": "J5", "do": "release", "value": "S1" } },
+    { "wait": "500ms" },
+    { "do": { "part": "ENC1", "do": "turn", "value": 1 } },
+    { "wait": "150ms" },
+    { "tap": "ENC1" },
+    { "wait": "200ms" },
+    { "do": { "part": "ENC1", "do": "turn", "value": 1 } },
+    { "expect": { "within": "200ms", "serial": { "U2.UART": "screen -> flipped" } } },
+    { "do": { "part": "SW1", "do": "set", "value": 23 } },
+    { "wait": "500ms" },
+    { "expect": { "volts": { "VCC": [3.2, 3.4] } } }
+  ]
+}

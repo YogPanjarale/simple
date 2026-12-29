@@ -17,7 +17,8 @@
 //! ```
 //!
 //! `press`, `release` and `tap` take a part or a list of them, `do` and `fault` any command of
-//! `Session::command`, `findings` also a list of codes. `within` keeps looking that long.
+//! `Session::command`, `findings` also a list of codes. `"screen": {"M1": {"lit": [0.01, 0.5],
+//! "at": [0, 0, 128, 64]}}` is the share of lit pixels in a part of a display. `within` keeps looking that long.
 
 use crate::faults::{describe, seconds};
 use crate::session::{Session, text};
@@ -33,83 +34,145 @@ const LOOK: Ps = MS;
 /// How long a finger stays on a button, in seconds.
 const TAP: f64 = 0.06;
 
+/// Runs the whole script.
 pub fn run(session: &mut Session, script: &Value) -> Result<Value, String> {
-    let steps = script["steps"].as_array().ok_or("a test script needs steps")?;
-    let mut seen = Seen::default();
-    let mut done = Vec::new();
-    let mut passed = true;
-    for step in steps {
-        let (what, argument) = step
-            .as_object()
-            .and_then(|step| step.iter().next())
-            .ok_or_else(|| format!("step {step} should be one word with its value"))?;
-        let mut why = Vec::new();
-        match what.as_str() {
-            "wait" => session.run(seconds(argument).ok_or_else(|| format!("wait: {argument} is no time"))?)?,
-            "press" | "release" => each(session, argument, what)?,
-            "tap" => {
-                each(session, argument, "press")?;
-                session.run(TAP)?;
-                each(session, argument, "release")?;
-            }
-            "set" => {
-                for (part, values) in argument.as_object().into_iter().flatten() {
-                    for (name, value) in values.as_object().into_iter().flatten() {
-                        session.command(&json!({ "part": part, "do": name, "value": value }))?;
-                    }
-                }
-            }
-            "send" => {
-                for (part, text) in argument.as_object().into_iter().flatten() {
-                    session.command(&json!({ "part": part, "do": "send", "text": text }))?;
-                }
-            }
-            "do" | "fault" => {
-                let commands = argument.as_array().cloned().unwrap_or_else(|| vec![argument.clone()]);
-                for mut command in commands {
-                    if what == "fault" {
-                        command["do"] = json!("fault");
-                    }
-                    session.command(&command)?;
-                }
-            }
-            "expect" => {
-                let within = seconds(&argument["within"]).unwrap_or(0.0);
-                let end = session.board.t + (within * 1e12) as Ps;
-                loop {
-                    why = seen.look(session, argument)?;
-                    if why.is_empty() || session.board.t >= end {
-                        break;
-                    }
-                    session.board.run(end.min(session.board.t + LOOK))?;
-                }
-                if why.is_empty() {
-                    seen.accept();
-                }
-            }
-            // Fault campaigns end here; a single run goes on.
-            "stop" => {}
-            word => return Err(format!("unknown step {word:?}")),
-        }
-        passed &= why.is_empty();
-        done.push(json!({
-            "step": step,
-            "t": session.board.t as f64 * 1e-12,
-            "ok": why.is_empty(),
-            "why": why,
-        }));
-        if !passed && script["go_on"] != json!(true) {
-            break;
-        }
+    let mut play = Play::new(script)?;
+    play.run(session, Ps::MAX)?;
+    Ok(play.result(session))
+}
+
+/// A script on its way, for a page that shows the board while it plays.
+pub struct Play {
+    script: Value,
+    /// What became of the steps so far.
+    done: Vec<Value>,
+    passed: bool,
+    seen: Seen,
+    /// When the step that has begun ends, or an expectation gives up.
+    end: Option<Ps>,
+}
+
+impl Play {
+    pub fn new(script: &Value) -> Result<Self, String> {
+        script["steps"].as_array().ok_or("a test script needs steps")?;
+        Ok(Self {
+            script: script.clone(),
+            done: Vec::new(),
+            passed: true,
+            seen: Seen::default(),
+            end: None,
+        })
     }
-    let codes: BTreeSet<_> = warnings(session).into_iter().map(|(code, _)| code).collect();
-    Ok(json!({
-        "name": script["name"],
-        "passed": passed,
-        "t": session.board.t as f64 * 1e-12,
-        "steps": done,
-        "findings": codes,
-    }))
+
+    pub fn finished(&self) -> bool {
+        self.done.len() == self.steps().len() || (!self.passed && self.script["go_on"] != json!(true))
+    }
+
+    fn steps(&self) -> &[Value] {
+        self.script["steps"].as_array().map_or(&[], Vec::as_slice)
+    }
+
+    /// Goes on until this time of the board or the end of the script, whatever comes first.
+    pub fn run(&mut self, session: &mut Session, until: Ps) -> Result<(), String> {
+        while !self.finished() {
+            let step = self.steps()[self.done.len()].clone();
+            let (what, argument) = step
+                .as_object()
+                .and_then(|step| step.iter().next())
+                .ok_or_else(|| format!("step {step} should be one word with its value"))?;
+            let end = match self.end {
+                Some(end) => end,
+                None => session.board.t.saturating_add(begin(session, what, argument)?),
+            };
+            self.end = Some(end);
+            let mut why = Vec::new();
+            if what == "expect" {
+                why = self.seen.look(session, argument)?;
+                if why.is_empty() {
+                    self.seen.accept();
+                } else if session.board.t < end {
+                    if session.board.t >= until {
+                        return Ok(());
+                    }
+                    session.board.run(end.min(until).min(session.board.t + LOOK))?;
+                    continue;
+                }
+            } else {
+                if session.board.t < end {
+                    session.board.run(end.min(until))?;
+                }
+                if session.board.t < end {
+                    return Ok(());
+                }
+                if what == "tap" {
+                    each(session, argument, "release")?;
+                }
+            }
+            self.end = None;
+            self.passed &= why.is_empty();
+            self.done.push(json!({
+                "step": step,
+                "t": session.board.t as f64 * 1e-12,
+                "ok": why.is_empty(),
+                "why": why,
+            }));
+        }
+        Ok(())
+    }
+
+    pub fn result(&self, session: &Session) -> Value {
+        let codes: BTreeSet<_> = warnings(session).into_iter().map(|(code, _)| code).collect();
+        json!({
+            "name": self.script["name"],
+            "finished": self.finished(),
+            "passed": self.passed,
+            "t": session.board.t as f64 * 1e-12,
+            "steps": self.done,
+            "findings": codes,
+        })
+    }
+}
+
+/// Does what a step says and returns how long it lasts at most.
+fn begin(session: &mut Session, what: &str, argument: &Value) -> Result<Ps, String> {
+    let mut lasts = 0.0;
+    match what {
+        "wait" => lasts = seconds(argument).ok_or_else(|| format!("wait: {argument} is no time"))?,
+        "expect" => lasts = seconds(&argument["within"]).unwrap_or(0.0),
+        "press" | "release" => each(session, argument, what)?,
+        "tap" => {
+            each(session, argument, "press")?;
+            lasts = TAP;
+        }
+        "set" => {
+            for (part, values) in argument.as_object().into_iter().flatten() {
+                for (name, value) in values.as_object().into_iter().flatten() {
+                    session.command(&json!({ "part": part, "do": name, "value": value }))?;
+                }
+            }
+        }
+        "send" => {
+            for (part, text) in argument.as_object().into_iter().flatten() {
+                session.command(&json!({ "part": part, "do": "send", "text": text }))?;
+            }
+        }
+        "do" | "fault" => {
+            let commands = argument.as_array().cloned().unwrap_or_else(|| vec![argument.clone()]);
+            for mut command in commands {
+                if what == "fault" {
+                    command["do"] = json!("fault");
+                }
+                session.command(&command)?;
+            }
+        }
+        // Fault campaigns end here; a single run goes on.
+        "stop" => {}
+        word => return Err(format!("unknown step {word:?}")),
+    }
+    if !lasts.is_finite() || lasts < 0.0 {
+        return Err(format!("{what}: {lasts} s is no length of time"));
+    }
+    Ok((lasts * 1e12) as Ps)
 }
 
 fn each(session: &mut Session, parts: &Value, what: &str) -> Result<(), String> {
@@ -142,6 +205,21 @@ fn fits(want: &Value, number: f64) -> bool {
             .as_f64()
             .is_some_and(|want| (number - want).abs() <= 0.01 * want.abs()),
     }
+}
+
+/// Share of the pixels that are lit in `[x, y, width, height]`, or in the whole picture.
+fn lit(picture: &Value, at: &Value) -> Option<f64> {
+    let rows = picture.as_array()?;
+    let side = |index: usize, all: usize| at.get(index).and_then(Value::as_u64).map_or(all, |side| side as usize);
+    let (x, y, height) = (side(0, 0), side(1, 0), side(3, rows.len()));
+    let (mut all, mut lit) = (0, 0);
+    for row in rows.iter().skip(y).take(height) {
+        for pixel in row.as_str()?.chars().skip(x).take(side(2, usize::MAX)) {
+            all += 1;
+            lit += (pixel == '#') as usize;
+        }
+    }
+    (all > 0).then(|| lit as f64 / all as f64)
 }
 
 /// Every key of `want` is in `have` with a fitting value.
@@ -203,6 +281,19 @@ impl Seen {
                         }
                         if !matches(want, &have[part]) {
                             why.push(format!("{part} is {}, not {want}", have[part]));
+                        }
+                    }
+                }
+                "screen" => {
+                    let states = session.states();
+                    for (part, want) in list() {
+                        if states[part]["kind"] != "display" {
+                            return Err(format!("expect: {part} is no display"));
+                        }
+                        // Without power it has no picture.
+                        let shown = lit(&states[part]["picture"], &want["at"]).unwrap_or(0.0);
+                        if !fits(&want["lit"], shown) {
+                            why.push(format!("{part}: {:.1} % of the pixels are lit", 100.0 * shown));
                         }
                     }
                 }

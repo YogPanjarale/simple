@@ -36,6 +36,11 @@ name, gets a supply. The page shows the choice above the board and changes it.
 If one chip can run programs, it gets the program. For anything else add a
 `project.json`, described under "Projects" below.
 
+A `test.json` in the folder is a run-through: steps like "press SW1" and "the
+display shows something within 1 s". The page lists them, plays them on a fresh
+board and marks each one. How to write one is explained at the top of
+`engine/crates/board/src/script.rs`; `fixtures/musickit` there has an example.
+
 ## Your own Wokwi project
 
 Drop the project's folder on the page, or choose its files: `diagram.json` and
