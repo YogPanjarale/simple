@@ -307,6 +307,7 @@ impl Device for Ssd1306 {
         let supply = build.pin("VCC|VDD|VIN|VBAT");
         let ground = build.pin("GND|VSS");
         (self.supply, self.ground) = (supply, ground);
+        build.leak(supply, ground);
         self.supply_current = build.add(ElementDef::Resistor {
             a: supply,
             b: ground,

@@ -186,7 +186,19 @@ impl Build<'_> {
         });
     }
 
+    /// A part that is off still leaks a little (own choice, far below any data sheet's current).
+    /// Without this a ground pin with a broken joint stays at 0 V while the part is off, so the
+    /// part starts, pulls that pin up, stops, and so on for ever at one moment.
+    pub fn leak(&mut self, vdd: NodeId, gnd: NodeId) {
+        self.add(ElementDef::Resistor {
+            a: vdd,
+            b: gnd,
+            ohms: 10e6,
+        });
+    }
+
     pub fn power(&mut self, vdd: NodeId, gnd: NodeId, min: f64, max: f64, source: String) {
+        self.leak(vdd, gnd);
         self.supplies.push(SupplyLimit {
             part: self.part,
             vdd,
