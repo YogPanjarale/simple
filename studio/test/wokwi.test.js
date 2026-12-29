@@ -236,3 +236,70 @@ test('characters are made of dots, and only changed cells are drawn again', () =
   update({ state: { ...state, on: false } });
   assert.equal(drawnAgain, 14);
 }));
+
+const MODULES = ['analog-joystick', 'ky-040', 'photoresistor-sensor', 'ntc-temperature-sensor', 'pir-motion-sensor', 'relay-module', '74hc595', 'dip-switch-8', 'led-bar-graph', 'rgb-led', '7segment', 'led-ring'].map(name => `wokwi-${name}`);
+
+test('modules: every pin has a place on its part, and all can be drawn without a state', () => withDocument(() => {
+  for (const attrs of [{}, { digits: '4', pixels: '60' }]) {
+    for (const part of lay(MODULES.map((type, i) => ({ id: `p${i}`, type, attrs })))) {
+      assert.notEqual(part.shape, 'unknown', part.type);
+      for (const [name, [x, y]] of Object.entries(part.pins)) assert.ok(x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1], `${part.type} ${name}`);
+      SHAPES[part.shape](part, element('g'))({ state: {}, piece: () => ({}) });
+    }
+  }
+  const pins = digits => Object.keys(lay([{ id: 'n', type: 'wokwi-7segment', attrs: { digits } }])[0].pins).sort().join(' ');
+  const segments = 'A B C CLN', rest = 'DP E F G';
+  assert.equal(pins('1'), 'A B C COM COM.1 COM.2 D DP E F G');
+  for (const n of [2, 3, 4]) assert.equal(pins(String(n)), `${segments} D ${Array.from({ length: n }, (_, i) => `DIG${i + 1}`).join(' ')} ${rest}`);
+}));
+
+test('segments, pixels and colours light up by the piece they belong to', () => withDocument(() => {
+  const colours = (type, attrs, pieces) => {
+    const [part] = lay([{ id: 'p', type, attrs }]), g = element('g');
+    const update = SHAPES[part.shape](part, g), read = () => all(g).map(e => e.getAttribute('fill'));
+    update({ state: {}, piece: () => ({}) });
+    const dark = read();
+    update({ state: {}, piece: name => pieces[name] ?? {} });
+    return read().filter((fill, i) => fill !== dark[i]).length;
+  };
+  const lit = { kind: 'led', color: 'green', amps: 0.01, light: 0.5 };
+  assert.equal(colours('wokwi-7segment', { digits: '4' }, { '2A': lit, '4DP': lit }), 2);
+  assert.equal(colours('wokwi-led-bar-graph', {}, { 1: lit, 10: lit }), 2);
+  assert.equal(colours('wokwi-led-ring', { pixels: '8' }, { 3: { kind: 'rgb', rgb: [0, 0, 90] } }), 1);
+  assert.equal(colours('wokwi-rgb-led', {}, { B: { ...lit, color: 'blue' } }), 2, 'the body and its glow');
+}));
+
+test('hands on the modules', () => withDocument(() => {
+  globalThis.requestAnimationFrame = run => run();
+  try {
+    const sent = [], svg = element('svg');
+    const diagram = readDiagram(JSON.stringify({ connections: [], parts: [
+      { id: 'joy', type: 'wokwi-analog-joystick' }, { id: 'knob', type: 'wokwi-ky-040' }, { id: 'pir', type: 'wokwi-pir-motion-sensor' },
+      { id: 'dip', type: 'wokwi-dip-switch-8' }, { id: 'eye', type: 'wokwi-photoresistor-sensor', attrs: { lux: '20' } },
+    ] }));
+    const { updates, sliders } = drawBench(svg, diagram, (...command) => sent.push(command.filter(word => word !== undefined).join(' ')));
+    const took = () => sent.splice(0);
+    const find = label => all(svg).find(e => e.getAttribute('aria-label')?.startsWith(label));
+    const tap = label => { find(label).fire('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 }); find(label).fire('pointerup', { type: 'pointerup' }); return took(); };
+    assert.deepEqual(tap('knob, key right'), ['knob turn 1']);
+    assert.deepEqual(tap('knob, key left'), ['knob turn -1']);
+    assert.deepEqual(tap('knob, key knob'), ['knob press', 'knob release']);
+    assert.deepEqual(tap('pir, key move'), ['pir move']);
+    assert.deepEqual(tap('dip, key 3'), ['dip:3 set true']);
+    updates.get('dip')({ state: {}, piece: () => ({ closed: true }) });
+    assert.deepEqual(tap('dip, key 3'), ['dip:3 set false']);
+
+    // Up and to the left is the end at the supply; let go, it springs back.
+    const stick = find('joy');
+    stick.fire('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+    stick.fire('pointermove', { clientX: 0, clientY: 100 });
+    assert.deepEqual(took(), ['joy:x turn 1', 'joy:y turn 0.5']);
+    stick.fire('pointerup', { type: 'pointerup' });
+    assert.deepEqual(took(), ['joy:x turn 0.5', 'joy:y turn 0.5']);
+    stick.fire('keydown', { key: 'ArrowUp' });
+    stick.fire('keyup', { key: 'ArrowUp' });
+    stick.fire('keydown', { key: 'Enter' });
+    assert.deepEqual(took(), ['joy:x turn 0.5', 'joy:y turn 1', 'joy:x turn 0.5', 'joy:y turn 0.5', 'joy:button press']);
+    assert.deepEqual(sliders.map(s => `${s.id} ${s.do} ${s.value}`), ['eye lux 20']);
+  } finally { delete globalThis.requestAnimationFrame; }
+}));

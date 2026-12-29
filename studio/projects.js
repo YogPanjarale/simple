@@ -40,6 +40,15 @@ export const PROJECTS = [
     wokwi: true,
   },
   {
+    id: 'dial',
+    name: 'Dial and digits',
+    chip: 'ESP32-C3',
+    hint: 'Turn the knob with its arrows to change the number; press it for zero.',
+    files: ['projects/dial/diagram.json', 'projects/dial/wokwi.toml', 'projects/dial/dial.bin'],
+    needsRom: false,
+    wokwi: true,
+  },
+  {
     id: 'mistake',
     name: 'Find the mistake',
     chip: 'ESP32-C3',

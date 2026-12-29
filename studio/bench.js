@@ -38,14 +38,15 @@ export function drawBench(svg, diagram, act) {
       const given = Number.parseFloat(part.attrs[slider.attr]);
       sliders.push({ ...slider, id: part.id, value: Number.isFinite(given) ? given : slider.start });
     }
-    for (const { key, name } of update?.caps ?? []) {
+    for (const { key, name, send } of update?.caps ?? []) {
       key.classList.add('control');
       key.setAttribute('tabindex', '0');
       key.setAttribute('role', 'button');
       key.setAttribute('aria-pressed', 'false');
       key.setAttribute('aria-label', `${part.id}, key ${name}`);
-      momentary(key, down => act(part.id, down ? 'press' : 'release', name));
+      momentary(key, send ? down => send(down, act) : down => act(part.id, down ? 'press' : 'release', name));
     }
+    if (update?.stick) steer(update.stick, part, act);
     if (say[part.shape]) {
       operate(g, part, act);
       if (part.shape === 'button' && part.attrs.key) keys.set(String(part.attrs.key).toLowerCase(), part.id);
@@ -107,6 +108,69 @@ function momentary(g, send) {
   });
   g.addEventListener('keyup', event => { if (PRESS.includes(event.key)) hold(false); });
   g.addEventListener('contextmenu', event => event.preventDefault());
+}
+
+/** A stick that follows the mouse or a finger, springs back, and is a button when it is only tapped. */
+function steer(stick, part, act) {
+  stick.classList.add('control');
+  stick.setAttribute('tabindex', '0');
+  stick.setAttribute('role', 'button');
+  stick.setAttribute('aria-label', `${part.id}, joystick: arrow keys move it, Enter presses it`);
+  let start = null, moved = false, waiting = null;
+  const to = (x, y) => {
+    const first = waiting === null;
+    waiting = [x, y];
+    if (first) {
+      requestAnimationFrame(() => {
+        const [px, py] = waiting;
+        waiting = null;
+        // The left end and the upper end are at the supply.
+        act(`${part.id}:x`, 'turn', (1 - px) / 2);
+        act(`${part.id}:y`, 'turn', (1 - py) / 2);
+      });
+    }
+  };
+  const press = down => act(`${part.id}:button`, down ? 'press' : 'release');
+  stick.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    stick.focus();
+    stick.setPointerCapture(event.pointerId);
+    start = [event.clientX, event.clientY];
+    moved = false;
+  });
+  stick.addEventListener('pointermove', event => {
+    if (!start) return;
+    const [dx, dy] = [event.clientX - start[0], event.clientY - start[1]], length = Math.hypot(dx, dy);
+    if (length < 4 && !moved) return;
+    moved = true;
+    const reach = Math.max(1, length / 30);
+    to(dx / 30 / reach, dy / 30 / reach);
+  });
+  const end = event => {
+    if (!start) return;
+    start = null;
+    if (moved) return to(0, 0);
+    if (event.type !== 'pointerup') return undefined;
+    press(true);
+    setTimeout(() => press(false), 150);
+    return undefined;
+  };
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(name, end);
+  const held = new Set(), ways = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const sum = i => [...held].reduce((all, key) => all + ways[key][i], 0);
+  const key = down => event => {
+    const push = PRESS.includes(event.key);
+    if (!push && !ways[event.key]) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (push) return press(down);
+    if (down) held.add(event.key); else held.delete(event.key);
+    to(sum(0), sum(1));
+  };
+  stick.addEventListener('keydown', key(true));
+  stick.addEventListener('keyup', key(false));
+  stick.addEventListener('blur', () => { if (held.size) { held.clear(); to(0, 0); } });
 }
 
 function turn(g, part, act) {

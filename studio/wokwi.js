@@ -146,7 +146,49 @@ function lcd(columns, lines, width, height) {
   };
 }
 const LCDS = { 'wokwi-lcd1602': lcd(16, 2, 80 * MM, 36 * MM), 'wokwi-lcd2004': lcd(20, 4, 98 * MM, 60 * MM) };
+// Modules on small boards. Their pins are named at the edge; wires find them by name.
+const JOYSTICK = { size: [104, 122], pins: line('VCC VERT HORZ SEL GND', 33, 116), shape: 'joystick' };
+const ENCODER = { size: [117, 72], pins: Object.fromEntries('CLK DT SW VCC GND'.split(' ').map((name, i) => [name, [113, 17 + i * PITCH]])), shape: 'encoder' };
+const EYE = { size: [174, 62], pins: Object.fromEntries('VCC GND DO AO'.split(' ').map((name, i) => [name, [170, 16 + i * PITCH]])), shape: 'light' };
+const NTC = { size: [136, 72], pins: Object.fromEntries('GND VCC OUT'.split(' ').map((name, i) => [name, [4, 26 + i * PITCH]])), shape: 'ntc' };
+const PIR = { size: [91, 100], pins: line('VCC OUT GND', 36, 96), shape: 'motion' };
+const RELAY = { size: [138, 70], pins: { VCC: [4, 25], GND: [4, 34.6], IN: [4, 44.2], NC: [134, 21], COM: [134, 35], NO: [134, 49] }, shape: 'relay' };
+/** A chip on its side: pins 1 to 8 below from the left, 9 to 16 above from the right. */
+const HC595 = { size: [82, 42], pins: { ...line('Q1 Q2 Q3 Q4 Q5 Q6 Q7 GND', 7.4, 40), ...line('VCC Q0 DS OE STCP SHCP MR Q7S', 7.4, 2) }, shape: 'dip' };
+const DIP = { size: [84, 54], pins: { ...line('1a 2a 3a 4a 5a 6a 7a 8a', 8.4, 52), ...line('1b 2b 3b 4b 5b 6b 7b 8b', 8.4, 2) }, shape: 'switches' };
+const BAR = { size: [40, 98], pins: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`A${i + 1}`, [3, 6 + i * PITCH]], [`C${i + 1}`, [37, 6 + i * PITCH]]]).flat()), shape: 'bar' };
+const RGB = { size: [44, 72], pins: { R: [8, 64], COM: [17.6, 70], G: [27.2, 64], B: [36.8, 64] }, shape: 'rgb' };
+
+/** A display of 1 to 4 digits, with its pins where the real ones have them. */
+function digits(count) {
+  const n = Math.min(4, Math.max(1, Number.parseInt(count, 10) || 1)), width = 48 * n, middle = width / 2;
+  const row = (names, y) => { const list = names.split(' '); return line(names, middle - ((list.length - 1) * PITCH) / 2, y); };
+  const pins = n === 1
+    ? { ...row('G F COM.1 A B', 2), ...row('E D COM C DP', 92) }
+    : { ...row(['DIG1 A F DIG2', 'DIG1 A F DIG2 DIG3 B', 'DIG1 A F DIG2 DIG3 B'][n - 2], 2), ...row([`E D DP C G${n === 2 ? ' B' : ''}`, 'E D DP C G', 'E D DP C G DIG4'][n - 2], 92), CLN: [width - 3, 47] };
+  if (n === 1) pins['COM.2'] = pins.COM;
+  return { size: [width, 94], pins, digits: n, shape: 'digits' };
+}
+
+/** Pixels in a circle, as large as it takes. */
+function ring(count) {
+  const n = Math.min(256, Math.max(1, Number.parseInt(count, 10) || 16)), radius = Math.max(24, (n * 20) / (2 * Math.PI)), width = 2 * radius + 26;
+  return { size: [width, width + 8], pins: line('GND VCC DIN DOUT', width / 2 - 14.4, width + 6), pixels: n, radius, shape: 'ring' };
+}
+
 const KINDS = {
+  'wokwi-analog-joystick': JOYSTICK,
+  'wokwi-ky-040': ENCODER,
+  'wokwi-photoresistor-sensor': EYE,
+  'wokwi-ntc-temperature-sensor': NTC,
+  'wokwi-pir-motion-sensor': PIR,
+  'wokwi-relay-module': RELAY,
+  'wokwi-74hc595': HC595,
+  'wokwi-dip-switch-8': DIP,
+  'wokwi-led-bar-graph': BAR,
+  'wokwi-rgb-led': RGB,
+  'wokwi-7segment': digits(1),
+  'wokwi-led-ring': ring(16),
   'wokwi-servo': SERVO,
   'wokwi-hc-sr04': SONAR,
   'wokwi-dht22': DHT22,
@@ -274,6 +316,8 @@ export function plan(diagram) {
     }
     let known = Object.hasOwn(KINDS, part.type) ? KINDS[part.type] : unknown([...(used.get(part.id) ?? [])], part.type);
     if (Object.hasOwn(LCDS, part.type)) known = LCDS[part.type][part.attrs.pins === 'i2c' ? 'i2c' : 'full'];
+    if (part.type === 'wokwi-7segment') known = digits(part.attrs.digits);
+    if (part.type === 'wokwi-led-ring') known = ring(part.attrs.pixels);
     if (known === KEYPAD && String(part.attrs.columns) === '3') known = KEYPAD3;
     let pins = { ...known.pins };
     if (part.type === 'wokwi-led' && String(part.attrs.flip ?? '') === '1') pins = { A: [15, 42], C: [25, 42] };
@@ -355,6 +399,9 @@ export function keypadKeys(columns) {
 /** What the person can set on a sensor, by shape. The part's state has the same names as `do`. */
 export const SLIDERS = {
   sonar: [{ do: 'distance', label: 'distance', min: 2, max: 400, step: 1, unit: 'cm', attr: 'distance', start: 400 }],
+  ntc: [{ do: 'temp', label: 'temperature', min: -24, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 }],
+  // Light is felt by its power of ten.
+  light: [{ do: 'lux', label: 'light', min: 0.1, max: 100000, step: 0.05, unit: 'lux', attr: 'lux', start: 500, powers: true }],
   dht: [
     { do: 'temp', label: 'temperature', min: -40, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 },
     { do: 'humidity', label: 'humidity', min: 0, max: 100, step: 0.1, unit: '%', attr: 'humidity', start: 40 },

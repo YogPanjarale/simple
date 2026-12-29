@@ -417,3 +417,130 @@ fn ids_that_the_text_cannot_hold_are_changed_and_told() {
     let session = open(&imported);
     assert_eq!(session.states()["my_led_1_2"]["kind"].as_str(), Some("led"));
 }
+
+/// The parts that are several on the board, each under a name of its own.
+#[test]
+fn modules_are_built_from_their_parts() {
+    let imported = with_c3(
+        r#"{"id":"joy","type":"wokwi-analog-joystick"},{"id":"knob","type":"wokwi-ky-040"},
+           {"id":"rgb","type":"wokwi-rgb-led","attrs":{"common":"cathode"}},{"id":"r1","type":"wokwi-resistor","attrs":{"value":"220"}},
+           {"id":"num","type":"wokwi-7segment","attrs":{"digits":"2","color":"green"}},
+           {"id":"bar","type":"wokwi-led-bar-graph","attrs":{"color":"GYR"}},{"id":"dip","type":"wokwi-dip-switch-8"},
+           {"id":"ring","type":"wokwi-led-ring","attrs":{"pixels":"3"}}"#,
+        r#"["joy:VCC","esp:3V3.1","",[]],["joy:GND","esp:GND.1","",[]],["joy:HORZ","esp:0","",[]],["joy:VERT","esp:1","",[]],["joy:SEL","esp:2","",[]],
+           ["knob:VCC","esp:3V3.1","",[]],["knob:GND","esp:GND.1","",[]],["knob:CLK","esp:3","",[]],["knob:DT","esp:4","",[]],
+           ["rgb:R","r1:2","",[]],["r1:1","esp:3V3.1","",[]],["rgb:COM","esp:GND.1","",[]],
+           ["num:A","esp:5","",[]],["num:DIG2","esp:6","",[]],["bar:A1","esp:7","",[]],["bar:C1","esp:GND.1","",[]],
+           ["dip:1a","esp:10","",[]],["dip:1b","esp:GND.1","",[]],
+           ["ring:VCC","esp:5V.1","",[]],["ring:GND","esp:GND.1","",[]],["ring:DIN","esp:18","",[]]"#,
+    );
+    assert_eq!(imported.missing, ["r1"; 0]);
+    assert_eq!(
+        line(&imported, "joy-x"),
+        "joy-x 10k Symbol=Device:R_Potentiometer: 1=GND 2=GPIO0 3=3V3"
+    );
+    assert_eq!(
+        line(&imported, "num-2A"),
+        "num-2A green Symbol=Device:LED: A=GPIO6 K=GPIO5"
+    );
+    assert_eq!(line(&imported, "bar-1"), "bar-1 green Symbol=Device:LED: A=GPIO7 K=GND");
+    let mut session = open(&imported);
+    session.run(0.01).unwrap();
+    close(volts(&session, "GPIO0"), 1.65, 0.01);
+    for (part, action, value) in [
+        ("joy:x", "turn", json!(1.0)),
+        ("knob", "press", json!(null)),
+        ("dip:1", "set", json!(true)),
+    ] {
+        let command = json!({"part": imported.names[part], "do": action, "value": value});
+        session.command(&command).unwrap();
+    }
+    session.run(0.01).unwrap();
+    close(volts(&session, "GPIO0"), 3.3, 0.01);
+    let states = session.states();
+    let state = |part: &str| &states[&imported.names[part]];
+    assert!(state("rgb:R")["amps"].as_f64().unwrap() > 1e-3);
+    assert_eq!(state("knob")["pressed"], true);
+    assert_eq!(state("dip:1")["closed"], true);
+    assert_eq!(state("joy:button")["kind"], "button");
+    assert_eq!(state("ring:3")["kind"], "rgb");
+}
+
+#[test]
+fn modules_with_a_model_of_their_own() {
+    let imported = with_c3(
+        r#"{"id":"hot","type":"wokwi-ntc-temperature-sensor","attrs":{"temperature":"25"}},
+           {"id":"eye","type":"wokwi-photoresistor-sensor","attrs":{"lux":"10"}},
+           {"id":"pir","type":"wokwi-pir-motion-sensor","attrs":{"delayTime":"2"}},
+           {"id":"rel","type":"wokwi-relay-module"},{"id":"sr","type":"wokwi-74hc595"}"#,
+        r#"["hot:VCC","esp:3V3.1","",[]],["hot:GND","esp:GND.1","",[]],["hot:OUT","esp:0","",[]],
+           ["eye:VCC","esp:5V.1","",[]],["eye:GND","esp:GND.1","",[]],["pir:VCC","esp:5V.1","",[]],["pir:GND","esp:GND.1","",[]],["pir:OUT","esp:3","",[]],
+           ["rel:VCC","esp:5V.1","",[]],["rel:GND","esp:GND.1","",[]],["rel:IN","esp:3V3.1","",[]],["rel:COM","esp:3V3.1","",[]],
+           ["sr:VCC","esp:3V3.1","",[]],["sr:GND","esp:GND.1","",[]],["sr:DS","esp:4","",[]]"#,
+    );
+    assert_eq!(
+        line(&imported, "sr"),
+        "sr 74HC595 Symbol=74xx:74HC595: DS=GPIO4 SHCP=- STCP=- Q0=- Q1=- Q2=- Q3=- Q4=- Q5=- Q6=- Q7=- Q7S=- GND=GND VCC=3V3"
+    );
+    let mut session = open(&imported);
+    for start in imported.settings["start"].as_array().unwrap() {
+        session.command(start).unwrap();
+    }
+    session.command(&json!({"part": "pir", "do": "move"})).unwrap();
+    session.run(0.02).unwrap();
+    // 10 k at 25 degrees below 10 k.
+    close(volts(&session, "GPIO0"), 1.65, 0.01);
+    close(volts(&session, "GPIO3"), 3.3, 0.05);
+    let states = session.states();
+    assert_eq!(states["eye"]["dark"], true);
+    assert_eq!(states["rel"]["on"], true);
+    assert_eq!(states["sr"]["held"], 0);
+}
+
+/// An example of the Studio as a whole: every turn of the knob counts, and both digits show it.
+#[test]
+fn a_dial_shows_its_number_on_two_digits() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../studio/projects/dial");
+    let diagram = std::fs::read_to_string(format!("{folder}/diagram.json")).unwrap();
+    let imported = to_board(&wokwi(&diagram).unwrap()).unwrap();
+    assert!(imported.missing.is_empty());
+    let mut session = open(&imported);
+    let program = std::fs::read(format!("{folder}/dial.bin")).unwrap();
+    session.board.load("esp", &elf::raw(&program, 0)).unwrap();
+    session.run(0.5).unwrap();
+    assert_eq!(shown(&session).lines().last(), Some("42"));
+    for turn in [1, 1, 1, 1, 1, -1] {
+        let command = json!({"part": imported.names["knob"], "do": "turn", "value": turn});
+        session.command(&command).unwrap();
+        session.run(0.05).unwrap();
+    }
+    let text = shown(&session);
+    let numbers: Vec<_> = text.lines().skip_while(|line| *line != "42").collect();
+    assert_eq!(numbers, ["42", "43", "44", "45", "46", "47", "46"]);
+    // 46: over four rounds of the two digits, these segments are lit and the others stay dark.
+    let mut most = std::collections::BTreeMap::new();
+    for _ in 0..48 {
+        session.run(0.0005).unwrap();
+        let states = session.states();
+        for digit in 1..=2 {
+            for segment in ["A", "B", "C", "D", "E", "F", "G", "DP"] {
+                let name = format!("{digit}{segment}");
+                let amps = states[&imported.names[&format!("digits:{name}")]]["amps"]
+                    .as_f64()
+                    .unwrap();
+                let top = most.entry(name).or_insert(0.0_f64);
+                *top = top.max(amps);
+            }
+        }
+    }
+    let lit: Vec<_> = most
+        .iter()
+        .filter(|(_, amps)| **amps > 1e-4)
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        lit,
+        ["1B", "1C", "1F", "1G", "2A", "2C", "2D", "2E", "2F", "2G"],
+        "{most:?}"
+    );
+}
