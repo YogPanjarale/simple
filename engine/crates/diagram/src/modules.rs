@@ -1,0 +1,324 @@
+//! Parts of a diagram that are several parts on a board, and the small modules.
+
+use crate::Part;
+use crate::board::Translation;
+use serde_json::json;
+
+const SEGMENTS: [&str; 8] = ["A", "B", "C", "D", "E", "F", "G", "DP"];
+const BAR: [(&str, &str); 10] = [
+    ("A1", "C1"),
+    ("A2", "C2"),
+    ("A3", "C3"),
+    ("A4", "C4"),
+    ("A5", "C5"),
+    ("A6", "C6"),
+    ("A7", "C7"),
+    ("A8", "C8"),
+    ("A9", "C9"),
+    ("A10", "C10"),
+];
+const DIP: [(&str, &str); 8] = [
+    ("1a", "1b"),
+    ("2a", "2b"),
+    ("3a", "3b"),
+    ("4a", "4b"),
+    ("5a", "5b"),
+    ("6a", "6b"),
+    ("7a", "7b"),
+    ("8a", "8b"),
+];
+/// More pixels than any ring has.
+const MOST_PIXELS: usize = 256;
+
+/// The pins of these parts. Pins joined inside the part stand together.
+pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
+    Some(match kind {
+        "wokwi-analog-joystick" => &[&["VCC"], &["VERT"], &["HORZ"], &["SEL"], &["GND"]],
+        "wokwi-ky-040" => &[&["CLK"], &["DT"], &["SW"], &["VCC"], &["GND"]],
+        "wokwi-rgb-led" => &[&["R"], &["G"], &["B"], &["COM"]],
+        "wokwi-7segment" => &[
+            &["A"],
+            &["B"],
+            &["C"],
+            &["D"],
+            &["E"],
+            &["F"],
+            &["G"],
+            &["DP"],
+            &["COM", "COM.1", "COM.2"],
+            &["DIG1"],
+            &["DIG2"],
+            &["DIG3"],
+            &["DIG4"],
+            &["CLN"],
+        ],
+        "wokwi-led-bar-graph" => &[
+            &["A1"],
+            &["A2"],
+            &["A3"],
+            &["A4"],
+            &["A5"],
+            &["A6"],
+            &["A7"],
+            &["A8"],
+            &["A9"],
+            &["A10"],
+            &["C1"],
+            &["C2"],
+            &["C3"],
+            &["C4"],
+            &["C5"],
+            &["C6"],
+            &["C7"],
+            &["C8"],
+            &["C9"],
+            &["C10"],
+        ],
+        "wokwi-dip-switch-8" => &[
+            &["1a"],
+            &["2a"],
+            &["3a"],
+            &["4a"],
+            &["5a"],
+            &["6a"],
+            &["7a"],
+            &["8a"],
+            &["1b"],
+            &["2b"],
+            &["3b"],
+            &["4b"],
+            &["5b"],
+            &["6b"],
+            &["7b"],
+            &["8b"],
+        ],
+        "wokwi-led-ring" => &[&["GND"], &["VCC"], &["DIN"], &["DOUT"]],
+        "wokwi-ntc-temperature-sensor" => &[&["GND"], &["OUT"], &["VCC"]],
+        "wokwi-photoresistor-sensor" => &[&["VCC"], &["GND"], &["DO"], &["AO"]],
+        "wokwi-pir-motion-sensor" => &[&["VCC"], &["OUT"], &["GND"]],
+        "wokwi-relay-module" => &[&["VCC"], &["GND"], &["IN"], &["NC"], &["COM"], &["NO"]],
+        "wokwi-74hc595" => &[
+            &["DS"],
+            &["SHCP"],
+            &["STCP"],
+            &["OE"],
+            &["MR"],
+            &["Q0"],
+            &["Q1"],
+            &["Q2"],
+            &["Q3"],
+            &["Q4"],
+            &["Q5"],
+            &["Q6"],
+            &["Q7"],
+            &["Q7S"],
+            &["GND"],
+            &["VCC"],
+        ],
+        _ => return None,
+    })
+}
+
+impl Translation<'_> {
+    /// One of several parts that a part of the diagram stands for. It is known as `id:piece`,
+    /// and the first one also as `id`.
+    fn piece(&mut self, part: &Part, piece: &str) -> String {
+        let name = self.free(format!("{}-{piece}", self.names[&part.id]));
+        self.names.insert(format!("{}:{piece}", part.id), name.clone());
+        name
+    }
+
+    fn known_as(&mut self, part: &Part, piece: &str) {
+        let name = self.names[&format!("{}:{piece}", part.id)].clone();
+        self.names.insert(part.id.clone(), name);
+    }
+
+    fn lamp(&mut self, part: &Part, piece: &str, color: &str, anode: String, cathode: String) {
+        let name = self.piece(part, piece);
+        let settings = json!({"kind": "led", "color": color});
+        self.write(&name, color, "Device:LED", &[("A", anode), ("K", cathode)], settings);
+    }
+
+    /// Writes the parts of this module. False if it is none of them.
+    pub(crate) fn module(&mut self, part: &Part) -> bool {
+        let attribute = |key: &str| {
+            let text = part.attributes.get(key).map(|text| text.trim());
+            text.filter(|text| !text.is_empty())
+        };
+        let name = self.names[&part.id].clone();
+        match part.kind.as_str() {
+            "wokwi-analog-joystick" => {
+                let (ground, supply) = (self.net(part, "GND"), self.net(part, "VCC"));
+                for (piece, pin) in [("x", "HORZ"), ("y", "VERT")] {
+                    let pins = [("1", ground.clone()), ("2", self.net(part, pin)), ("3", supply.clone())];
+                    let settings = json!({"kind": "pot", "value": "10k", "at": "0.5"});
+                    let name = self.piece(part, piece);
+                    self.write(&name, "10k", "Device:R_Potentiometer", &pins, settings);
+                }
+                let mut settings = json!({"kind": "button"});
+                if attribute("bounce") == Some("0") {
+                    settings["bounce"] = json!("0");
+                }
+                let pins = [("1", self.net(part, "SEL")), ("2", ground)];
+                let name = self.piece(part, "button");
+                self.write(&name, "button", "Switch:SW_Push", &pins, settings);
+                self.known_as(part, "x");
+            }
+            "wokwi-ky-040" => {
+                let ground = self.net(part, "GND");
+                let pins = [
+                    ("A", self.net(part, "CLK")),
+                    ("B", self.net(part, "DT")),
+                    ("C", ground.clone()),
+                    ("S1", self.net(part, "SW")),
+                    ("S2", ground),
+                ];
+                let symbol = "Device:RotaryEncoder_Switch";
+                self.write(&name, "KY-040", symbol, &pins, json!({"kind": "encoder"}));
+                for pin in ["CLK", "DT"] {
+                    let (supply, line) = (self.net(part, "VCC"), self.net(part, pin));
+                    self.resistor(format!("{name}-{pin}"), "10k", supply, line);
+                }
+            }
+            "wokwi-rgb-led" => {
+                let anode = attribute("common") != Some("cathode");
+                for (pin, color) in [("R", "red"), ("G", "green"), ("B", "blue")] {
+                    let (line, common) = (self.net(part, pin), self.net(part, "COM"));
+                    let (from, to) = if anode { (common, line) } else { (line, common) };
+                    self.lamp(part, pin, color, from, to);
+                }
+                self.known_as(part, "R");
+            }
+            "wokwi-7segment" => {
+                let anode = attribute("common") != Some("cathode");
+                let color = self.led_color(part, attribute("color").unwrap_or("red"));
+                let digits = attribute("digits").map_or(Some(1), |text| text.parse::<usize>().ok());
+                let Some(digits) = digits.filter(|digits| (1..=4).contains(digits)) else {
+                    self.problem(part, "has one to four digits");
+                    return true;
+                };
+                for digit in 1..=digits {
+                    let common = if digits == 1 {
+                        "COM".to_owned()
+                    } else {
+                        format!("DIG{digit}")
+                    };
+                    for segment in SEGMENTS {
+                        let (line, common) = (self.net(part, segment), self.net(part, &common));
+                        let (from, to) = if anode { (common, line) } else { (line, common) };
+                        self.lamp(part, &format!("{digit}{segment}"), color, from, to);
+                    }
+                }
+                if attribute("colon") == Some("1") {
+                    self.note(part, "the colon stays dark");
+                }
+                self.known_as(part, "1A");
+            }
+            "wokwi-led-bar-graph" => {
+                let wanted = attribute("color").unwrap_or("red");
+                let own = match wanted {
+                    "GYR" | "BCYR" => None,
+                    color => Some(self.led_color(part, color)),
+                };
+                for (k, (anode, cathode)) in BAR.into_iter().enumerate() {
+                    // The colours from one end to the other; how many of each is a guess.
+                    let color = own.unwrap_or(match (wanted, k) {
+                        ("GYR", 0..=4) => "green",
+                        ("BCYR", 0..=4) => "blue",
+                        (_, 5..=7) => "yellow",
+                        _ => "red",
+                    });
+                    let (from, to) = (self.net(part, anode), self.net(part, cathode));
+                    self.lamp(part, &format!("{}", k + 1), color, from, to);
+                }
+                self.known_as(part, "1");
+            }
+            "wokwi-dip-switch-8" => {
+                for (k, (left, right)) in DIP.into_iter().enumerate() {
+                    let pins = [("1", self.net(part, left)), ("2", self.net(part, right))];
+                    let name = self.piece(part, &format!("{}", k + 1));
+                    self.write(&name, "switch", "Switch:SW_DIP_x01", &pins, json!({"kind": "switch"}));
+                }
+                self.known_as(part, "1");
+            }
+            "wokwi-led-ring" => {
+                let pixels = attribute("pixels").map_or(Some(16), |text| text.parse::<usize>().ok());
+                let Some(pixels) = pixels.filter(|pixels| (1..=MOST_PIXELS).contains(pixels)) else {
+                    self.problem(part, "has 1 to 256 pixels");
+                    return true;
+                };
+                let (supply, ground) = (self.net(part, "VCC"), self.net(part, "GND"));
+                let mut line = self.net(part, "DIN");
+                for k in 1..=pixels {
+                    let next = if k == pixels {
+                        self.net(part, "DOUT")
+                    } else {
+                        self.free(format!("{name}-{k}-DOUT"))
+                    };
+                    let pins = [
+                        ("VDD", supply.clone()),
+                        ("DOUT", next.clone()),
+                        ("VSS", ground.clone()),
+                        ("DIN", line),
+                    ];
+                    let name = self.piece(part, &format!("{k}"));
+                    self.write(&name, "WS2812B", "LED:WS2812B", &pins, json!({"kind": "ws2812"}));
+                    line = next;
+                }
+                self.known_as(part, "1");
+            }
+            "wokwi-ntc-temperature-sensor" => {
+                let (supply, output, ground) = (self.net(part, "VCC"), self.net(part, "OUT"), self.net(part, "GND"));
+                let beta = attribute("beta").unwrap_or("3950");
+                let settings = json!({"kind": "ntc", "value": "10k", "beta": beta});
+                let pins = [("1", output.clone()), ("2", ground)];
+                self.write(&name, "10k", "Device:Thermistor_NTC", &pins, settings);
+                self.resistor(format!("{name}-R"), "10k", supply, output);
+                self.starts_at(part, "temperature", "temp");
+            }
+            "wokwi-photoresistor-sensor" => {
+                let mut settings = json!({"kind": "light"});
+                for key in ["lux", "threshold", "rl10", "gamma"] {
+                    if let Some(value) = attribute(key) {
+                        settings[key] = json!(value);
+                    }
+                }
+                let pins = ["VCC", "GND", "DO", "AO"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "photoresistor", "Sensor:Light", &pins, settings);
+            }
+            "wokwi-pir-motion-sensor" => {
+                let mut settings = json!({"kind": "motion"});
+                for (from, to) in [
+                    ("delayTime", "delay"),
+                    ("inhibitTime", "inhibit"),
+                    ("retrigger", "retrigger"),
+                ] {
+                    if let Some(value) = attribute(from) {
+                        settings[to] = json!(value);
+                    }
+                }
+                let pins = ["VCC", "GND", "OUT"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "HC-SR501", "Sensor:HC-SR501", &pins, settings);
+            }
+            "wokwi-relay-module" => {
+                let transistor = attribute("transistor").unwrap_or("npn");
+                let settings = json!({"kind": "relay", "transistor": transistor});
+                let pins = ["VCC", "GND", "IN", "NC", "COM", "NO"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "SRD-05VDC", "Relay:Module", &pins, settings);
+            }
+            "wokwi-74hc595" => {
+                let mut pins = Vec::new();
+                for group in self::pins(&part.kind).expect("listed above") {
+                    let net = self.net(part, group[0]);
+                    // These two have a level even without a wire; so says the part's description.
+                    if net != "-" || !["OE", "MR"].contains(&group[0]) {
+                        pins.push((group[0], net));
+                    }
+                }
+                self.write(&name, "74HC595", "74xx:74HC595", &pins, json!({"kind": "hc595"}));
+            }
+            _ => return false,
+        }
+        true
+    }
+}

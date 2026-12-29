@@ -3,6 +3,7 @@
 mod board;
 mod breadboard;
 mod controllers;
+mod modules;
 
 pub use board::{Imported, to_board};
 

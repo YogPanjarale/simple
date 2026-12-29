@@ -313,3 +313,18 @@ test('buzzers and speakers become tones, only while they sound', () => {
   sound.clear();
   assert.deepEqual(log, ['pitch 500', 'gain 0.05', 'gain 0', 'stop']);
 });
+
+test('lamps that take turns are seen together, and a dark one goes dark', () => {
+  const view = createView();
+  let t = 0;
+  // Pictures of 4 ms, digits of 3 ms: `share` of each picture belongs to the first digit.
+  const picture = share => applySnapshot(view, { t: (t += 0.004), parts: { a: { kind: 'led', amps: 0.004 * share }, b: { kind: 'led', amps: 0.004 * (1 - share) }, k: { kind: 'pot', at: share } } });
+  for (let i = 0; i < 90; i++) picture([0.75, 0.25, 0.5][i % 3]);
+  for (const id of ['a', 'b']) assert.ok(Math.abs(view.parts[id].amps - 0.002) < 0.0003, `${id} ${view.parts[id].amps}`);
+  assert.equal(view.parts.k.at, 0.5);
+  for (let i = 0; i < 25; i++) picture(0);
+  assert.ok(view.parts.a.amps < 5e-5);
+  // After a reset the clock starts again, and nothing of before is left.
+  applySnapshot(view, { t: 0, parts: { a: { kind: 'led', amps: 0 } } });
+  assert.equal(view.parts.a.amps, 0);
+});

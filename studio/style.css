@@ -104,6 +104,8 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 #circuit.bench .label { font-size: 13px; fill: #1d2129; }
 #circuit.bench .key { font-size: 9px; font-weight: 700; fill: #fff; }
 #circuit.bench .sound { font-size: 8px; }
+/* Wires lie over the parts. While the board runs, a hand reaches through them. */
+.bench.running .lead { pointer-events: none; }
 .bench .lead path { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .bench .lead .edge { stroke: #fffdf7; stroke-width: 4.4; opacity: .85; }
 .bench .case.metal { fill: url(#metal); stroke: #757c83; }

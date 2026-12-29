@@ -79,6 +79,7 @@ const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
 
 function setRunning(now, words) {
   running = now;
+  $('circuit').classList.toggle('running', running);
   $('run').disabled = !open || running;
   $('pause').disabled = !open || !running;
   swap(running);
@@ -190,22 +191,25 @@ function showBench() {
 
 /** A slider below the drawing for each thing that a sensor measures. */
 function showSliders({ sliders, updates }) {
-  for (const { id, do: action, label, min, max, step, unit, value } of sliders) {
+  for (const { id, do: action, label, min, max, step, unit, value, powers } of sliders) {
+    // The place of the handle for a value, and back.
+    const place = powers ? v => Math.log10(Math.max(min, v)) : v => v;
+    const worth = powers ? at => Number((10 ** at).toPrecision(2)) : Number;
     const row = make('label', '', $('sensors'));
     make('span', `${id}, ${label}`, row);
     const input = make('input', '', row);
-    Object.assign(input, { type: 'range', min, max, step, value });
-    const read = make('output', `${input.value} ${unit}`, row);
+    Object.assign(input, { type: 'range', min: place(min), max: place(max), step, value: place(value) });
+    const read = make('output', `${value} ${unit}`, row);
     let waiting = false, held = false;
     // Not every browser gives the focus to a slider that a finger moves.
     input.addEventListener('pointerdown', () => { held = true; });
     for (const name of ['pointerup', 'pointercancel']) input.addEventListener(name, () => { held = false; });
     input.addEventListener('input', () => {
-      read.textContent = `${input.value} ${unit}`;
+      read.textContent = `${worth(input.value)} ${unit}`;
       // The hand is faster than the board: one value per picture is enough.
       if (waiting) return;
       waiting = true;
-      requestAnimationFrame(() => { waiting = false; act(id, action, Number(input.value)); });
+      requestAnimationFrame(() => { waiting = false; act(id, action, worth(input.value)); });
     });
     const drawing = updates.get(id);
     updates.set(id, now => {
@@ -214,7 +218,7 @@ function showSliders({ sliders, updates }) {
       // A value that the board or a run-through changed; not while the slider is in use.
       const measured = now.state?.[action];
       if (!Number.isFinite(measured) || waiting || held || document.activeElement === input) return;
-      input.value = measured;
+      input.value = place(measured);
       read.textContent = `${measured} ${unit}`;
     });
   }
@@ -476,7 +480,8 @@ function show({ snapshot, screens, pace }) {
     const { names } = describe.imported;
     for (const [id, update] of imported.bench.updates) {
       const state = view.parts[names[id]], onboard = view.parts[names[`${id}:led`]];
-      update({ state, onboard, screen: screens.find(screen => screen.part === names[id]) });
+      const piece = name => view.parts[names[`${id}:${name}`]] ?? {};
+      update({ state, onboard, piece, screen: screens.find(screen => screen.part === names[id]) });
     }
   }
   // Serial text comes byte by byte: each box is drawn once, however much has arrived.

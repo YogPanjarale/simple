@@ -55,9 +55,28 @@ export function createView() {
 }
 
 /** Parts are replaced; serial text and findings only bring what is new. */
+/** How long the eye mixes light, in simulated seconds: digits that take turns are seen together. */
+const EYE = 0.02;
+
+/** The LEDs as the eye sees them: their mean over the last moments, not over one short picture. */
+function seen(before, now, seconds) {
+  if (!(seconds > 0)) return now;
+  const share = 1 - Math.exp(-seconds / EYE), mixed = {};
+  for (const [id, state] of Object.entries(now)) {
+    const old = before[id];
+    mixed[id] = state;
+    if (state.kind !== 'led' || !old) continue;
+    mixed[id] = { ...state };
+    for (const key of ['amps', 'light']) {
+      if (Number.isFinite(state[key]) && Number.isFinite(old[key])) mixed[id][key] = old[key] + share * (state[key] - old[key]);
+    }
+  }
+  return mixed;
+}
+
 export function applySnapshot(view, snapshot) {
+  if (snapshot.parts) view.parts = seen(view.parts, snapshot.parts, snapshot.t - view.t);
   view.t = snapshot.t ?? view.t;
-  view.parts = snapshot.parts ?? view.parts;
   for (const { part, port, text } of snapshot.serial ?? []) {
     const key = `${part} ${port}`;
     view.serial.set(key, ((view.serial.get(key) ?? '') + text).slice(-SERIAL_KEEP));

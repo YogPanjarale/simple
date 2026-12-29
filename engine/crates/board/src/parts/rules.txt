@@ -85,3 +85,6 @@ lcd | *LCD*2004*I2C* *2004A*I2C* | cols=20 rows=4 addr=0x27 | | HD44780U data sh
 lcd | *LCD*1602*I2C* *1602A*I2C* | cols=16 rows=2 addr=0x27 | | HD44780U data sheet table 6, PCF8574 data sheet
 lcd | *2004A* *LCD*2004* | cols=20 rows=4 | | HD44780U data sheet table 6
 lcd | *LCD*1602* *1602A* *HD44780* s:Display_Character:WC1602* s:Display_Character:RC1602* | cols=16 rows=2 | | HD44780U data sheet table 6
+hc595 | *74HC595* *74HCT595* *74AHC595* | | | 74HC595 data sheet
+relay | *Relay*Module* *SRD-05VDC*Module* | | | SRD-05VDC data sheet
+motion | *HC-SR501* | | | HC-SR501 data sheet

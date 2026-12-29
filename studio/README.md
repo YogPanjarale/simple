@@ -51,8 +51,11 @@ what is missing. A forgotten file can be added afterwards.
 
 Simulated: LED, resistor, push button, slide switch, buzzer, potentiometer,
 NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
-LCD2004, breadboards, Pi Pico, ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. The sensors have sliders below
-the drawing. Every other part is drawn as a dashed box and named under
+LCD2004, analog joystick, KY-040 rotary encoder, RGB LED, 7-segment display,
+LED bar, LED ring, DIP switch, NTC and photoresistor modules, PIR motion
+sensor, relay module, 74HC595, breadboards, Pi Pico, ESP32, ESP32-S3, ESP32-C3
+and ESP32-C6. The sensors have sliders below the drawing. While the board runs,
+a hand reaches through the wires; paused, a wire tells where it goes. Every other part is drawn as a dashed box and named under
 Findings.
 
 Added to what the diagram says: 3.3 V (and 5 V where it is used) at the
@@ -84,6 +87,7 @@ tones last longer. The full sound of a speaker is not played yet.
 - `led-button`: `hello_gpio_irq.elf` on an RP2040. Holding SW1 lights D1 and the
   firmware reports the falling and rising edges over UART.
 - `display`: `handheld.elf` on an RP2040, wired to an SSD1306 over I2C.
+- `dial`: also ours, a knob and two digits behind a shift register, on an ESP32-C3.
 - `lock`, `parking`, `climate`: our own programs, with their source in `main.c`:
   a code lock with keypad, text display and servo on an ESP32-S3, a parking
   sensor and a room thermometer on an ESP32-C3. `engine/scripts/studio-projects.sh`

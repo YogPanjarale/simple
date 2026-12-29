@@ -267,6 +267,25 @@ function pins(g, part, header) {
   }
 }
 
+/** A small board with its pins, named beside them. `from` and `x` leave room for what sticks out at the left. */
+function board(part, g, look, w, h, from = 0, x = 0) {
+  const left = from || x;
+  draw('rect', { class: `pcb ${look}`, x: left, width: w - left, height: h, rx: 3 }, g);
+  for (const [name, [px, py]] of Object.entries(part.pins)) {
+    const below = py > h - 2, beside = px > w / 2;
+    if (below) draw('path', { class: 'leg', d: `M${px} ${h - 4}V${py}` }, g);
+    else draw('path', { class: 'leg', d: `M${beside ? Math.min(w - 4, px) : Math.max(left + 4, px)} ${py}H${px}` }, g);
+    if (below) words(g, px, h - 8, name, 4.2, { transform: `rotate(-90 ${px} ${h - 8})`, 'text-anchor': 'start' });
+    else words(g, beside ? Math.min(w, px) - 8 : Math.max(left, px) + 8, py + 1.8, name, 4.6, { 'text-anchor': beside ? 'end' : 'start' });
+  }
+}
+
+/** The colour of a lamp in a case. `gain`: lamps that take turns look brighter than their mean. */
+function glowing(state, dark, gain = 1) {
+  const { level, rgb } = ledLight({ ...state, light: Math.min(1, (state.light ?? 0) * gain) });
+  return level > 0.05 ? `color-mix(in srgb, rgb(${rgb.join(' ')}) ${Math.round(100 * level)}%, ${dark})` : dark;
+}
+
 /** What each shape looks like. Answers how it follows the state of its part. */
 export const SHAPES = {
   controller(part, g) {
@@ -563,6 +582,176 @@ export const SHAPES = {
     };
     put({});
     return ({ state }) => put(state);
+  },
+  joystick(part, g) {
+    board(part, g, 'black', 104, 110);
+    draw('circle', { cx: 52, cy: 50, r: 42, fill: '#1b1e21', stroke: '#3a4046', 'stroke-width': 1.5 }, g);
+    draw('circle', { cx: 52, cy: 50, r: 34, fill: 'url(#round)' }, g);
+    const stick = draw('g', { class: 'stick' }, g), cap = draw('g', {}, stick);
+    draw('circle', { class: 'cap', cx: 52, cy: 50, r: 24, fill: '#2b3036', stroke: '#50575e', 'stroke-width': 1 }, cap);
+    draw('circle', { cx: 52, cy: 50, r: 18, fill: 'none', stroke: '#50575e', 'stroke-width': 1.5, 'stroke-dasharray': '2 2' }, cap);
+    draw('circle', { cx: 52, cy: 50, r: 24, fill: 'url(#gloss)' }, cap);
+    return Object.assign(({ piece }) => {
+      const x = 1 - 2 * (piece('x').at ?? 0.5), y = 1 - 2 * (piece('y').at ?? 0.5), down = piece('button').closed === true;
+      cap.setAttribute('transform', `translate(${(16 * x).toFixed(1)} ${(16 * y).toFixed(1)})`);
+      cap.setAttribute('opacity', down ? 0.7 : 1);
+      stick.setAttribute('aria-pressed', down);
+    }, { stick });
+  },
+  encoder(part, g) {
+    board(part, g, 'black', 104, 72);
+    box(g, 30, 12, 48, 48, { rx: 3, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.8 });
+    const knob = draw('g', {}, g), press = draw('g', {}, knob);
+    draw('circle', { class: 'cap', cx: 54, cy: 36, r: 17, fill: '#2b3036', stroke: '#0b0d0f' }, press);
+    draw('path', { d: 'M54 31V21', stroke: '#fff', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, press);
+    const arrow = (x, d, name, by) => {
+      const key = draw('g', { class: 'pad-key' }, g);
+      draw('circle', { class: 'case keyface letter', cx: x, cy: 36, r: 9 }, key);
+      draw('path', { d, fill: 'none', stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, key);
+      return { key, name, send: (down, act) => { if (down) act(part.id, 'turn', by); } };
+    };
+    const caps = [
+      arrow(14, 'M16 31L11 36L16 41', 'left', -1),
+      arrow(88, 'M86 31L91 36L86 41', 'right', 1),
+      { key: press, name: 'knob', send: (down, act) => act(part.id, down ? 'press' : 'release') },
+    ];
+    return Object.assign(({ state }) => {
+      // 20 steps make one turn.
+      knob.setAttribute('transform', `rotate(${18 * (state.at ?? 0)} 54 36)`);
+      press.setAttribute('opacity', state.pressed ? 0.7 : 1);
+      press.setAttribute('aria-pressed', state.pressed === true);
+    }, { caps });
+  },
+  light(part, g) {
+    board(part, g, 'blue', 158, 62, 38);
+    draw('path', { class: 'leg', d: 'M14 25H34M14 35H34' }, g);
+    draw('circle', { cx: 16, cy: 30, r: 13, fill: '#d9a441', stroke: '#8a5a1f' }, g);
+    draw('path', { d: 'M8 25h15v3H9v3h14v3H9v3h12', fill: 'none', stroke: '#6b3a12', 'stroke-width': 1.6 }, g);
+    chip(g, 92, 32, 22, 16, 'LM393', 2);
+    box(g, 62, 20, 16, 16, { rx: 1, fill: '#2f62d9' });
+    draw('circle', { cx: 70, cy: 28, r: 4.5, fill: '#d9b75c' }, g);
+    const lit = lamp(g, 122, 48, '#dfe3dc');
+    const read = draw('text', { class: 'sound', x: 92, y: 55, 'text-anchor': 'middle' }, g);
+    return ({ state }) => {
+      lit.setAttribute('fill', state.dark === false ? '#4ade80' : '#dfe3dc');
+      read.textContent = Number.isFinite(state.lux) ? `${state.lux} lux` : '';
+    };
+  },
+  ntc(part, g) {
+    board(part, g, 'blue', 122, 72, 0, 14);
+    draw('path', { class: 'leg', d: 'M92 32H112M92 40H112' }, g);
+    draw('circle', { cx: 118, cy: 36, r: 9, fill: '#1c2024', stroke: '#50575e' }, g);
+    small(g, [[16, 5], [21, 14, 'c']]);
+    const read = draw('text', { class: 'sound', x: 68, y: 40, 'text-anchor': 'middle' }, g);
+    return ({ state }) => { read.textContent = Number.isFinite(state.temp) ? `${state.temp}°` : ''; };
+  },
+  motion(part, g) {
+    board(part, g, 'pico', 91, 91);
+    const key = draw('g', { class: 'pad-key' }, g);
+    draw('circle', { cx: 45.5, cy: 42, r: 34, fill: '#f4f4f0', stroke: '#9aa1a9', 'stroke-width': 1 }, key);
+    for (const [r, n] of [[26, 14], [16, 9], [6, 4]]) {
+      for (let i = 0; i < n; i++) {
+        const a = (2 * Math.PI * i) / n;
+        draw('circle', { cx: 45.5 + r * Math.cos(a), cy: 42 + r * Math.sin(a), r: 5, fill: 'none', stroke: '#c4c9c2', 'stroke-width': 0.8 }, key);
+      }
+    }
+    const glow = draw('circle', { cx: 45.5, cy: 42, r: 34, fill: '#f0901e', opacity: 0, 'pointer-events': 'none' }, key);
+    words(key, 45.5, 45, 'move', 9, { class: 'print' });
+    return Object.assign(({ state }) => glow.setAttribute('opacity', state.high ? 0.45 : 0), { caps: [{ key, name: 'move', send: (down, act) => { if (down) act(part.id, 'move'); } }] });
+  },
+  relay(part, g) {
+    board(part, g, 'black', 138, 70);
+    box(g, 34, 8, 62, 54, { rx: 2, fill: '#2f6fd8', stroke: '#14346f' });
+    words(g, 65, 22, 'SRD-05VDC', 8);
+    box(g, 104, 10, 22, 50, { rx: 1.5, fill: '#2457b8', stroke: '#14346f' });
+    for (const y of [21, 35, 49]) draw('circle', { cx: 115, cy: y, r: 5, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 }, g);
+    // The contact that moves, from COM in the middle.
+    for (const [y, name] of [[30, 'NC'], [54, 'NO']]) { draw('circle', { cx: 80, cy: y, r: 2, fill: '#fff' }, g); words(g, 88, y + 2, name, 5); }
+    draw('circle', { cx: 50, cy: 42, r: 2, fill: '#fff' }, g);
+    const arm = draw('path', { d: 'M50 42L79 31', stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round' }, g);
+    const lit = lamp(g, 24, 58, '#dfe3dc');
+    return ({ state }) => {
+      arm.setAttribute('d', state.on ? 'M50 42L79 53' : 'M50 42L79 31');
+      lit.setAttribute('fill', state.on ? '#ff5a4d' : '#dfe3dc');
+    };
+  },
+  dip(part, g) {
+    const [w, h] = part.size;
+    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 8, 3.2, 8, { fill: '#c9ced2' });
+    draw('rect', { class: 'case', x: 1, y: 6, width: w - 2, height: h - 12, rx: 2 }, g);
+    draw('path', { d: `M1 ${h / 2 - 4}a4 4 0 0 1 0 8Z`, fill: '#4a5057' }, g);
+    words(g, w / 2, h / 2 - 1, '74HC595', 7.5, { fill: '#c9ced2' });
+    const read = draw('text', { class: 'sound', x: w / 2, y: h / 2 + 8, 'text-anchor': 'middle' }, g);
+    return ({ state }) => { read.textContent = Number.isInteger(state.held) ? state.held.toString(2).padStart(8, '0') : ''; };
+  },
+  switches(part, g) {
+    const [w, h] = part.size;
+    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 7, 3.2, 7, { fill: '#c9ced2' });
+    draw('rect', { class: 'case', x: 1, y: 5, width: w - 2, height: h - 10, rx: 2, fill: '#c8322b' }, g);
+    const closed = [];
+    const caps = Array.from({ length: 8 }, (_, i) => {
+      const x = part.pins[`${i + 1}a`][0], key = draw('g', { class: 'pad-key' }, g);
+      box(key, x - 3.4, 12, 6.8, 22, { rx: 1, fill: '#1c2024' });
+      const slide = box(key, x - 2.6, 23, 5.2, 10, { rx: 0.8, fill: '#f4f4f0' });
+      words(g, x, 44, String(i + 1), 6);
+      return { key, name: String(i + 1), slide, send: (down, act) => { if (down) act(`${part.id}:${i + 1}`, 'set', !closed[i]); } };
+    });
+    return Object.assign(({ piece }) => caps.forEach(({ key, slide }, i) => {
+      closed[i] = piece(i + 1).closed === true;
+      slide.setAttribute('y', closed[i] ? 13 : 23);
+      key.setAttribute('aria-pressed', closed[i]);
+    }), { caps });
+  },
+  bar(part, g) {
+    const [w, h] = part.size;
+    for (const [x, y] of Object.values(part.pins)) box(g, x < w / 2 ? 0 : w - 7, y - 1.6, 7, 3.2, { fill: '#c9ced2' });
+    draw('rect', { class: 'case', x: 5, y: 1, width: w - 10, height: h - 2, rx: 1.5 }, g);
+    const lamps = Array.from({ length: 10 }, (_, i) => box(g, 10, 3 + i * 9.6, w - 20, 6, { rx: 0.8 }));
+    return ({ piece }) => lamps.forEach((one, i) => one.setAttribute('fill', glowing(piece(i + 1), '#4a2b2b')));
+  },
+  rgb(part, g) {
+    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${22 + (x - 22) * 0.45} 40L${x} 50V${y}` }, g);
+    const glow = draw('circle', { class: 'glow', cx: 22, cy: 20, r: 24, opacity: 0 }, g);
+    const dome = 'M11 36V16a11 11 0 0 1 22 0V36Z';
+    const body = draw('path', { d: dome, fill: '#e8ebe6', 'fill-opacity': 0.9, stroke: '#9aa1a9', 'stroke-width': 0.8 }, g);
+    box(g, 9, 35, 26, 6, { rx: 1, fill: '#d9dcd6', stroke: '#9aa1a9', 'stroke-width': 0.6 });
+    draw('path', { d: 'M14.5 28V16a7.5 7.5 0 0 1 4.5 -6.5', fill: 'none', stroke: '#fff', 'stroke-width': 1.8, 'stroke-linecap': 'round' }, g);
+    return ({ piece }) => {
+      const levels = ['R', 'G', 'B'].map(name => ledLight(piece(name)).level), top = Math.max(...levels);
+      const shine = `rgb(${levels.map(level => Math.round(top ? (255 * level) / top : 0)).join(' ')})`;
+      glow.setAttribute('fill', shine);
+      glow.setAttribute('opacity', (0.6 * top).toFixed(2));
+      body.setAttribute('fill', top > 0 ? `color-mix(in srgb, ${shine} ${Math.round(100 * top)}%, #e8ebe6)` : '#e8ebe6');
+    };
+  },
+  digits(part, g) {
+    const [w, h] = part.size;
+    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 8, 3.2, y === 47 ? 0 : 8, { fill: '#c9ced2' });
+    draw('rect', { class: 'case', y: 6, width: w, height: h - 12, rx: 2 }, g);
+    const lamps = [];
+    for (let n = 0; n < part.digits; n++) {
+      const digit = draw('g', { transform: `translate(${48 * n + 9} 15) skewX(-5)` }, g);
+      const flat = y => `M6 ${y}l3 -3h14l3 3l-3 3h-14Z`, tall = (x, y) => `M${x} ${y}l3 3v20l-3 3l-3 -3v-20Z`;
+      // From A at the top, clockwise, to G in the middle.
+      [flat(3), tall(28, 5), tall(28, 33), flat(61), tall(4, 33), tall(4, 5), flat(32)].forEach((d, i) => lamps.push([`${n + 1}${'ABCDEFG'[i]}`, draw('path', { d }, digit)]));
+      lamps.push([`${n + 1}DP`, draw('circle', { cx: 35, cy: 61, r: 2.8 }, digit)]);
+    }
+    return ({ piece }) => { for (const [name, one] of lamps) one.setAttribute('fill', glowing(piece(name), '#33383d', 4)); };
+  },
+  ring(part, g) {
+    const [w] = part.size, middle = w / 2, wide = 22;
+    draw('circle', { cx: middle, cy: middle, r: part.radius, fill: 'none', stroke: '#1d2125', 'stroke-width': wide }, g);
+    box(g, middle - 20, w - 8, 40, 14, { rx: 1, fill: '#1d2125' });
+    for (const [x, y] of Object.values(part.pins)) draw('circle', { class: 'pad', cx: x, cy: y, r: 2.4 }, g);
+    const lamps = Array.from({ length: part.pixels }, (_, i) => {
+      const a = (360 * i) / part.pixels, at = { transform: `rotate(${a.toFixed(2)} ${middle} ${middle})` }, y = middle - part.radius;
+      box(g, middle - 7, y - 7, 14, 14, { ...at, rx: 1, fill: '#f4f4f0' });
+      return draw('circle', { ...at, cx: middle, cy: y, r: 5.2 }, g);
+    });
+    return ({ piece }) => lamps.forEach((one, i) => {
+      const { level, rgb } = ledLight({ rgb: piece(i + 1).rgb ?? [0, 0, 0] });
+      one.setAttribute('fill', level > 0 ? `color-mix(in srgb, rgb(${rgb.join(' ')}) ${Math.round(100 * level)}%, #d9dcd6)` : '#d9dcd6');
+    });
   },
   gnd(part, g) { draw('path', { class: 'leg', d: 'M10 0V7M2 7H18M5 10.5H15M8 14H12' }, g); },
   vcc(part, g) { draw('path', { class: 'leg', d: 'M10 16V6M4 10L10 3L16 10' }, g); },

@@ -1,6 +1,7 @@
 //! Rules that choose a part model, and the basic electrical models.
 
 mod basic;
+mod breakout;
 mod charge;
 mod contacts;
 mod dht;
@@ -281,6 +282,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| power::make(spec, part))
         .or_else(|| charge::make(spec, part))
         .or_else(|| contacts::make(spec, part))
+        .or_else(|| breakout::make(spec, part))
         .or_else(|| rgb::make(spec, part))
         .or_else(|| sound::make(spec, part))
         .or_else(|| i2c::make(spec, part))

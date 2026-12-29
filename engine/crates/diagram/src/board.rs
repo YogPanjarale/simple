@@ -1,7 +1,7 @@
 //! Writes a Wokwi diagram as the text form of a board, with the settings that belong to it.
 
 use crate::controllers::{self, Controller, Role};
-use crate::{Diagram, Part, Pin, find, merge};
+use crate::{Diagram, Part, Pin, find, merge, modules};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -119,11 +119,11 @@ fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
         "wokwi-junction" => &[&["J"]],
         // A label on the drawing.
         "wokwi-text" => &[],
-        _ => return None,
+        _ => return modules::pins(kind),
     })
 }
 
-struct Translation<'a> {
+pub(crate) struct Translation<'a> {
     diagram: &'a Diagram,
     indexes: BTreeMap<Pin, usize>,
     parents: Vec<usize>,
@@ -133,7 +133,7 @@ struct Translation<'a> {
     lines: Vec<String>,
     settings: Map<String, Value>,
     start: Vec<Value>,
-    names: BTreeMap<String, String>,
+    pub(crate) names: BTreeMap<String, String>,
     missing: Vec<String>,
     notes: Vec<String>,
     problems: Vec<String>,
@@ -206,7 +206,7 @@ impl<'a> Translation<'a> {
     }
 
     /// A name for a part or net that nothing else has.
-    fn free(&mut self, wanted: String) -> String {
+    pub(crate) fn free(&mut self, wanted: String) -> String {
         let mut name = wanted.clone();
         let mut count = 2;
         while !self.taken.insert(name.clone()) {
@@ -340,7 +340,7 @@ impl<'a> Translation<'a> {
     }
 
     /// The net at a pin; a pin without a wire gets a net of its own.
-    fn net(&mut self, part: &Part, pin: &str) -> String {
+    pub(crate) fn net(&mut self, part: &Part, pin: &str) -> String {
         let root = self.root(&Pin {
             part: part.id.clone(),
             pin: pin.to_owned(),
@@ -353,7 +353,7 @@ impl<'a> Translation<'a> {
         self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned())
     }
 
-    fn write(&mut self, name: &str, value: &str, symbol: &str, pins: &[(&str, String)], settings: Value) {
+    pub(crate) fn write(&mut self, name: &str, value: &str, symbol: &str, pins: &[(&str, String)], settings: Value) {
         let pins: Vec<_> = pins.iter().map(|(pin, net)| format!("{pin}={net}")).collect();
         self.lines
             .push(format!("{name} {value} Symbol={symbol}: {}", pins.join(" ")));
@@ -361,7 +361,7 @@ impl<'a> Translation<'a> {
         self.settings.insert(name.to_owned(), settings);
     }
 
-    fn resistor(&mut self, name: String, value: &str, from: String, to: String) {
+    pub(crate) fn resistor(&mut self, name: String, value: &str, from: String, to: String) {
         let name = self.free(name);
         let settings = json!({"kind": "resistor", "value": value});
         self.write(&name, value, "Device:R", &[("1", from), ("2", to)], settings);
@@ -497,6 +497,9 @@ impl<'a> Translation<'a> {
             self.missing.push(label(part));
             self.lines
                 .push(format!(" // not simulated: {}", label(part).replace(['\n', '\r'], " ")));
+            return;
+        }
+        if self.module(part) {
             return;
         }
         let name = self.names[&part.id].clone();
@@ -644,7 +647,7 @@ impl<'a> Translation<'a> {
     }
 
     /// A reading the part has from the start, if the drawing names one.
-    fn starts_at(&mut self, part: &Part, attribute: &str, command: &str) {
+    pub(crate) fn starts_at(&mut self, part: &Part, attribute: &str, command: &str) {
         let Some(text) = part.attributes.get(attribute) else {
             return;
         };
@@ -657,6 +660,14 @@ impl<'a> Translation<'a> {
                 .problems
                 .push(format!("{}: its {attribute} is not a number", label(part))),
         }
+    }
+
+    pub(crate) fn problem(&mut self, part: &Part, text: &str) {
+        self.problems.push(format!("{} {text}", label(part)));
+    }
+
+    pub(crate) fn note(&mut self, part: &Part, text: &str) {
+        self.notes.push(format!("{}: {text}", label(part)));
     }
 
     fn display(&mut self, part: &Part, supply: &str, clock: &str, data: &str) {
@@ -694,7 +705,7 @@ impl<'a> Translation<'a> {
     }
 
     /// The nearest colour that the LED model has a forward voltage for.
-    fn led_color(&mut self, part: &Part, color: &str) -> &'static str {
+    pub(crate) fn led_color(&mut self, part: &Part, color: &str) -> &'static str {
         match color.to_ascii_lowercase().as_str() {
             "red" => "red",
             "orange" => "orange",
