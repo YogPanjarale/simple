@@ -11,6 +11,7 @@ mod fat;
 mod heat;
 mod i2c;
 mod keypad;
+mod lcd;
 mod onewire;
 mod power;
 mod rgb;
@@ -290,6 +291,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| sonar::make(spec, part))
         .or_else(|| servo::make(spec, part))
         .or_else(|| keypad::make(spec, part))
+        .or_else(|| lcd::make(spec, part))
         .or_else(|| heat::make(spec, part))
         .or_else(|| encoder::make(spec, part))
         .or_else(|| fan::make(spec, part))

@@ -204,6 +204,43 @@ export function bands(value) {
   return [Math.floor(digits / 10), digits % 10, zeros].map(d => BANDS[d] ?? BANDS[9]);
 }
 
+// ---------------------------------------------------------------- characters of a text display
+
+// Seven rows of five dots for each character from 0x20 to 0x7E, a base-32 digit to a row.
+const FONT = [
+  '0000000 4444404 aaa0000 aavavaa 4fke5u4 op248j3 cik8lid c480000',
+  '2488842 8422248 04lel40 044v440 0000c48 000v000 00000cc 01248g0',
+  'ehjlphe 4c4444e eh1248v v2421he 26aiv22 vgu11he 68guhhe v124888',
+  'ehhehhe ehhf12c 0cc0cc0 0cc0c48 248g842 00v0v00 8421248 eh12404',
+  'eh1dlle ehhhvhh uhhuhhu ehggghe sihhhis vgguggv vgguggg ehgnhhf',
+  'hhhvhhh e44444e 72222ic hikokih ggggggv hrllhhh hhpljhh ehhhhhe',
+  'uhhuggg ehhhlid uhhukih fgge11u v444444 hhhhhhe hhhhha4 hhhllla',
+  'hha4ahh hhha444 v1248gv e88888e 0g84210 e22222e 4ah0000 000000v',
+  '8420000 00e1fhf ggmphhu 00egghe 11djhhf 00ehvge 698s888 0fhhf1e',
+  'ggmphhh 40c444e 20622ic ggikoki c44444e 00qllhh 00mphhh 00ehhhe',
+  '00uhugg 00djf11 00mpggg 00ege1u 88s8896 00hhhjd 00hhha4 00hhlla',
+  '00ha4ah 00hhf1e 00v248v 2448442 4444444 8442448 042v240',
+].join(' ').split(' ');
+// Left arrow, degree sign and full block have places of their own.
+const OTHERS = { 0x7f: '048v840', 0xdf: 'ciic000', 0xff: 'vvvvvvvv' };
+const SIGNS = { 0x7e: '\u2192', 0x7f: '\u2190', 0xdf: '\u00b0', 0xff: '\u2588' };
+
+/** Eight rows of a character, bit 4 at the left. Codes 0 to 15 are the eight that the program draws. */
+export function lcdRows(code, glyphs = []) {
+  if (code < 16) return Array.from({ length: 8 }, (_, i) => (glyphs[code % 8]?.[i] ?? 0) & 31);
+  const rows = OTHERS[code] ?? FONT[code - 32] ?? '';
+  return Array.from({ length: 8 }, (_, i) => (i < rows.length ? parseInt(rows[i], 32) : 0));
+}
+
+/** Dots of one character as one SVG path. */
+function dots(rows, x, y) {
+  let d = '';
+  rows.forEach((row, r) => {
+    for (let c = 0; c < 5; c++) if (row & (16 >> c)) d += `M${(x + c * 2.5).toFixed(1)} ${(y + r * 2.8).toFixed(1)}h2.3v2.6h-2.3z`;
+  });
+  return d;
+}
+
 // ---------------------------------------------------------------- shapes
 
 /** A pin of a header seen from above, or the gold hole of the Pico. */
@@ -489,6 +526,43 @@ export const SHAPES = {
         key.setAttribute('aria-pressed', down);
       }
     }, { caps });
+  },
+  lcd(part, g) {
+    const [w, h] = part.size, { columns, lines } = part, blue = part.attrs.background === 'blue';
+    const wide = columns * 15 - 2.5, tall = lines * 25.2 - 2.8;
+    const left = (w - wide) / 2, top = (h - tall) / 2 - 3;
+    draw('rect', { class: 'pcb lcd', width: w, height: h, rx: 3 }, g);
+    for (const cx of [7, w - 7]) for (const cy of [7, h - 7]) draw('circle', { cx, cy, r: 3.6, fill: '#f5f3ec', stroke: '#d9b75c', 'stroke-width': 1.4 }, g);
+    box(g, left - 13, top - 12, wide + 26, tall + 24, { rx: 2, fill: '#16181a', stroke: '#050606' });
+    const glass = box(g, left - 6, top - 6, wide + 12, tall + 12, { rx: 1 });
+    const ink = colour(part.attrs.color, blue ? '#f4f7ff' : '#1d2608');
+    const cells = [];
+    for (let row = 0; row < lines; row++) {
+      for (let column = 0; column < columns; column++) cells.push({ row, column, x: left + column * 15, y: top + row * 25.2 });
+    }
+    draw('path', { d: cells.map(({ x, y }) => dots(Array(8).fill(31), x, y)).join(''), fill: ink, 'fill-opacity': 0.08 }, g);
+    for (const cell of cells) Object.assign(cell, { path: draw('path', { fill: ink }, g), shown: '' });
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      draw('circle', { class: 'pad', cx: x, cy: Math.min(y, h - 3), r: 2.8 }, g);
+      if (x < 10) words(g, x + 5, y + 1.3, name, 3.6, { 'text-anchor': 'start' });
+      else words(g, x, h - 8, name, 3.6);
+    }
+    g.setAttribute('role', 'img');
+    const put = state => {
+      const text = state.on === false ? [] : state.lines ?? [];
+      glass.setAttribute('fill', state.light === false ? (blue ? '#182452' : '#4d5626') : (blue ? '#2b52d6' : '#a2c232'));
+      for (const cell of cells) {
+        const code = text[cell.row]?.charCodeAt(cell.column) || (text[cell.row]?.length > cell.column ? 0 : 32);
+        const rows = lcdRows(code, state.glyphs), now = rows.join();
+        if (cell.shown === now) continue;
+        cell.shown = now;
+        cell.path.setAttribute('d', dots(rows, cell.x, cell.y));
+      }
+      const said = text.map(t => [...t].map(c => SIGNS[c.charCodeAt(0)] ?? (c.charCodeAt(0) < 32 ? '?' : c)).join('').trimEnd()).join(' / ');
+      g.setAttribute('aria-label', `${part.id}, display: ${said}`);
+    };
+    put({});
+    return ({ state }) => put(state);
   },
   gnd(part, g) { draw('path', { class: 'leg', d: 'M10 0V7M2 7H18M5 10.5H15M8 14H12' }, g); },
   vcc(part, g) { draw('path', { class: 'leg', d: 'M10 16V6M4 10L10 3L16 10' }, g); },

@@ -137,6 +137,15 @@ const DHT22 = { size: [57, 117], pins: line('VCC SDA NC GND', 15, 115, 9.5), sha
 // A thin sheet of keys with a flat cable below it; the pins are at the end of the cable.
 const KEYPAD = { size: [266, 338], pins: line('R1 R2 R3 R4 C1 C2 C3 C4', 100, 338), shape: 'keypad' };
 const KEYPAD3 = { size: [200, 338], pins: line('R1 R2 R3 R4 C1 C2 C3', 71.2, 338), shape: 'keypad' };
+/** A character display: pins in a row at the bottom, or four at the left side with the I2C adapter. */
+function lcd(columns, lines, width, height) {
+  const size = [width, height], shape = 'lcd';
+  return {
+    full: { size, columns, lines, shape, pins: line('VSS VDD V0 RS RW E D0 D1 D2 D3 D4 D5 D6 D7 A K', 32, height) },
+    i2c: { size, columns, lines, shape, pins: Object.fromEntries('GND VCC SDA SCL'.split(' ').map((name, i) => [name, [4, 32 + i * PITCH]])) },
+  };
+}
+const LCDS = { 'wokwi-lcd1602': lcd(16, 2, 80 * MM, 36 * MM), 'wokwi-lcd2004': lcd(20, 4, 98 * MM, 60 * MM) };
 const KINDS = {
   'wokwi-servo': SERVO,
   'wokwi-hc-sr04': SONAR,
@@ -264,6 +273,7 @@ export function plan(diagram) {
       continue;
     }
     let known = Object.hasOwn(KINDS, part.type) ? KINDS[part.type] : unknown([...(used.get(part.id) ?? [])], part.type);
+    if (Object.hasOwn(LCDS, part.type)) known = LCDS[part.type][part.attrs.pins === 'i2c' ? 'i2c' : 'full'];
     if (known === KEYPAD && String(part.attrs.columns) === '3') known = KEYPAD3;
     let pins = { ...known.pins };
     if (part.type === 'wokwi-led' && String(part.attrs.flip ?? '') === '1') pins = { A: [15, 42], C: [25, 42] };
