@@ -704,6 +704,7 @@ pub mod c6 {
     pub const ETS_LEDC_INTR_SOURCE: u8 = 0x2d;
     pub const ETS_LP_RTC_TIMER_INTR_SOURCE: u8 = 0xf;
     pub const ETS_LP_WDT_INTR_SOURCE: u8 = 0x12;
+    pub const ETS_PCNT_INTR_SOURCE: u8 = 0x3e;
     pub const ETS_PMU_INTR_SOURCE: u8 = 0xd;
     pub const ETS_RMT_INTR_SOURCE: u8 = 0x31;
     pub const ETS_RSA_INTR_SOURCE: u8 = 0x4b;
@@ -796,6 +797,7 @@ pub mod c6 {
     pub const LP_WDT_WDT_STG2: Field = Field(22, 3);
     pub const LP_WDT_WDT_STG3: Field = Field(19, 3);
     pub const LP_WDT_WPROTECT_REG: u32 = 0x18;
+    pub const PCNT_SIG_CH0_IN0_IDX: u8 = 0x65;
     pub const PCR_AES_CONF_REG: u32 = 0xc8;
     pub const PCR_AHB_FREQ_CONF_REG: u32 = 0x11c;
     pub const PCR_AHB_HS_DIV_NUM: Field = Field(8, 8);
@@ -943,6 +945,8 @@ pub mod esp32 {
     pub const DPORT_I2C_EXT1_RST: Field = Field(18, 1);
     pub const DPORT_LEDC_CLK_EN: Field = Field(11, 1);
     pub const DPORT_LEDC_RST: Field = Field(11, 1);
+    pub const DPORT_PCNT_CLK_EN: Field = Field(10, 1);
+    pub const DPORT_PCNT_RST: Field = Field(10, 1);
     pub const DPORT_PERIP_CLK_EN_REG: u32 = 0xc0;
     pub const DPORT_PERIP_RST_EN_REG: u32 = 0xc4;
     pub const DPORT_PRO_CACHE_CTRL1_REG: u32 = 0x44;
@@ -964,6 +968,8 @@ pub mod esp32 {
     pub const DPORT_TIMERGROUP1_RST: Field = Field(15, 1);
     pub const DPORT_TIMERGROUP_CLK_EN: Field = Field(13, 1);
     pub const DPORT_TIMERGROUP_RST: Field = Field(13, 1);
+    pub const DPORT_TWAI_CLK_EN: Field = Field(19, 1);
+    pub const DPORT_TWAI_RST: Field = Field(19, 1);
     pub const DPORT_UART1_CLK_EN: Field = Field(5, 1);
     pub const DPORT_UART1_RST: Field = Field(5, 1);
     pub const DPORT_UART2_CLK_EN: Field = Field(23, 1);
@@ -992,11 +998,13 @@ pub mod esp32 {
     pub const ETS_I2C_EXT0_INTR_SOURCE: u8 = 0x31;
     pub const ETS_I2C_EXT1_INTR_SOURCE: u8 = 0x32;
     pub const ETS_LEDC_INTR_SOURCE: u8 = 0x2b;
+    pub const ETS_PCNT_INTR_SOURCE: u8 = 0x30;
     pub const ETS_RMT_INTR_SOURCE: u8 = 0x2f;
     pub const ETS_RSA_INTR_SOURCE: u8 = 0x33;
     pub const ETS_RTC_CORE_INTR_SOURCE: u8 = 0x2e;
     pub const ETS_TG0_T0_LEVEL_INTR_SOURCE: u8 = 0xe;
     pub const ETS_TG1_T0_LEVEL_INTR_SOURCE: u8 = 0x12;
+    pub const ETS_TWAI_INTR_SOURCE: u8 = 0x2d;
     pub const ETS_UART0_INTR_SOURCE: u8 = 0x22;
     pub const ETS_UART1_INTR_SOURCE: u8 = 0x23;
     pub const ETS_UART2_INTR_SOURCE: u8 = 0x24;
@@ -1049,6 +1057,8 @@ pub mod esp32 {
     pub const LEDC_CONF_REG: u32 = 0x190;
     pub const LEDC_HS_SIG_OUT0_IDX: u8 = 0x47;
     pub const LEDC_INT_RAW_REG: u32 = 0x180;
+    pub const PCNT_SIG_CH0_IN0_IDX: u8 = 0x27;
+    pub const PCNT_SIG_CH0_IN5_IDX: u8 = 0x47;
     pub const RMT_APB_CONF_REG: u32 = 0xf0;
     pub const RMT_CARRIER_EN_CH0: Field = Field(28, 1);
     pub const RMT_CARRIER_OUT_LV_CH0: Field = Field(29, 1);
@@ -1316,6 +1326,8 @@ pub mod esp32 {
     pub const TIMG_WDT_STG1: Field = Field(27, 2);
     pub const TIMG_WDT_STG2: Field = Field(25, 2);
     pub const TIMG_WDT_STG3: Field = Field(23, 2);
+    pub const TWAI_RX_IDX: u8 = 0x5e;
+    pub const TWAI_TX_IDX: u8 = 0x7b;
     pub const U0CTS_IN_IDX: u8 = 0xf;
     pub const U0RTS_OUT_IDX: u8 = 0xf;
     pub const U0RXD_IN_IDX: u8 = 0xe;
@@ -1411,6 +1423,7 @@ pub mod s3 {
     pub const ETS_I2C_EXT0_INTR_SOURCE: u8 = 0x2a;
     pub const ETS_I2C_EXT1_INTR_SOURCE: u8 = 0x2b;
     pub const ETS_LEDC_INTR_SOURCE: u8 = 0x23;
+    pub const ETS_PCNT_INTR_SOURCE: u8 = 0x29;
     pub const ETS_RMT_INTR_SOURCE: u8 = 0x28;
     pub const ETS_RSA_INTR_SOURCE: u8 = 0x4c;
     pub const ETS_RTC_CORE_INTR_SOURCE: u8 = 0x27;
@@ -1470,6 +1483,7 @@ pub mod s3 {
     pub const I2CEXT1_SCL_OUT_IDX: u8 = 0x5b;
     pub const I2CEXT1_SDA_OUT_IDX: u8 = 0x5c;
     pub const LEDC_LS_SIG_OUT0_IDX: u8 = 0x49;
+    pub const PCNT_SIG_CH0_IN0_IDX: u8 = 0x21;
     pub const RMT_LOOP_STOP_EN_CH0: Field = Field(21, 1);
     pub const RMT_MEM_RADDR_EX_CH0: Field = Field(0, 10);
     pub const RMT_MEM_SIZE_CH0: Field = Field(16, 4);
@@ -1633,6 +1647,8 @@ pub mod s3 {
     pub const SYSTEM_I2C_EXT1_RST: Field = Field(18, 1);
     pub const SYSTEM_LEDC_CLK_EN: Field = Field(11, 1);
     pub const SYSTEM_LEDC_RST: Field = Field(11, 1);
+    pub const SYSTEM_PCNT_CLK_EN: Field = Field(10, 1);
+    pub const SYSTEM_PCNT_RST: Field = Field(10, 1);
     pub const SYSTEM_PERIP_CLK_EN0_REG: u32 = 0x18;
     pub const SYSTEM_PERIP_RST_EN0_REG: u32 = 0x20;
     pub const SYSTEM_PERIP_RST_EN1_REG: u32 = 0x24;

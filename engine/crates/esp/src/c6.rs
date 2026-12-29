@@ -582,6 +582,7 @@ impl Soc {
             0x6000e if off < 0x400 => self.adc.read(&self.analog, off),
             0x6000f if off < 0x100 => self.usb.read(s, off),
             0x60010 => self.intc.read(s, off),
+            0x60012 if off < 0x100 => self.pcnt.read(off),
             0x60080 if off < 0x400 => self.dma.read(off),
             0x60081 if off < 0x100 => self.spi.read(off),
             0x60088 => self.aes.read(s, off),
@@ -651,6 +652,7 @@ impl Soc {
                 self.write_usb(off, v);
             }
             0x60010 => self.intc.write(s, off, v),
+            0x60012 if off < 0x100 => self.pcnt.write(s, &self.pins, off, v),
             0x60080 if off < 0x400 => self.write_dma(off, v),
             0x60081 if off < 0x100 => self.spi.write(s, &mut self.pins, off, v),
             0x60088 => self.aes.write(s, &mut self.mem, &mut self.dma, off, v),
@@ -730,6 +732,7 @@ impl Soc {
             PCR_TWAI1_CONF_REG => self.twai[1].reset(s, &mut self.pins),
             PCR_RMT_CONF_REG => self.rmt.reset(s, &mut self.pins),
             PCR_LEDC_CONF_REG => self.ledc.reset(s, &mut self.pins),
+            PCR_PCNT_CONF_REG => self.pcnt.reset(s),
             PCR_SARADC_CONF_REG => self.adc.reset(s),
             PCR_RSA_CONF_REG => self.rsa.reset(s),
             PCR_HMAC_CONF_REG => self.hmac = Hmac::default(),

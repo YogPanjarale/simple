@@ -15,6 +15,7 @@ use crate::ledc::Ledc;
 use crate::low::Domain;
 use crate::misc::{rtc_crc, Analog, Efuse, Rng, BOD};
 use crate::mspi::Mspi;
+use crate::pcnt::Pcnt;
 use crate::pins::Pins;
 use crate::power::{Level, Mode, RadioState};
 use crate::radio::Radio;
@@ -81,6 +82,8 @@ pub struct Soc {
     pub twai: [Twai; 2],
     pub ledc: Ledc,
     pub rmt: Rmt,
+    /// The C3 has none.
+    pub pcnt: Pcnt,
     pub adc: SarAdc,
     pub dma: Gdma,
     pub spi: Spi,
@@ -155,6 +158,7 @@ impl Soc {
             twai: [Twai::new(&s, 0), Twai::new(&s, 1)],
             ledc: Ledc::new(&s),
             rmt: Rmt::new(&s),
+            pcnt: Pcnt::new(&s),
             adc: SarAdc::new(&s),
             dma: Gdma::new(&s),
             spi: Spi::new(&s, 0),
@@ -210,6 +214,7 @@ impl Soc {
             self.twai.iter_mut().for_each(|twai| twai.reset(s, &mut self.pins));
             self.ledc.reset(s, &mut self.pins);
             self.rmt.reset(s, &mut self.pins);
+            self.pcnt.reset(s);
             self.adc.reset(s);
             self.aes.reset(s);
             self.rsa.reset(s);
@@ -341,6 +346,7 @@ impl Soc {
                         self.rmt.edge(&mut self.s, n, self.pins.input(signal));
                     }
                 }
+                self.pcnt.pad_changed(&mut self.s, &self.pins, pad);
                 for uart in &mut self.uart {
                     let [rx, cts] = uart.inputs();
                     if self.pins.in_pad(rx) == Ok(pad) {
@@ -499,6 +505,7 @@ impl Soc {
             Source::Rmt1Tx => self.rmt.tx_due(s, &mut self.pins, 1),
             Source::Rmt0Rx => self.rmt.idle(s, 0),
             Source::Rmt1Rx => self.rmt.idle(s, 1),
+            Source::Pcnt => self.pcnt.fire(s),
             Source::Adc => {
                 if let Some(sample) = self.adc.fire(s, &self.pins, &self.analog) {
                     self.adc_to_dma(sample);

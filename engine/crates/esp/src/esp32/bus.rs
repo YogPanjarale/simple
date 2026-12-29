@@ -18,12 +18,14 @@ use crate::flash::Flash;
 use crate::i2c::I2c;
 use crate::ledc::Ledc;
 use crate::misc::{Analog, Rng};
+use crate::pcnt::Pcnt;
 use crate::pins::Pins;
 use crate::power::{Level, Mode, RadioState};
 use crate::reg::{Field, Regs};
 use crate::regs::esp32::*;
 use crate::soc::FLASH_AT;
 use crate::sys::{Hz, Model, Scope, Source, Sys};
+use crate::twai::Twai;
 use crate::two_cores::{Fronts, SharedBus, NOWHERE};
 use crate::uart::Uart;
 use silicon::chip::Severity;
@@ -72,6 +74,8 @@ const GATES: &[(u32, Field)] = &[
     (0x3ff4_3000, DPORT_SPI01_CLK_EN),
     (0x3ff5_6000, DPORT_RMT_CLK_EN),
     (0x3ff5_9000, DPORT_LEDC_CLK_EN),
+    (0x3ff5_7000, DPORT_PCNT_CLK_EN),
+    (0x3ff6_b000, DPORT_TWAI_CLK_EN),
     (0x3ff5_3000, DPORT_I2C_EXT0_CLK_EN),
     (0x3ff6_7000, DPORT_I2C_EXT1_CLK_EN),
 ];
@@ -101,6 +105,8 @@ pub struct Bus {
     pub flash: Flash,
     ledc: Ledc,
     rmt: Rmt,
+    pcnt: Pcnt,
+    twai: Twai,
     pub sens: Sens,
     efuse: Efuse,
     syscon: Regs,
@@ -169,6 +175,8 @@ impl Bus {
             flash: Flash::new(&mut mem, flash),
             ledc: Ledc::new(&s),
             rmt: Rmt::new(&s),
+            pcnt: Pcnt::new(&s),
+            twai: Twai::new(&s, 0),
             sens: Sens::new(&s),
             efuse: Efuse::new(&s, revision),
             syscon: Regs::new(s.table, "SYSCON", 0x100),
@@ -210,6 +218,8 @@ impl Bus {
             self.i2c.iter_mut().for_each(|i2c| i2c.reset(s, &mut self.pins));
             self.ledc.reset(s, &mut self.pins);
             self.rmt.reset(s, &mut self.pins);
+            self.pcnt.reset(s);
+            self.twai.reset(s, &mut self.pins);
             self.syscon.reset();
             if self.revision >= 3 {
                 // How ESP-IDF tells revision 3 from 2 (`efuse_hal_get_major_chip_version`).
@@ -326,6 +336,10 @@ impl Bus {
                     if inputs.iter().any(|&signal| self.pins.in_pad(signal) == Ok(pad)) {
                         i2c.changed(&mut self.s, &mut self.pins);
                     }
+                }
+                self.pcnt.pad_changed(&mut self.s, &self.pins, pad);
+                if self.pins.in_pad(self.twai.input()) == Ok(pad) {
+                    self.twai.changed(&mut self.s, &mut self.pins);
                 }
                 for uart in &mut self.uart {
                     let [rx, cts] = uart.inputs();
@@ -505,6 +519,9 @@ impl Bus {
             Source::I2c0 => self.i2c[0].fire(s, &mut self.pins),
             Source::I2c1 => self.i2c[1].fire(s, &mut self.pins),
             Source::Ledc => self.ledc.fire(s, &mut self.pins),
+            Source::Pcnt => self.pcnt.fire(s),
+            // This chip has only one.
+            Source::Twai0 | Source::Twai1 => self.twai.fire(s, &mut self.pins),
             Source::Brownout => {
                 self.report_brownout();
                 self.rtc.fire_bod(&mut self.s);
@@ -595,6 +612,8 @@ impl Bus {
             0x3ff56 if offset < 0x100 => self.rmt.read(offset),
             0x3ff56 if offset >= 0x800 => self.rmt.ram_read(offset - 0x800),
             0x3ff67 if offset < 0x200 => self.i2c[1].read(s, offset),
+            0x3ff57 if offset < 0x100 => self.pcnt.read(offset),
+            0x3ff6b if offset < 0x100 => self.twai.read(s, offset),
             0x3ff59 if offset < 0x200 => self.ledc.read(s, offset),
             0x3ff49 if offset == 0 => self.pin_control,
             0x3ff49 if offset < 0x90 => Bus::mux_pad(offset).map_or(0, |pad| self.pins.read_mux(4 + 4 * pad)),
@@ -676,6 +695,8 @@ impl Bus {
             0x3ff67 if offset < 0x200 => self.i2c[1].write(s, &mut self.pins, offset, value),
             0x3ff56 if offset < 0x100 => self.rmt.write(s, &mut self.pins, offset, value),
             0x3ff56 if offset >= 0x800 => self.rmt.ram_write(offset - 0x800, value),
+            0x3ff57 if offset < 0x100 => self.pcnt.write(s, &self.pins, offset, value),
+            0x3ff6b if offset < 0x100 => self.twai.write(s, &mut self.pins, offset, value),
             0x3ff59 if offset < 0x200 => self.ledc.write(s, &mut self.pins, offset, value),
             0x3ff49 if offset == 0 => self.pin_control = value,
             0x3ff49 if offset < 0x90 => {
@@ -726,6 +747,12 @@ impl Bus {
         }
         if DPORT_RMT_RST.on(bits) {
             self.rmt.reset(s, pins);
+        }
+        if DPORT_PCNT_RST.on(bits) {
+            self.pcnt.reset(s);
+        }
+        if DPORT_TWAI_RST.on(bits) {
+            self.twai.reset(s, pins);
         }
         let spi = [DPORT_SPI01_RST, DPORT_SPI01_RST, DPORT_SPI2_RST, DPORT_SPI3_RST];
         for (n, bit) in spi.iter().enumerate() {

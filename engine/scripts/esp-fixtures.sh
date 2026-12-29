@@ -1,10 +1,11 @@
 #!/bin/bash
 # Builds the programs in crates/esp/fixtures from unmodified examples of ESP-IDF 5.2.3, and the
 # adjacent panic, spi and coremark; the last needs EEMBC's sources in the folder COREMARK.
-# Needs ESP-IDF in IDF_PATH, and idf.py and esptool in PATH. usage: esp-fixtures.sh c3|c6|s3 [name...]
+# Needs ESP-IDF in IDF_PATH, and idf.py and esptool in PATH. usage: esp-fixtures.sh c3|c6|s3|esp32 [name...]
 set -e
 here=$(cd "$(dirname "$0")/../crates/esp/fixtures" && pwd)
 chip=$1; shift
+target=esp32${chip#esp32}
 work=${ESP_WORK:-/tmp/esp-fixtures}
 
 # name | project | settings on top of its defaults
@@ -15,6 +16,7 @@ uart|peripherals/uart/uart_echo|CONFIG_EXAMPLE_UART_PORT_NUM=1 CONFIG_EXAMPLE_UA
 gptimer|peripherals/timer_group/gptimer|
 i2c|peripherals/i2c/i2c_simple|CONFIG_I2C_MASTER_SCL=6 CONFIG_I2C_MASTER_SDA=7
 twai|peripherals/twai/twai_self_test|
+pcnt|peripherals/pcnt/rotary_encoder|
 ledc|peripherals/ledc/ledc_basic|
 fade|peripherals/ledc/ledc_fade|
 rmt|peripherals/rmt/led_strip|
@@ -34,6 +36,8 @@ http|protocols/http_request|CONFIG_COMPILER_OPTIMIZATION_SIZE=y CONFIG_COMPILER_
 echo "$list" | while IFS='|' read -r name project set; do
     [ -z "$name" ] && continue
     if [ $# -gt 0 ] && [[ " $* " != *" $name "* ]]; then continue; fi
+    # The C3 has no pulse counter.
+    [ $name-$chip != pcnt-c3 ] || continue
     case $project in
         @*) dir=$here/${project#@} ;;
         *) dir=$IDF_PATH/examples/$project ;;
@@ -45,13 +49,13 @@ echo "$list" | while IFS='|' read -r name project set; do
     mkdir -p "$build"
     rm -f "$build/sdkconfig"
     {
-        for file in "$dir/sdkconfig.defaults" "$dir/sdkconfig.defaults.esp32$chip"; do
+        for file in "$dir/sdkconfig.defaults" "$dir/sdkconfig.defaults.$target"; do
             [ ! -f "$file" ] || cat "$file"
         done
         # No paths of the build machine in the image.
         printf '%s\n' $set CONFIG_APP_REPRODUCIBLE_BUILD=y
     } > "$build/defaults"
-    idf.py -C "$dir" -B "$build" -DIDF_TARGET=esp32$chip -DSDKCONFIG="$build/sdkconfig" \
+    idf.py -C "$dir" -B "$build" -DIDF_TARGET=$target -DSDKCONFIG="$build/sdkconfig" \
         -DSDKCONFIG_DEFAULTS="$build/defaults" ${extra:+-DEXTRA_COMPONENT_DIRS="$extra"} build > "$build/build.log" 2>&1 < /dev/null
     if [ $name = panic ]; then
         # The debug data names the compiler's headers by their full path: blank out the home
@@ -67,6 +71,6 @@ echo "$list" | while IFS='|' read -r name project set; do
             riscv32-esp-elf-objcopy --only-keep-debug "$build/names" "$here/$name-$chip.elf"
             chmod 644 "$here/$name-$chip.elf" ;;
     esac
-    (cd "$build" && python -m esptool --chip esp32$chip merge_bin -o merged.bin @flash_args > /dev/null)
+    (cd "$build" && python -m esptool --chip $target merge_bin -o merged.bin @flash_args > /dev/null)
     cp "$build/merged.bin" "$here/$name-$chip.bin"
 done

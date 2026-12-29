@@ -11,6 +11,7 @@ use crate::i2c::I2c;
 use crate::ledc::Ledc;
 use crate::misc::{rtc_crc, Analog, Efuse, Rng, BOD};
 use crate::mspi::{Cache, Mspi};
+use crate::pcnt::Pcnt;
 use crate::pins::Pins;
 use crate::reg::{Field, Regs};
 use crate::regs::s3::*;
@@ -67,6 +68,7 @@ const GATES: &[(u32, u32, Field)] = &[
     (0x60013, 0, SYSTEM_I2C_EXT0_CLK_EN),
     (0x60027, 0, SYSTEM_I2C_EXT1_CLK_EN),
     (0x60016, 0, SYSTEM_RMT_CLK_EN),
+    (0x60017, 0, SYSTEM_PCNT_CLK_EN),
     (0x60019, 0, SYSTEM_LEDC_CLK_EN),
     (0x6001f, 0, SYSTEM_TIMERGROUP_CLK_EN),
     (0x60020, 0, SYSTEM_TIMERGROUP1_CLK_EN),
@@ -116,6 +118,7 @@ pub struct Bus {
     i2c: [I2c; 2],
     ledc: Ledc,
     rmt: Rmt,
+    pcnt: Pcnt,
     sar: Sar,
     twai: Twai,
     sha: Sha,
@@ -178,6 +181,7 @@ impl Bus {
             i2c: [I2c::new(&s, 0), I2c::new(&s, 1)],
             ledc: Ledc::new(&s),
             rmt: Rmt::new(&s),
+            pcnt: Pcnt::new(&s),
             sar: Sar::new(&s),
             twai: Twai::new(&s, 0),
             sha: Sha::new(&s),
@@ -226,6 +230,7 @@ impl Bus {
             self.i2c.iter_mut().for_each(|i2c| i2c.reset(s, &mut self.pins));
             self.ledc.reset(s, &mut self.pins);
             self.rmt.reset(s, &mut self.pins);
+            self.pcnt.reset(s);
             self.sar.reset(s);
             self.twai.reset(s, &mut self.pins);
             self.sha.reset(s);
@@ -359,6 +364,7 @@ impl Bus {
                         self.rmt.edge(s, n, pins.input(signal));
                     }
                 }
+                self.pcnt.pad_changed(s, pins, pad);
                 for uart in &mut self.uart {
                     let [rx, cts] = uart.inputs();
                     if pins.in_pad(rx) == Ok(pad) {
@@ -501,6 +507,7 @@ impl Bus {
             Source::UsbRx => self.usb.fire_rx(s),
             Source::UsbSof => self.usb.fire_sof(s),
             Source::Ledc => self.ledc.fire(s, pins),
+            Source::Pcnt => self.pcnt.fire(s),
             Source::Rmt0Tx | Source::Rmt1Tx | Source::Rmt2Tx | Source::Rmt3Tx => {
                 self.rmt.tx_due(s, pins, from(Source::Rmt0Tx));
             }
@@ -578,6 +585,7 @@ impl Bus {
             0x60027 if off < 0x200 => self.i2c[1].read(s, off),
             0x60016 if off < 0x100 => self.rmt.read(off),
             0x60016 if (0x800..0xe00).contains(&off) => self.rmt.ram_read(off - 0x800),
+            0x60017 if off < 0x100 => self.pcnt.read(off),
             0x60019 if off < 0x200 => self.ledc.read(s, off),
             0x6001f => self.timg[0].read(s, off),
             0x60020 => self.timg[1].read(s, off),
@@ -654,6 +662,7 @@ impl Bus {
             0x60027 if off < 0x200 => self.i2c[1].write(s, pins, off, v),
             0x60016 if off < 0x100 => self.rmt.write(s, pins, off, v),
             0x60016 if (0x800..0xe00).contains(&off) => self.rmt.ram_write(off - 0x800, v),
+            0x60017 if off < 0x100 => self.pcnt.write(s, pins, off, v),
             0x60019 if off < 0x200 => self.ledc.write(s, pins, off, v),
             0x6001f => self.timg[0].write(s, off, v),
             0x60020 => self.timg[1].write(s, off, v),
@@ -780,6 +789,9 @@ impl Bus {
         }
         if on(0, SYSTEM_RMT_RST) {
             self.rmt.reset(s, pins);
+        }
+        if on(0, SYSTEM_PCNT_RST) {
+            self.pcnt.reset(s);
         }
         if on(0, SYSTEM_APB_SARADC_RST) {
             self.sar.reset_digital(s);

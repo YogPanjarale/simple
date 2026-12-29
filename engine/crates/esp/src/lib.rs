@@ -22,6 +22,7 @@ mod misc;
 mod mspi;
 mod network;
 pub mod packages;
+mod pcnt;
 mod pins;
 mod power;
 mod radio;
