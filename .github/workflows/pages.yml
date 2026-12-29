@@ -1,0 +1,48 @@
+# Builds the Studio and puts it on GitHub Pages after every push to master.
+# Once per repository: Settings, Pages, Source "GitHub Actions".
+name: Studio on GitHub Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        working-directory: studio
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          cargo +stable build --locked --release --target wasm32-unknown-unknown
+      - name: Gather the page
+        run: |
+          mkdir -p site/licences
+          cd studio
+          cp index.html style.css icon.svg *.js target/wasm32-unknown-unknown/release/studio.wasm ../site/
+          cp -r projects ../site/
+          rm ../site/demo-engine.js
+          cd ../engine
+          cp THIRD_PARTY.md ../site/licences/
+          cp crates/esp/src/rom/LICENSE ../site/licences/esp.txt
+          cp crates/rp2/LICENSE-pico.txt ../site/licences/pico.txt
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
