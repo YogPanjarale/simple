@@ -35,11 +35,18 @@ export function createHost({ makeEngine, post, now, every, cancel }) {
     timer = null;
   }
 
-  /** Snapshot, the pictures that changed, and the measured speed. */
+  /** Snapshot, the pictures that changed, what the speakers played, and the measured speed. */
   function look() {
     const snapshot = engine.snapshot();
-    const screens = [], transfer = [];
+    const screens = [], sounds = {}, transfer = [];
     for (const [part, state] of Object.entries(snapshot.parts ?? {})) {
+      if (state.kind === 'speaker') {
+        const sound = engine.sound?.(part);
+        if (sound) {
+          sounds[part] = sound;
+          transfer.push(sound.samples.buffer);
+        }
+      }
       if (state.kind !== 'display' || versions.get(part) === state.version) continue;
       const screen = engine.screen(part);
       if (!screen) continue;
@@ -48,7 +55,7 @@ export function createHost({ makeEngine, post, now, every, cancel }) {
       transfer.push(screen.rgb.buffer);
     }
     const pace = { real: realMs / 1000, factor: windowRealMs > 0 ? windowSimMs / windowRealMs : null };
-    return [{ snapshot, screens, pace, running: timer !== null }, transfer];
+    return [{ snapshot, screens, sounds, pace, running: timer !== null }, transfer];
   }
 
   function tick() {

@@ -88,14 +88,14 @@ cd engine
 cargo test --workspace
 ```
 
-These are 874 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 876 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 
 - **Speed.** A small ESP32 project runs at nearly real time in the browser, a full board such as the
   one above at about a tenth of it.
-- **Sound.** Buzzers and speakers play as one plain tone each; chords and samples are simulated, but not
-  heard yet.
+- **Sound.** A speaker plays its real sound when the board keeps up with real time. A slower board, such
+  as one with an amplifier, is heard as one plain tone for each speaker.
 - **Drawing a circuit.** Boards come from KiCad or Wokwi; the Studio opens them and does not edit.
 - **Compiling.** Bring the compiled program along.
 

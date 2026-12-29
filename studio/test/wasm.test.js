@@ -111,3 +111,17 @@ test('the worker host drives the real engine and reports measured pace', async (
   await handle({ type: 'pause', session: 1 });
   assert.equal(tick, null);
 });
+
+test('the new samples of a speaker come with their rate, each only once', async () => {
+  const text = 'V1 3.3V Symbol=Simulation_SPICE:VDC: 1=A 2=GND\nLS1 8R Symbol=Device:Speaker Sim.Params=w=2: 1=A 2=GND';
+  const engine = createWasmEngine(module);
+  const encode = words => new TextEncoder().encode(words);
+  await engine.open({ id: 'own', files: [{ name: 'board.txt', bytes: encode(text) }, { name: 'project.json', bytes: encode('{}') }], rom: null });
+  engine.run(0.01);
+  const first = engine.sound('LS1');
+  assert.deepEqual([first.rate, first.samples.length], [48000, 480]);
+  assert.ok(first.samples.some(sample => Math.abs(sample) > 0.01));
+  engine.run(0.005);
+  assert.equal(engine.sound('LS1').samples.length, 240);
+  assert.equal(engine.sound('V1'), null);
+});

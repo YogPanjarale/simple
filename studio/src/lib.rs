@@ -4,7 +4,7 @@ use board::script::Play;
 use board::Session;
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 mod abi;
 mod kicad;
@@ -35,6 +35,8 @@ pub struct Engine {
     script: Value,
     play: Option<Play>,
     stopped: Option<String>,
+    /// For each speaker the number of the first sample the page does not have.
+    heard: HashMap<String, u64>,
 }
 
 impl Engine {
@@ -72,6 +74,7 @@ impl Engine {
             script,
             play: None,
             stopped: None,
+            heard: HashMap::new(),
         })
     }
 
@@ -161,6 +164,16 @@ impl Engine {
             }
         }
         snapshot
+    }
+
+    /// What a speaker has played since the last call: samples per second and
+    /// pressure at 1 m. The speaker keeps a few seconds only, whoever asks.
+    pub fn sound(&mut self, part: &str) -> Option<(u32, Vec<f32>)> {
+        let from = self.heard.get(part).copied().unwrap_or(0);
+        let (rate, first, samples) = self.session.sound(part, from)?;
+        self.heard
+            .insert(part.to_string(), first + samples.len() as u64);
+        Some((rate, samples))
     }
 
     pub fn screen(&self, part: &str) -> Result<Option<Screen>, String> {

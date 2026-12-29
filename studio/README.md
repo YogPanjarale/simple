@@ -83,9 +83,11 @@ serial traffic itself. Simulated time, wall time spent running, and measured
 simulated seconds per wall second are displayed separately. A slow simulation
 falls behind; the page does not claim real-time speed.
 
-Buzzers and speakers are heard as one tone each (`sound.js`), with the pitch and
-strength that the board works out. On a slow board the pitch stays right and the
-tones last longer. The full sound of a speaker is not played yet.
+A speaker plays the waveform that the board works out (48,000 samples a second)
+while the board keeps up with real time (`sound.js`). A slower board would leave
+holes in it, so then each speaker is heard as one tone with the pitch and strength
+of the moment, as a buzzer always is. On a slow board the pitch stays right and
+the tones last longer.
 
 ## Projects
 
