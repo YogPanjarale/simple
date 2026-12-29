@@ -78,6 +78,8 @@ impl Wave {
 pub(crate) enum Kind {
     Resistor(f64),
     VoltageSource(Wave),
+    /// Pins: output, reference, supply. The current of the output comes from the supply.
+    Regulated(Wave),
     CurrentSource(Wave),
     Capacitor(f64),
     Coil(f64),
@@ -99,7 +101,7 @@ impl Kind {
 
     /// Whether the current is an unknown of its own.
     pub fn has_branch(&self) -> bool {
-        matches!(self, Kind::VoltageSource(_)) || self.has_memory()
+        matches!(self, Kind::VoltageSource(_) | Kind::Regulated(_)) || self.has_memory()
     }
 
     pub fn has_memory(&self) -> bool {
@@ -188,6 +190,13 @@ impl Circuit {
         self.add(Kind::VoltageSource(wave), [plus, minus, GROUND])
     }
 
+    /// Holds `output` at a voltage against `reference` like a source, but takes the current from
+    /// `supply`: a linear regulator. Nothing flows at the reference.
+    pub fn regulated_source(&mut self, output: Node, reference: Node, supply: Node, wave: Wave) -> Element {
+        wave.check();
+        self.add(Kind::Regulated(wave), [output, reference, supply])
+    }
+
     /// Takes its current out of `from` and pushes it into `to`.
     pub fn current_source(&mut self, from: Node, to: Node, wave: Wave) -> Element {
         wave.check();
@@ -261,7 +270,7 @@ impl Circuit {
         wave.check();
         match &mut self.slots[element.0].kind {
             Kind::VoltageSource(value) | Kind::CurrentSource(value) if *value == wave && self.still => return,
-            Kind::VoltageSource(value) | Kind::CurrentSource(value) => *value = wave,
+            Kind::VoltageSource(value) | Kind::CurrentSource(value) | Kind::Regulated(value) => *value = wave,
             _ => panic!("{element:?} is not a source"),
         }
         self.changed = true;

@@ -88,7 +88,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 859 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 861 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 
@@ -97,7 +97,6 @@ These are 859 tests. Those that need a file which may not be passed on say so an
 - **Sound** is simulated, but the Studio does not play it yet.
 - **Drawing a circuit.** Boards come from KiCad or Wokwi; the Studio opens them and does not edit.
 - **Compiling.** Bring the compiled program along.
-- Two voltage regulators that share one load can stop a simulation with an error.
 
 ## Looking for your opinion
 

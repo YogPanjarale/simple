@@ -215,7 +215,7 @@ impl Circuit {
 
     fn waves(&self) -> impl Iterator<Item = Wave> {
         self.slots.iter().filter_map(|slot| match slot.kind {
-            Kind::VoltageSource(wave) | Kind::CurrentSource(wave) => Some(wave),
+            Kind::VoltageSource(wave) | Kind::CurrentSource(wave) | Kind::Regulated(wave) => Some(wave),
             _ => None,
         })
     }

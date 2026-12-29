@@ -310,7 +310,12 @@ fn change(fault: &Value, part: Option<usize>, built: &Built) -> Result<(Vec<Step
             if let Some(weak) = weak {
                 let sources = (0..built.elements.len())
                     .filter(own)
-                    .filter(|&element| matches!(built.elements[element], ElementDef::Voltage { .. }))
+                    .filter(|&element| {
+                        matches!(
+                            built.elements[element],
+                            ElementDef::Voltage { .. } | ElementDef::Regulated { .. }
+                        )
+                    })
                     .chain(rail.map(|rail| rail.1));
                 for element in sources {
                     on.push(Step::Supply(element, Some(weak)));

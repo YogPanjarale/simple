@@ -633,6 +633,12 @@ impl Board {
                 ElementDef::Voltage { plus, minus, volts } => {
                     circuit.voltage_source(local(plus), local(minus), Wave::Constant(volts))
                 }
+                ElementDef::Regulated {
+                    output,
+                    reference,
+                    supply,
+                    volts,
+                } => circuit.regulated_source(local(output), local(reference), local(supply), Wave::Constant(volts)),
                 ElementDef::Current { from, to, amps } => {
                     circuit.current_source(local(from), local(to), Wave::Constant(amps))
                 }
@@ -955,6 +961,8 @@ impl Board {
         if let ElementDef::Voltage { volts, minus, .. } = &mut self.elements[element] {
             *volts = value;
             below = self.volts[*minus] - self.volts[self.ground];
+        } else if let ElementDef::Regulated { volts, .. } = &mut self.elements[element] {
+            *volts = value;
         }
         let value = match self.forced.get(&element) {
             Some(Weak::AtMost(volts)) => value.min(volts - below),
@@ -987,7 +995,8 @@ impl Board {
                     Some(forced) => self.forced.insert(element, forced),
                     None => self.forced.remove(&element),
                 };
-                if let ElementDef::Voltage { volts, .. } = self.elements[element] {
+                if let ElementDef::Voltage { volts, .. } | ElementDef::Regulated { volts, .. } = self.elements[element]
+                {
                     self.set_source(element, volts);
                 }
             }
@@ -1115,7 +1124,8 @@ impl Board {
             if let (Some(reset), Some(supply)) = (&mut slot.reset, slot.supplies.first()) {
                 let volts = self.volts[reset.node] - self.volts[self.ground];
                 let full = self.volts[supply.node] - self.volts[self.ground];
-                let asserted = volts < if reset.asserted { RESET_HIGH } else { RESET_LOW } * full;
+                // Below zero the two thresholds would change places, and the chip never come to rest.
+                let asserted = full <= 0.0 || volts < if reset.asserted { RESET_HIGH } else { RESET_LOW } * full;
                 if asserted != reset.asserted {
                     reset.asserted = asserted;
                     slot.chip.reset(t, asserted);

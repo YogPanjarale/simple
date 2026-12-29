@@ -1,7 +1,7 @@
 // The page: puts what view.js and circuit.js work out on the screen.
 import { createEngine } from './engine.js';
 import { PROJECTS, missing } from './projects.js';
-import { applySnapshot, createView, echoes, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
+import { applySnapshot, cause, createView, echoes, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
 import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
 import { drawPcb, supplyOf, withSupply } from './pcb.js';
@@ -40,6 +40,8 @@ let given = [];
 /** Serial boxes in which the reader has scrolled up. */
 const left = new WeakSet();
 const drawn = new Map(), canvases = new Map(), serialBoxes = new Map(), findingItems = new Map();
+/** Findings with one cause, which are shown as one. */
+const causes = new Map();
 
 const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
   opened(message) {
@@ -94,7 +96,7 @@ function swap(now) {
 function clear() {
   view = createView();
   open = false;
-  for (const map of [drawn, canvases, serialBoxes, findingItems]) map.clear();
+  for (const map of [drawn, canvases, serialBoxes, findingItems, causes]) map.clear();
   for (const id of ['circuit', 'sensors', 'displays', 'serial', 'findings', 'notes']) $(id).replaceChildren();
   make('p', 'Nothing yet.', $('serial')).className = 'quiet';
   $('display-section').hidden = true;
@@ -493,7 +495,12 @@ function show({ snapshot, screens, pace }) {
   }
   for (const finding of snapshot.findings ?? []) {
     const words = findingText(finding);
-    addFinding(finding.id, words, words.severity === 'Note' ? 'notes' : 'findings');
+    const { key, named } = cause(finding, view.parts);
+    const group = causes.get(key) ?? { words, named: new Set(named), more: new Set() };
+    causes.set(key, group);
+    for (const part of named) if (!group.named.has(part)) group.more.add(part);
+    const where = [group.words.where, group.more.size ? `the same for ${[...group.more].join(', ')}` : ''].filter(Boolean).join('; ');
+    addFinding(key, { ...group.words, where }, words.severity === 'Note' ? 'notes' : 'findings');
   }
   for (const note of snapshot.notes ?? []) addFinding(note, { severity: 'Note', text: note, where: '' });
   if (snapshot.play) showPlay(snapshot.play);

@@ -654,3 +654,32 @@ fn a_changed_circuit_is_not_taken_for_a_known_one() {
     circuit.run_to(30).unwrap();
     assert!((circuit.voltage(b) - 0.25).abs() < 1e-12);
 }
+
+/// A linear regulator: the output holds against the reference whatever the supply does, and the
+/// supply gives the current of the output, not the reference.
+#[test]
+fn a_regulated_source_takes_its_current_from_the_supply() {
+    let mut circuit = Circuit::new();
+    let [battery, supply, reference, output] = [(); 4].map(|()| circuit.node());
+    let source = circuit.voltage_source(battery, GROUND, Wave::Constant(5.0));
+    circuit.resistor(battery, supply, 2.0);
+    circuit.voltage_source(reference, GROUND, Wave::Constant(0.5));
+    let regulator = circuit.regulated_source(output, reference, supply, Wave::Constant(3.0));
+    let load = circuit.resistor(output, GROUND, 7.0);
+    circuit.settle().unwrap();
+    let close = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} instead of {b}");
+    close(circuit.voltage(output), 3.5);
+    close(circuit.current(load, 0), 0.5);
+    close(circuit.voltage(supply), 5.0 - 2.0 * 0.5);
+    close(circuit.current(regulator, 2), 0.5);
+    close(circuit.current(source, 0), -0.5);
+
+    // The supply right at a source, whose current is then the sum of what is taken from it.
+    let direct = circuit.regulated_source(supply, reference, battery, Wave::Constant(4.0));
+    circuit.run_to(1000).unwrap();
+    close(circuit.voltage(supply), 4.5);
+    close(
+        circuit.current(direct, 2) + circuit.current(source, 0),
+        -(5.0 - 4.5) / 2.0,
+    );
+}

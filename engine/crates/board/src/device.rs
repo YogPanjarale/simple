@@ -72,6 +72,13 @@ pub enum ElementDef {
         minus: NodeId,
         volts: f64,
     },
+    /// Holds `output` at `volts` against `reference` and takes the current from `supply`.
+    Regulated {
+        output: NodeId,
+        reference: NodeId,
+        supply: NodeId,
+        volts: f64,
+    },
     Current {
         from: NodeId,
         to: NodeId,
@@ -107,6 +114,12 @@ impl ElementDef {
             | Self::Diode {
                 anode: a, cathode: b, ..
             } => vec![a, b],
+            Self::Regulated {
+                output,
+                reference,
+                supply,
+                ..
+            } => vec![output, reference, supply],
             Self::Bipolar {
                 collector,
                 base,

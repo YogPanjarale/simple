@@ -77,7 +77,24 @@ export function findingText(finding) {
   if (typeof finding.t === 'number') where.push(`first at ${finding.t.toFixed(3)} s`);
   if (finding.count > 1) where.push(`happened ${finding.count} times`);
   if (finding.rule) where.push(`limit from: ${finding.rule}`);
-  return { severity: WORDS[finding.severity] ?? 'Note', text: finding.detail || finding.code, where: where.join(', ') };
+  return { severity: WORDS[finding.severity] ?? 'Note', text: short(finding.detail || finding.code), where: where.join(', ') };
+}
+
+/** Three decimals are enough to read: 3.299357 V is 3.299 V. */
+const short = text => text.replace(/(\d+\.\d{3})\d+/g, '$1');
+
+/**
+ * Findings that differ only in the part they name have one cause: `key` is the same for them.
+ * `named` are the parts in this one.
+ */
+export function cause(finding, parts) {
+  const named = [];
+  const text = short(finding.detail || finding.code).replace(/[A-Za-z_][\w-]*(?:\.[\w-]+)*/g, word => {
+    if (!Object.hasOwn(parts, word)) return word;
+    named.push(word);
+    return '\0';
+  });
+  return { key: [finding.severity, finding.code, finding.net ?? '', text].join('\n'), named };
 }
 
 /** What the description alone says is not covered. */
