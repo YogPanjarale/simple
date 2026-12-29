@@ -37,6 +37,8 @@ let playNext = false;
 let pictures = new Map();
 /** Files the person gave, so that a forgotten one can be added later. */
 let given = [];
+/** Serial boxes in which the reader has scrolled up. */
+const left = new WeakSet();
 const drawn = new Map(), canvases = new Map(), serialBoxes = new Map(), findingItems = new Map();
 
 const engine = createEngine(new Worker('worker.js', { type: 'module' }), {
@@ -173,6 +175,7 @@ function showBench() {
   svg.replaceChildren();
   svg.classList.add('bench');
   imported.bench = drawBench(svg, imported.diagram, act);
+  $('sensors').replaceChildren();
   showSliders(imported.bench);
 }
 
@@ -472,13 +475,17 @@ function show({ snapshot, screens, pace }) {
       make('h3', key, holder);
       box = make('pre', '', holder);
       box.tabIndex = 0;
+      // Follow the end only while the reader is there. A box that merely shrinks is not left.
+      const pre = box;
+      pre.addEventListener('scroll', () => {
+        const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+        if (atEnd) left.delete(pre); else left.add(pre);
+      });
       if (key.endsWith(' console')) typeInto(key.slice(0, -' console'.length), holder);
       serialBoxes.set(key, box);
     }
-    // Follow the end only while the reader is there.
-    const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
     box.textContent = plainText(view.serial.get(key));
-    if (atEnd) box.scrollTop = box.scrollHeight;
+    if (!left.has(box)) box.scrollTop = box.scrollHeight;
   }
   if (changed.size && serialBoxes.size > 1) {
     const keys = [...serialBoxes.keys()];

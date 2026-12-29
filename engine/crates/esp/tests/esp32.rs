@@ -47,12 +47,17 @@ fn hello_world_revision_1() {
     hello_world(1, "ets Jun  8 2016 00:22:57");
 }
 
-/// Runs one of the sketches in `fixtures`, which print lines "SPIN sample count ..." at 1 MBd.
-fn sketch(image: &str) -> Rig<Esp32> {
+/// Runs one of the sketches made from `fixtures/spin.cpp`, which print lines "SPIN sample count ..."
+/// at 1 MBd. Their images contain Arduino code under the LGPL and are not in the repository.
+fn sketch(image: &str) -> Option<Rig<Esp32>> {
+    if !std::path::Path::new(&format!("{}/fixtures/{image}", env!("CARGO_MANIFEST_DIR"))).exists() {
+        eprintln!("skipped: needs {image}, built from fixtures/spin.cpp");
+        return None;
+    }
     let mut rig = Rig::esp32(3, image);
     rig.console.baud = 1_000_000;
     rig.chip.set_pad(0, 4, 0.0);
-    rig
+    Some(rig)
 }
 
 fn lines(rig: &Rig<Esp32>) -> Vec<Vec<String>> {
@@ -68,7 +73,7 @@ fn lines(rig: &Rig<Esp32>) -> Vec<Vec<String>> {
 /// Every rising edge on GPIO4 runs the handler of the program once.
 fn counts_edges(image: &str) {
     const EDGES: u64 = 20;
-    let mut rig = sketch(image);
+    let Some(mut rig) = sketch(image) else { return };
     rig.expect("SPIN 1 ", SEC);
     for edge in 0..2 * EDGES {
         let t = rig.now + 1_700 * US;
@@ -101,7 +106,9 @@ fn a_sketch_counts_edges_beside_a_busy_core() {
 /// gives a lower count.
 #[test]
 fn a_finger_lowers_the_touch_count() {
-    let mut rig = sketch("spin-touch-esp32.bin");
+    let Some(mut rig) = sketch("spin-touch-esp32.bin") else {
+        return;
+    };
     rig.expect("SPIN 5 ", 2 * SEC);
     let before = lines(&rig);
     rig.chip.set_capacitance(4, 30e-12);

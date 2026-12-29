@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 180, "left": 420, "attrs": {}},
+    {"type": "wokwi-membrane-keypad", "id": "keys", "top": -120, "left": 40, "attrs": {}},
+    {"type": "wokwi-lcd1602", "id": "lcd", "top": 0, "left": 640, "attrs": {}},
+    {"type": "wokwi-servo", "id": "door", "top": 440, "left": 600, "attrs": {}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["keys:C4", "esp:4", "blue", ["v14.8"]],
+    ["keys:C3", "esp:5", "blue", ["v24.4"]],
+    ["keys:C2", "esp:6", "blue", ["v34.0"]],
+    ["keys:C1", "esp:7", "blue", ["v43.6"]],
+    ["keys:R4", "esp:15", "green", ["v53.2"]],
+    ["keys:R3", "esp:16", "green", ["v62.8"]],
+    ["keys:R2", "esp:17", "green", ["v72.4"]],
+    ["keys:R1", "esp:18", "green", ["v82.0"]],
+    ["esp:1", "lcd:RS", "orange", ["h188.8"]],
+    ["esp:2", "lcd:E", "orange", ["h208.0"]],
+    ["esp:42", "lcd:D4", "orange", ["h256.0"]],
+    ["esp:41", "lcd:D5", "orange", ["h265.6"]],
+    ["esp:40", "lcd:D6", "orange", ["h275.2"]],
+    ["esp:39", "lcd:D7", "orange", ["h284.8"]],
+    ["esp:GND.2", "lcd:VSS", "black", ["h160"]],
+    ["lcd:V0", "lcd:VSS", "black", ["v14", "h-19.2"]],
+    ["lcd:RW", "lcd:VSS", "black", ["v14", "h-38.4"]],
+    ["lcd:VDD", "lcd:A", "red", ["v26", "h124.8"]],
+    ["lcd:A", "esp:5V", "red", ["v294", "h-406.4", "v-34"]],
+    ["lcd:K", "esp:GND.3", "black", ["v260"]],
+    ["esp:21", "door:PWM", "gold", ["h38"]],
+    ["door:V+", "esp:5V", "red", ["h-60", "v-69.5", "h-140"]],
+    ["esp:GND.4", "door:GND", "black", ["h68"]]
+  ]
+}

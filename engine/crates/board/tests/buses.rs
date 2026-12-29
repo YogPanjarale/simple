@@ -418,6 +418,28 @@ fn dht(kind: &str, start: &str, temp: f64, humidity: f64) -> Vec<u8> {
     bits.chunks(8).map(byte).collect()
 }
 
+/// It hears itself: the end of an answer must not count as the next question.
+#[test]
+fn a_dht_answers_once_for_each_question() {
+    let design = format!("{I2C_POWER}U2 DHT22: VDD=3V3 GND=GND DATA=P5\nR3 4.7k: 3V3 P5");
+    let ask = "od 5 0\nwait 1ms\nod 5 1\nwait 10us\nuntil 5 0\nuntil 5 1\n";
+    let bit = "until 5 0\nuntil 5 1\nwait 45us\nread 5\n".repeat(40);
+    let script = format!(
+        "{ask}{bit}wait 20ms\n{ask}{bit}wait 200us\n{}",
+        "read 5\nwait 60us\n".repeat(20)
+    );
+    let mut session = session(&design, &[("U1", &script)]);
+    session.run(0.1).unwrap();
+    let logs = logs(&session, "U1");
+    assert_eq!(logs.len(), 100);
+    assert_eq!(logs[..40], logs[40..80]);
+    assert!(
+        logs[80..].iter().all(|line| line == "5=1"),
+        "quiet afterwards: {:?}",
+        &logs[80..]
+    );
+}
+
 /// The first answer is the example of the DHT22 data sheet: 65.2 % and 35.1 degrees.
 #[test]
 fn dht_sensors_answer_with_forty_bits() {
