@@ -1,6 +1,8 @@
 // Reads the files of a Wokwi project and works out where everything is drawn.
 // No browser objects. Sizes are CSS pixels as in the diagram: 0.1 inch is 9.6.
 
+import { crosses, layWires } from './routes.js';
+
 export const PITCH = 9.6;
 const MM = 96 / 25.4;
 
@@ -529,7 +531,17 @@ export function plan(diagram) {
     const from = place(wire.from), to = place(wire.to);
     // The serial monitor is not on the drawing.
     if (!from || !to) continue;
-    wires.push({ n: diagram.wires.indexOf(wire), points: route(from, to, wire.path), color: wireColor(wire.color), end: wire.from, title: `${wire.from} to ${wire.to}` });
+    wires.push({ n: diagram.wires.indexOf(wire), from, to, laid: wire.path.length > 0, points: route(from, to, wire.path), color: wireColor(wire.color), end: wire.from, title: `${wire.from} to ${wire.to}` });
+  }
+  // Wires without a way of their own go around the parts, if the short way leads over one.
+  const boxes = [...parts.values()].filter(({ shape }) => shape !== 'text').map(part => {
+    const ends = [[0, 0], [part.size[0], 0], [0, part.size[1]], part.size].map(corner => turned(part, corner));
+    const [xs, ys] = [0, 1].map(i => ends.map(end => end[i]));
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  });
+  if (wires.some(({ laid, points }) => !laid && crosses(points, boxes))) {
+    const ways = layWires(wires.map(({ from, to, laid, points }) => ({ from, to, points: laid ? points : undefined })), boxes);
+    wires.forEach((wire, i) => { if (ways[i]) wire.points = ways[i]; });
   }
 
   const corners = [...boards.values(), ...parts.values()].flatMap(p => [[0, 0], [p.size[0], 0], [0, p.size[1]], p.size].map(c => turned(p, c)));
