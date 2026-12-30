@@ -15,7 +15,6 @@ use crate::dma::Dma;
 use crate::exti::Exti;
 use crate::flash::Flash;
 use crate::gpio::{Gpio, PINS};
-use crate::host::Host;
 use crate::i2c::I2c;
 use crate::misc::{Crc, Dbg, Rng};
 use crate::otg::Otg;
@@ -32,6 +31,7 @@ use silicon::chip::{Finding, Severity};
 use silicon::mem::Fault;
 use silicon::time::Ps;
 use silicon::time::NEVER;
+use silicon::usb_host::Host;
 use std::collections::HashSet;
 
 /// Deadlines in HCLK cycles.
@@ -115,7 +115,6 @@ pub struct Bus {
 
     /// Pads that changed, and what the program sent over USB.
     pub out: Vec<(Ps, Pin, Drive)>,
-    pub usb_text: Vec<u8>,
     pub stop_pins: u128,
     pub stop_hit: Option<Pin>,
 
@@ -289,7 +288,6 @@ impl Bus {
             event: false,
             asks: vec![],
             out: vec![],
-            usb_text: vec![],
             stop_pins: 0,
             stop_hit: None,
             findings: vec![],

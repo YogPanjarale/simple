@@ -633,7 +633,7 @@ impl Chip for Stm32 {
     }
 
     fn serial_read(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.bus.usb_text)
+        std::mem::take(&mut self.bus.host.text)
     }
 
     fn serial_write(&mut self, t: Ps, data: &[u8]) -> bool {

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "board-xiao-samd21", "id": "xiao", "top": 0, "left": 0, "attrs": {}},
+    {"type": "board-ssd1306", "id": "oled", "top": -30, "left": 150, "attrs": {}},
+    {"type": "wokwi-photoresistor-sensor", "id": "light", "top": -20, "left": -250, "attrs": {}}
+  ],
+  "connections": [
+    ["xiao:D6", "$serialMonitor:RX", "", []],
+    ["xiao:D0", "light:AO", "gold", []],
+    ["xiao:3V3", "light:VCC", "red", ["h14", "v-40"]],
+    ["xiao:GND", "light:GND", "black", ["h9", "v-24"]],
+    ["xiao:3V3", "oled:VCC", "red", ["h36", "v-65"]],
+    ["xiao:GND", "oled:GND", "black", ["h44", "v-50"]],
+    ["xiao:D5", "oled:SCL", "gold", ["h-10", "v-112"]],
+    ["xiao:D4", "oled:SDA", "blue", ["h-16", "v-107"]]
+  ]
+}

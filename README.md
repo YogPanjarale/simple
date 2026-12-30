@@ -31,7 +31,7 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 
 | | |
 |---|---|
-| Chips | RP2040 (Raspberry Pi Pico), ESP32, ESP32-S3, ESP32-C3, ESP32-C6, STM32F103, F405, F407, F411 (Blue Pill, Black Pill) |
+| Chips | RP2040 (Raspberry Pi Pico), ESP32, ESP32-S3, ESP32-C3, ESP32-C6, STM32F103, F405, F407, F411 (Blue Pill, Black Pill), SAMD21G18 (Seeed XIAO SAMD21) |
 | Basic parts | resistor, capacitor, coil, diode, LED, transistors, regulators, battery and charger |
 | Input | button, switch, DIP switch, tilt switch, knob, slider, joystick, rotary encoder, touch pads, keypad |
 | Output | SSD1306, LCD1602 and LCD2004, ST7920, ILI9341 colour screen, MAX7219 and NeoPixel panels, 7-segment digits, LED bar, NeoPixel, buzzer, speaker, PCM5102, DFPlayer Mini, relay, servo, stepper motor with A4988 or TMC2209, fan |
@@ -64,7 +64,7 @@ python start.py
 
 Then open the address it prints.
 
-The ESP32 and STM32 projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
+The ESP32, STM32 and SAMD21 projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
 be passed on here; `engine/scripts/rp2040-rom.sh` fetches it from Raspberry Pi. More about the
 Studio, and how to open your own board, is in [studio/README.md](studio/README.md).
 
@@ -94,7 +94,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 1236 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 1247 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 

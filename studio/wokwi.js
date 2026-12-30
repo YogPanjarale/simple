@@ -375,6 +375,8 @@ const KINDS = {
   'board-xiao-esp32-c3': xiao('xiaoc3'),
   'board-xiao-esp32-s3': xiao('xiaos3'),
   'board-xiao-esp32-c6': xiao('xiaoc6'),
+  'board-xiao-samd21': xiao('xiaosamd'),
+  'seeed-xiao-samd21': xiao('xiaosamd'),
   'board-stm32-bluepill': BLUE_PILL,
   'stm32-bluepill': BLUE_PILL,
   'board-stm32-blackpill': pill(20.8, '5V.2 GND.2 3V3.2 B10 B2 B1 B0 A7 A6 A5 A4 A3 A2 A1 A0 R C15 C14 C13 VB', 'blackpill'),

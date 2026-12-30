@@ -1,0 +1,33 @@
+#!/bin/bash
+# Builds the examples of the Studio for chips with a Cortex-M, studio/projects/NAME/main.c, and
+# the test programs of the models, crates/CRATE/programs/NAME.c. Needs arm-none-eabi-gcc in PATH.
+# With names as arguments it builds only those.
+set -e
+root=$(cd "$(dirname "$0")/../.." && pwd)
+start=$root/engine/crates/arm/programs
+wanted=" $* "
+compile() { # name, source, output, processor, place and size of the flash, size of the RAM
+    [ "$wanted" = "  " ] || [[ "$wanted" == *" $1 "* ]] || return 0
+    mkdir -p "$(dirname "$3")"
+    arm-none-eabi-gcc $4 -mthumb -Os -g -Wall -Wextra -ffreestanding -nostdlib -ffile-prefix-map="$root"=. \
+        -Wl,--defsym=flash_start=$5 -Wl,--defsym=flash_size=$6 -Wl,--defsym=ram_size=$7 -Wl,--build-id=none \
+        -T "$start/link.ld" "$start/start.c" "$2" -lgcc -o "$3"
+    arm-none-eabi-size "$3"
+}
+build() { # name, then as above from the processor on
+    dir=$root/studio/projects/$1
+    compile "$1" "$dir/main.c" "$dir/$1.elf" "${@:2}"
+}
+test_program() { # crate, name, chip, then as above
+    dir=$root/engine/crates/$1
+    compile "$2-$3" "$dir/programs/$2.c" "$dir/fixtures/$2-$3.elf" "${@:4}"
+}
+build bluepill -mcpu=cortex-m3 0x08000000 64K 20K
+build blackpill "-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard" 0x08000000 512K 128K
+build xiaolight -mcpu=cortex-m0plus 0 256K 32K
+for name in buses clock usb; do
+    test_program stm32 $name f103 -mcpu=cortex-m3 0x08000000 64K 20K
+done
+for name in serial timers memory usb; do
+    test_program samd $name d21 -mcpu=cortex-m0plus 0 256K 32K
+done

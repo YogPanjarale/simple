@@ -3,10 +3,10 @@
 
 use crate::bus::Bus;
 use crate::data::Data;
-use crate::host::{Rx, Tx};
 use crate::part::Kind;
 use crate::regs::*;
 use silicon::chip::Severity;
+use silicon::usb_host::{Rx, Tx};
 
 const VALID: u32 = 3;
 const NAK: u32 = 2;
@@ -127,8 +127,8 @@ impl Bus {
         }
     }
 
-    pub fn fs_xact(&mut self, tx: Tx) -> Rx {
-        let addr = self.host.address as u32;
+    pub fn fs_xact(&mut self, address: u8, tx: Tx) -> Rx {
+        let addr = address as u32;
         let u = &mut self.usb;
         if u.daddr & USB_DADDR_EF == 0 || u.daddr & 0x7f != addr {
             return Rx::Silent;

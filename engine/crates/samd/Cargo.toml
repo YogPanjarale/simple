@@ -1,0 +1,9 @@
+[package]
+name = "samd"
+version = "0.1.0"
+edition = "2021"
+description = "SAMD21 microcontroller"
+
+[dependencies]
+arm = { path = "../arm" }
+silicon = { path = "../silicon" }

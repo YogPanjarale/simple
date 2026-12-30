@@ -265,7 +265,7 @@ pub(crate) fn whole_characters(bytes: &mut Vec<u8>) -> String {
 
 fn supply_names(index: u8) -> String {
     match index {
-        0 => "IOVDD|VDD|3V3|VCC|VDD3P3|VDDA3P3|AVDD".into(),
+        0 => "IOVDD|VDDIO|VDDIN|VDD|3V3|VCC|VDD3P3|VDDA3P3|AVDD".into(),
         1 => "VREGIN|VREG_VIN|VDDPST1|VDD3P3_RTC|VDD3P3RTC|VDDA".into(),
         2 => "VDD2|VDDPST2|VDDA2|VBAT".into(),
         _ => format!("VDD{index}|VDDPST{index}|VDDA{index}"),
@@ -510,14 +510,17 @@ impl Board {
                     }
                     let part = &design.parts[part_index];
                     let pin = part
-                        .find("CHIP_EN|EN|CHIP_PU|EN/CHIP_PU|RUN|NRST")
+                        .find("CHIP_EN|EN|CHIP_PU|EN/CHIP_PU|RUN|NRST|RESET|RESETN|~{RESET}")
                         .first()
                         .map(|&pin| &part.pins[pin]);
                     let reset = pin.map(|pin| (pin.function.clone(), pin.node));
                     let reset = reset.and_then(|(name, node)| {
                         let pins = design.parts.iter().flat_map(|part| &part.pins);
-                        if ["RUN", "NRST"].iter().any(|own| name.eq_ignore_ascii_case(own)) {
-                            // The RP2040 and the STM32 pull it up themselves, the ESP32 family does not.
+                        if ["RUN", "NRST", "RESET", "RESETN", "~{RESET}"]
+                            .iter()
+                            .any(|own| name.eq_ignore_ascii_case(own))
+                        {
+                            // The RP2040, the STM32 and the SAMD21 pull it up themselves, the ESP32 family does not.
                             elements.push(ElementDef::Resistor {
                                 a: supplies.first().map_or(ground, |supply| supply.node),
                                 b: node,

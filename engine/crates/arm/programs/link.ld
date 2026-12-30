@@ -1,6 +1,6 @@
-/* FLASH and RAM sizes come from the command line. */
+/* The place and size of the flash and the size of the RAM come from the command line. */
 MEMORY {
-    flash (rx) : ORIGIN = 0x08000000, LENGTH = flash_size
+    flash (rx) : ORIGIN = flash_start, LENGTH = flash_size
     ram (rwx) : ORIGIN = 0x20000000, LENGTH = ram_size
 }
 SECTIONS {
