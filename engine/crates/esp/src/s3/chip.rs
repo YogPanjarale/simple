@@ -8,7 +8,7 @@ use crate::sys::{Model, Reset, Scope};
 use crate::trace::{self, PLUMBING};
 use crate::two_cores::{self, Fronts, NOWHERE};
 use crate::{image, Parts, POWER_ON, POWER_ON_VOLTS, START_TIME, SUPPLY};
-use silicon::chip::{Chip, Finding, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{BitRow, BitWires, Chip, Finding, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{Bus as _, Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER};
@@ -533,6 +533,15 @@ impl Chip for Esp32S3 {
             self.start(POWER_ON);
         }
         Ok(())
+    }
+
+    fn pass_bits(&mut self, wires: &[BitWires]) {
+        self.bus.s.passing = wires.to_vec();
+        self.bus.pins.version += 1;
+    }
+
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        std::mem::take(&mut self.bus.s.rows)
     }
 
     fn drain_events(&mut self) -> Vec<Stamped> {

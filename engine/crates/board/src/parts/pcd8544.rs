@@ -247,6 +247,22 @@ impl Device for Pcd8544 {
         self.wire = Some(wire);
     }
 
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        // The data or command pin has to keep its own level during a byte.
+        (self.wire.as_ref().map(SpiWire::bit_wires)).filter(|&(clock, data, _)| ![clock, data].contains(&self.dc))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        // Power is looked at when an input changes, and rows may be the first that comes.
+        self.input(context, self.wire.as_ref().expect("built").bit_wires().0, 0.0);
+        if !self.powered {
+            return;
+        }
+        let mut wire = self.wire.take().expect("built");
+        wire.bits(context, bits, count, self);
+        self.wire = Some(wire);
+    }
+
     fn state(&self, _seen: &Seen) -> Value {
         let rows = if self.powered {
             self.chip.rows()

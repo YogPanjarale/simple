@@ -154,7 +154,7 @@ impl I2c {
             jammed: false,
         }
     }
-    fn on(&self) -> bool {
+    pub fn on(&self) -> bool {
         self.cr1 & I2C_CR1_PE != 0
     }
     fn sending(&self) -> bool {

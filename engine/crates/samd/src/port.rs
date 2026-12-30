@@ -149,6 +149,12 @@ impl Port {
         self.routes[signal as usize] != 0
     }
 
+    /// The pin of a signal that is on one pin only.
+    pub fn only(&self, signal: u8) -> Option<u8> {
+        let pins = self.routes[signal as usize];
+        (pins.count_ones() == 1).then(|| pins.trailing_zeros() as u8)
+    }
+
     /// The level of an input, or `idle` when it is on no pin.
     pub fn input(&self, signal: u8, idle: bool) -> bool {
         match self.routes[signal as usize] {

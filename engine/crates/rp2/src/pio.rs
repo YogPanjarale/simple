@@ -532,6 +532,11 @@ impl Pio {
     }
 
     /// A bit for each machine.
+    /// Some state machine is at work.
+    pub fn running(&self) -> bool {
+        self.machines.iter().any(|machine| machine.enabled)
+    }
+
     fn each(&self, test: impl Fn(&Machine) -> bool) -> u32 {
         let machines = self.machines.iter().enumerate();
         machines.fold(0, |bits, (i, machine)| bits | (test(machine) as u32) << i)

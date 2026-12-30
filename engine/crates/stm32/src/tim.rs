@@ -161,6 +161,10 @@ impl Tim {
         }
     }
 
+    /// Edges on its inputs may matter.
+    pub fn listens(&self) -> bool {
+        self.cr1 & TIM_CR1_CEN != 0 || self.sms() != 0
+    }
     fn sms(&self) -> u32 {
         if self.slave {
             fld(self.smcr, TIM_SMCR_SMS)

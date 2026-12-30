@@ -3,15 +3,15 @@
 use crate::checks::Audit;
 use crate::design::{Design, NodeId};
 use crate::device::{
-    Action, Build, Context, Device, ElId, ElementDef, ElementLimit, FELT, I2cAddress, LogicInput, Picture, Seen,
-    SupplyLimit,
+    Action, Build, Context, Device, ElId, ElementDef, ElementLimit, FELT, I2cAddress, Levels, LogicInput, Picture,
+    Seen, SupplyLimit,
 };
 use crate::fake::Scripted;
 use crate::faults::{self, Fault, Noise, Step, Weak};
 use crate::parts::{self, Spec, Table};
 use crate::record::Record;
 use serde_json::{Map, Value, json};
-use silicon::chip::{Chip, Event, Finding, Pad, Severity, Source, Stamped};
+use silicon::chip::{BitRow, BitWires, Chip, Event, Finding, Pad, Severity, Source, Stamped};
 use silicon::elf::Image;
 use silicon::time::{NEVER, Ps};
 use solver::{Circuit, Element, GROUND, Node, Wave};
@@ -150,8 +150,16 @@ pub struct Work {
     pub events: u64,
 }
 
+/// What a chip does to its pads.
+enum Sent {
+    Pad(Event),
+    Bits(BitRow),
+}
+
 pub struct Board {
     work: Work,
+    /// Every edge goes through the circuit, also where rows of bits would do.
+    exact: bool,
     pub design: Design,
     pub placed: Vec<Placed>,
     pub elements: Vec<ElementDef>,
@@ -186,7 +194,7 @@ pub struct Board {
     amps: Vec<f64>,
     timers: BTreeMap<Ps, Vec<(usize, u32)>>,
     /// In order of time, then of arrival; with the chip each came from.
-    chip_events: VecDeque<(Ps, usize, Event)>,
+    chip_events: VecDeque<(Ps, usize, Sent)>,
     pub(crate) element_parts: Vec<Option<usize>>,
     pub(crate) limits: Vec<ElementLimit>,
     pub(crate) supplies: Vec<SupplyLimit>,
@@ -694,6 +702,7 @@ impl Board {
 
         let mut board = Self {
             work: Work::default(),
+            exact: false,
             volts: vec![0.0; node_count],
             amps: vec![0.0; elements.len()],
             design,
@@ -789,6 +798,7 @@ impl Board {
             }
         }
         self.rest()?;
+        self.pass_bits();
         self.feel();
         Ok(())
     }
@@ -1027,6 +1037,7 @@ impl Board {
             self.record.add(place, self.t, self.volts[*node], true);
         }
         self.keep_record();
+        self.pass_bits();
         Ok(())
     }
 
@@ -1103,6 +1114,11 @@ impl Board {
     }
 
     pub(crate) fn fault_step(&mut self, step: Step) {
+        self.take_step(step);
+        self.pass_bits();
+    }
+
+    fn take_step(&mut self, step: Step) {
         match step {
             Step::Joint(element, ohms) => self.set_resistance(element, ohms),
             Step::Drift(element, factor) => {
@@ -1358,6 +1374,7 @@ impl Board {
         }
         let mut events = slot.chip.drain_events();
         events.sort_by_key(|Stamped { t, .. }| *t);
+        let rows = slot.chip.drain_bits();
         for Stamped { t, event } in events {
             // A pad without a wire only marks a moment, which another event may do as well.
             let Event::Pad { pin, .. } = event;
@@ -1368,7 +1385,17 @@ impl Board {
             // Nearly always the end of the queue.
             let later = self.chip_events.iter().rev().take_while(|event| event.0 > t).count();
             self.chip_events
-                .insert(self.chip_events.len() - later, (t, index, event));
+                .insert(self.chip_events.len() - later, (t, index, Sent::Pad(event)));
+        }
+        for row in rows {
+            let later = self
+                .chip_events
+                .iter()
+                .rev()
+                .take_while(|event| event.0 > row.t)
+                .count();
+            self.chip_events
+                .insert(self.chip_events.len() - later, (row.t, index, Sent::Bits(row)));
         }
     }
 
@@ -1391,8 +1418,93 @@ impl Board {
         while self.chip_events.front().is_some_and(|event| event.0 <= self.t) {
             let (_, chip, event) = self.chip_events.pop_front().unwrap();
             self.work.events += 1;
-            self.apply_chip_event(chip, event);
+            match event {
+                Sent::Pad(event) => self.apply_chip_event(chip, event),
+                Sent::Bits(row) => self.hand_over(chip, row),
+            }
         }
+    }
+
+    /// Gives a row of bits to the parts on its wires.
+    fn hand_over(&mut self, chip: usize, row: BitRow) {
+        let pads = &self.chips[chip].pads;
+        let Some(clock) = pads.iter().find(|pad| pad.pin == row.wires.clock).map(|pad| pad.node) else {
+            return;
+        };
+        for listener in 0..self.listeners[clock].len() {
+            let device = self.listeners[clock][listener];
+            if self.devices[device].silent {
+                continue;
+            }
+            let mut actions = std::mem::take(&mut self.spare);
+            let mut context = Context {
+                t: self.t,
+                volts: &self.volts,
+                amps: &self.amps,
+                actions: &mut actions,
+            };
+            self.devices[device].device.bits(&mut context, row.bits, row.count);
+            self.apply_device_actions(device, actions);
+        }
+    }
+
+    /// Every edge through the circuit, or rows of bits where nobody can tell the difference.
+    pub fn set_exact(&mut self, exact: bool) {
+        self.exact = exact;
+        self.pass_bits();
+    }
+
+    /// Tells the chips on which pads they may hand over rows of bits: only parts that take them
+    /// are on the two nets, no other element, no probe, and no fault that needs the edges.
+    fn pass_bits(&mut self) {
+        for index in 0..self.chips.len() {
+            let mut wires = Vec::new();
+            for device in self.devices.iter().filter(|_| !self.exact) {
+                let Some(own) = device.device.bit_wires() else {
+                    continue;
+                };
+                let pads = &self.chips[index].pads;
+                let pad = |node| pads.iter().find(|pad| pad.node == node).map(|pad| pad.pin);
+                let (Some(clock), Some(data)) = (pad(own.0), pad(own.1)) else {
+                    continue;
+                };
+                let pair = BitWires {
+                    clock,
+                    data,
+                    rising: own.2,
+                };
+                if !wires.contains(&pair) && self.plain(index, own.0, own) && self.plain(index, own.1, own) {
+                    wires.push(pair);
+                }
+            }
+            self.chips[index].chip.pass_bits(&wires);
+        }
+    }
+
+    /// Whether a net joins one pad of this chip to parts that take bits from this pair, and
+    /// nothing else.
+    fn plain(&self, chip: usize, node: NodeId, own: (NodeId, NodeId, bool)) -> bool {
+        let slot = &self.chips[chip];
+        let mut pads = slot.pads.iter().filter(|pad| pad.node == node);
+        let (Some(pad), None) = (pads.next(), pads.next()) else {
+            return false;
+        };
+        let alone = (self.elements.iter().enumerate())
+            .all(|(at, element)| at == pad.drive.1 || at == pad.pull.1 || !element.nodes().contains(&node));
+        let taken = self.listeners[node].iter().all(|&device| {
+            let slot = &self.devices[device];
+            slot.device.bit_wires() == Some(own) && slot.noise.rate <= 0.0
+        });
+        // A high level that a part may not see as high is for the check of levels to find.
+        let supply = slot.supplies.first().map_or(0.0, |supply| self.volts[supply.node]);
+        let strong = self.logic.iter().filter(|input| input.node == node).all(|input| {
+            let high = match input.levels {
+                Levels::Supply(_, high) => high * (self.volts[input.vdd] - self.volts[input.gnd]),
+                Levels::Volts(_, high) => high,
+            };
+            supply - self.volts[self.ground] > high + 0.1
+        });
+        alone && taken && strong && !self.record.tracks.iter().any(|track| track.node == node)
     }
 
     fn process_timers(&mut self) -> Result<(), String> {

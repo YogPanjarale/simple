@@ -1,7 +1,7 @@
 //! What every peripheral shares: time, deadlines, interrupt sources, outgoing events, findings.
 
 use crate::reg::Table;
-use silicon::chip::{Event, Finding, Severity, Stamped};
+use silicon::chip::{BitRow, BitWires, Event, Finding, Severity, Stamped};
 use silicon::time::{Ps, NEVER, SEC};
 use std::collections::HashSet;
 
@@ -140,6 +140,9 @@ pub struct Sys {
     /// Frequency of the 32 kHz crystal, 0 without one.
     pub xtal32k: u64,
     pub events: Vec<Stamped>,
+    /// Pads that may be given rows of bits, and the rows.
+    pub passing: Vec<BitWires>,
+    pub rows: Vec<BitRow>,
     pub findings: Vec<Finding>,
     noted: HashSet<(&'static str, u32)>,
 }
@@ -191,6 +194,8 @@ impl Sys {
             reset_second: None,
             xtal32k: 0,
             events: Vec::new(),
+            passing: Vec::new(),
+            rows: Vec::new(),
             findings: Vec::new(),
             noted: HashSet::new(),
         }
@@ -277,6 +282,20 @@ impl Sys {
 
     pub fn emit(&mut self, event: Event) {
         self.events.push(Stamped { t: self.now, event });
+    }
+
+    /// Hands over a row of bits, whose last one is taken now. The board looks at it at once, as at
+    /// an edge.
+    pub fn give(&mut self, wires: BitWires, bits: u32, count: u8) {
+        self.rows.push(BitRow {
+            t: self.now,
+            wires,
+            bits,
+            count,
+        });
+        if self.stop_on >> wires.clock & 1 != 0 {
+            (self.stopped, self.end) = (Some(wires.clock), true);
+        }
     }
 
     /// Asks for a reset; the widest one wins if several arrive together.

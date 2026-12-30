@@ -12,7 +12,7 @@ use crate::sercom::{Sercom, SERCOMS};
 use crate::timer::{Timer, TIMERS};
 use crate::usb::Usb;
 use crate::watchdog::Watchdog;
-use silicon::chip::{Event, Finding, Severity, Stamped};
+use silicon::chip::{BitRow, BitWires, Event, Finding, Severity, Stamped};
 use silicon::counter::Counter;
 use silicon::mem::{BankId, BankKind, Fault, Mem};
 use silicon::time::{Ps, NEVER};
@@ -131,6 +131,10 @@ pub struct Soc {
     seen: HashSet<(&'static str, u32)>,
     pub stop_pins: u64,
     pub stop_hit: Option<u8>,
+    /// Pairs of pins on which SPI may hand over rows of bits, and the rows since the board last
+    /// took them.
+    pub passing: Vec<BitWires>,
+    pub rows: Vec<BitRow>,
 }
 
 /// The names of the blocks, by bridge and place. DS figure 9-1 and table 11-1.
@@ -217,6 +221,8 @@ impl Soc {
             seen: HashSet::new(),
             stop_pins: 0,
             stop_hit: None,
+            passing: vec![],
+            rows: vec![],
         };
         for bank in [flash, aux] {
             soc.erase(bank, 0, soc.mem_size(bank));
@@ -383,6 +389,7 @@ impl Soc {
         self.findings.clear();
         self.seen.clear();
         self.out.clear();
+        self.rows.clear();
     }
 
     pub fn unmodelled(&mut self, address: u32, what: &str) {

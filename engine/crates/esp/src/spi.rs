@@ -8,7 +8,7 @@ use crate::pins::Pins;
 use crate::reg::{Field, Regs};
 use crate::regs::*;
 use crate::sys::{Model, Source, Sys};
-use silicon::chip::Severity;
+use silicon::chip::{BitWires, Severity};
 use silicon::mem::Mem;
 use silicon::time::{Ps, NEVER, SEC};
 
@@ -158,6 +158,11 @@ pub struct Spi {
     word: Option<Word>,
     clock: Clock,
     slave: Slave,
+    /// Where this transfer may hand over rows of bits, the bits of the row under way, and the last
+    /// one handed over, which the data line has at the end.
+    wires: Option<BitWires>,
+    row: u8,
+    last: Option<bool>,
 }
 
 impl Spi {
@@ -185,6 +190,9 @@ impl Spi {
             word: None,
             clock: Clock::default(),
             slave: Slave::default(),
+            wires: None,
+            row: 0,
+            last: None,
         }
     }
 
@@ -319,7 +327,44 @@ impl Spi {
             hz,
         };
         self.rest(s, pins);
+        let idle_high = self.on(SPI_MISC_REG, SPI_CK_IDLE_EDGE);
+        self.wires = match self.on(SPI_MISC_REG, SPI_CK_DIS) {
+            true => None,
+            false => pins.passing(s, self.signals.clock, self.signals.lines[D], idle_high == self.late()),
+        };
+        (self.row, self.last) = (0, None);
         self.arm(s);
+    }
+
+    /// Data change on the first edge of the clock and are sampled on the second.
+    fn late(&self) -> bool {
+        self.on(SPI_USER_REG, SPI_CK_OUT_EDGE) != self.on(SPI_MISC_REG, SPI_CK_IDLE_EDGE)
+    }
+
+    /// The bits up to the end of the byte, if they may go out in one row.
+    fn next_row(&self, pins: &Pins) -> u8 {
+        let deaf = !self.listens() || pins.in_pad(self.signals.lines[Q]).is_err();
+        match &self.word {
+            Some(word) if self.wires.is_some() && word.lanes == 1 && deaf && self.phase != Phase::Read => {
+                (8 - word.done % 8).min(word.bits - word.done) as u8
+            }
+            _ => 0,
+        }
+    }
+
+    /// Hands over the row under way.
+    fn give_row(&mut self, s: &mut Sys, pins: &Pins, count: u8) {
+        let (Some(word), Some(wires)) = (self.word, self.wires) else {
+            return;
+        };
+        let mut bits = 0;
+        for _ in 0..count {
+            let (shift, _) = Self::window(self.word.as_ref().unwrap_or(&word), self.lsb_first(false));
+            bits = bits << 1 | word.sent >> shift & 1;
+            self.sample(pins);
+        }
+        self.last = Some(bits & 1 != 0);
+        s.give(wires, bits, count);
     }
 
     fn arm(&self, s: &mut Sys) {
@@ -367,10 +412,11 @@ impl Spi {
             self.raw |= DONE;
             return self.irq(s);
         }
-        let misc = self.r[SPI_MISC_REG];
-        // Data change on the first edge of the clock and are sampled on the second.
-        let late = self.on(SPI_USER_REG, SPI_CK_OUT_EDGE) != SPI_CK_IDLE_EDGE.on(misc);
-        if self.clock.step % 2 == 1 {
+        let late = self.late();
+        if self.row > 0 {
+            let count = std::mem::take(&mut self.row);
+            self.give_row(s, pins, count);
+        } else if self.clock.step % 2 == 1 {
             self.put_clock(s, pins, !late);
             self.sample(pins);
         } else {
@@ -378,6 +424,13 @@ impl Spi {
             if !self.next_word(s, pins, dma, mem) {
                 return;
             }
+            self.row = self.next_row(pins);
+            if self.row > 0 {
+                self.put_others(s, pins, 1);
+                self.clock.step += 2 * self.row as u64 - 1;
+                return self.arm(s);
+            }
+            self.last = None;
             self.put_bits(s, pins);
             self.put_clock(s, pins, late);
         }
@@ -420,6 +473,9 @@ impl Spi {
                 _ => Phase::Hold,
             };
             if self.phase == Phase::Hold {
+                if let Some(high) = self.last.take() {
+                    pins.set(s, self.signals.lines[D], high);
+                }
                 if self.on(SPI_USER_REG, SPI_CS_HOLD) {
                     self.clock.step += 2 * self.get(SPI_USER1_REG, SPI_CS_HOLD_TIME) as u64;
                 }
@@ -442,13 +498,18 @@ impl Spi {
     fn put_bits(&self, s: &mut Sys, pins: &mut Pins) {
         let Some(word) = &self.word else { return };
         let (shift, _) = Self::window(word, self.lsb_first(false));
-        for (index, line) in self.signals.lines.iter().enumerate() {
-            let high = match index as u32 >= word.lanes {
-                true if index == Q => continue,
-                true => self.on(SPI_CTRL_REG, [SPI_WP_POL, SPI_HOLD_POL][index - 2]),
-                false => word.sent >> shift >> index & 1 != 0,
-            };
-            pins.set(s, *line, high);
+        for (index, line) in self.signals.lines.iter().enumerate().take(word.lanes as usize) {
+            pins.set(s, *line, word.sent >> shift >> index & 1 != 0);
+        }
+        self.put_others(s, pins, word.lanes);
+    }
+
+    /// WP and HD while they carry no data.
+    fn put_others(&self, s: &mut Sys, pins: &mut Pins, lanes: u32) {
+        for (index, level) in [(2, SPI_WP_POL), (3, SPI_HOLD_POL)] {
+            if index as u32 >= lanes {
+                pins.set(s, self.signals.lines[index], self.on(SPI_CTRL_REG, level));
+            }
         }
     }
 

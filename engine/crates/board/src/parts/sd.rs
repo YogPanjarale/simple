@@ -337,6 +337,16 @@ impl Device for SdCard {
         self.wire = Some(wire);
     }
 
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        self.wire.as_ref().map(SpiWire::bit_wires)
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        let mut wire = self.wire.take().unwrap();
+        wire.bits(context, bits, count, self);
+        self.wire = Some(wire);
+    }
+
     fn timer(&mut self, context: &mut Context, _id: u32) {
         context.current(self.supply_current, IDLE_AMPS);
     }

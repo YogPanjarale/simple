@@ -6,7 +6,9 @@ use crate::bus::{cd, Ask, Bus, Port};
 use crate::gpio::BOOT0;
 use crate::part::Part;
 use arm::{number, Config, Cpu};
-use silicon::chip::{Chip, Event, Finding, Halt, Pad, Run, RunStop, Severity, Source, Stamped, Supply};
+use silicon::chip::{
+    BitRow, BitWires, Chip, Event, Finding, Halt, Pad, Run, RunStop, Severity, Source, Stamped, Supply,
+};
 use silicon::core::{Bus as _, Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, MS, NEVER, SEC, US};
@@ -545,6 +547,14 @@ impl Chip for Stm32 {
     fn stop_on(&mut self, pins: u128) -> bool {
         self.bus.stop_pins = pins;
         true
+    }
+
+    fn pass_bits(&mut self, wires: &[BitWires]) {
+        self.bus.passing = wires.to_vec();
+    }
+
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        std::mem::take(&mut self.bus.rows)
     }
 
     fn pad(&self, pin: u8) -> Pad {

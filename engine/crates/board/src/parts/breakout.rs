@@ -343,6 +343,8 @@ struct ShiftRegister {
     last: PushPull,
     bits: u8,
     held: u8,
+    /// The bit that goes on is wired to something.
+    chained: bool,
     /// Levels of the two clocks when they were last looked at.
     clocks: [bool; 2],
     /// What the pins do now: nothing while disabled, and the bit that goes on to the next chip.
@@ -367,6 +369,7 @@ impl ShiftRegister {
             last: PushPull::default(),
             bits: 0,
             held: 0,
+            chained: false,
             clocks: [false; 2],
             shown: None,
         }
@@ -407,6 +410,7 @@ impl Device for ShiftRegister {
         }
         let last = build.pin("Q7S|QH'|9");
         self.last = PushPull::new(build, last, self.supply);
+        self.chained = build.design.nodes[last].pins > 1;
         build.timer(0, 0);
     }
 
@@ -426,6 +430,25 @@ impl Device for ShiftRegister {
             self.bits = 0;
         }
         context.timer(0, DELAY);
+    }
+
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        // Q7S changes with every clock, and so do the outputs if both clocks are one.
+        let others = [Some(self.store), self.clear, self.enable];
+        let apart = !(others.into_iter().flatten()).any(|node| node == self.shift || node == self.data);
+        (!self.chained && apart).then_some((self.shift, self.data, true))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        if context.volts(self.supply) - context.volts(self.ground) < self.spec.num("works", 1.5) {
+            return;
+        }
+        for bit in (0..count).rev() {
+            self.bits = self.bits << 1 | (bits >> bit & 1) as u8;
+        }
+        if self.clear.is_some_and(|node| !self.high(context, node)) {
+            self.bits = 0;
+        }
     }
 
     fn timer(&mut self, context: &mut Context, _id: u32) {

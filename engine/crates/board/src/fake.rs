@@ -3,7 +3,7 @@
 use crate::bus::UartRx;
 use crate::can;
 use silicon::chip::Severity;
-use silicon::chip::{Chip, Event, Finding, Pad, Run, RunStop, Source, Stamped, Supply};
+use silicon::chip::{BitRow, BitWires, Chip, Event, Finding, Pad, Run, RunStop, Source, Stamped, Supply};
 use silicon::elf::Image;
 use silicon::time::{MS, NEVER, Ps, SEC, US};
 use std::collections::VecDeque;
@@ -37,6 +37,14 @@ enum Op {
         bit: Ps,
         bytes: Vec<u8>,
     },
+    /// Sends only, and hands over whole bytes where the board allows it.
+    SpiOut {
+        sck: u8,
+        mosi: u8,
+        mode: u8,
+        bit: Ps,
+        bytes: Vec<u8>,
+    },
     CanOn(u8, u8, Ps),
     Can(can::Frame),
     Say,
@@ -63,6 +71,9 @@ enum Micro {
     StopI2c(u8, u8, Ps),
     FinishI2c,
     FinishSpi,
+    Row(BitWires, u8),
+    /// The data line after rows: it takes no time of its own.
+    Last(u8, bool),
 }
 
 pub struct Scripted {
@@ -93,6 +104,8 @@ pub struct Scripted {
     i2c_failed: bool,
     /// Transmit and receive pad of the node on a CAN bus.
     can: Option<(u8, u8, can::Node)>,
+    passing: Vec<BitWires>,
+    rows: Vec<BitRow>,
 }
 
 pub fn time(text: &str) -> Result<Ps, String> {
@@ -262,6 +275,19 @@ fn parse(script: &str) -> Result<Vec<(Op, String)>, String> {
                     bytes: bytes(words.get(6..).unwrap_or_default())?,
                 }
             }
+            "spiout" => {
+                let mode = words.get(3).and_then(|word| word.parse::<u8>().ok()).ok_or_else(bad)?;
+                if mode > 3 {
+                    return Err(bad());
+                }
+                Op::SpiOut {
+                    sck: pin(words.get(1))?,
+                    mosi: pin(words.get(2))?,
+                    mode,
+                    bit: rate(words.get(4).ok_or_else(bad)?)?,
+                    bytes: bytes(words.get(5..).unwrap_or_default())?,
+                }
+            }
             "canon" => Op::CanOn(
                 pin(words.get(1))?,
                 pin(words.get(2))?,
@@ -314,6 +340,8 @@ impl Scripted {
             abort_i2c: false,
             i2c_failed: false,
             can: None,
+            passing: Vec::new(),
+            rows: Vec::new(),
         })
     }
 
@@ -461,6 +489,49 @@ impl Scripted {
         self.queue.push_back(Micro::FinishSpi);
     }
 
+    /// Mode, clock period and bytes of a master that only sends. A row takes the time of the
+    /// edges it stands for, the 10 ns after each included.
+    fn queue_spi_out(&mut self, sck: u8, mosi: u8, mode: u8, bit: Ps, bytes: Vec<u8>) {
+        let (cpol, cpha) = (mode & 2 != 0, mode & 1 != 0);
+        self.pad_event(sck, PadKind::Drive(Some(cpol)));
+        self.pad_event(mosi, PadKind::Drive(Some(false)));
+        let wires = BitWires {
+            clock: sck,
+            data: mosi,
+            rising: cpol == cpha,
+        };
+        let row = self.passing.contains(&wires);
+        // Pad changes in a bit, and the time from its start to the edge that samples.
+        let (changes, sample) = match cpha {
+            false => (3, bit / 2 + 10_000),
+            true => (4, bit / 2 + 20_000),
+        };
+        let period = 2 * (bit / 2) + changes * 10_000;
+        for &byte in &bytes {
+            if row {
+                self.queue.push_back(Micro::Delay(7 * period + sample));
+                self.queue.push_back(Micro::Row(wires, byte));
+                self.queue.push_back(Micro::Delay(period - sample));
+                continue;
+            }
+            for index in (0..8).rev() {
+                let high = byte >> index & 1 != 0;
+                if cpha {
+                    self.queue.push_back(Micro::Pad(sck, PadKind::Drive(Some(!cpol))));
+                }
+                self.queue.push_back(Micro::Pad(mosi, PadKind::Drive(Some(high))));
+                self.queue.push_back(Micro::Delay(bit / 2));
+                self.queue
+                    .push_back(Micro::Pad(sck, PadKind::Drive(Some(cpha == cpol))));
+                self.queue.push_back(Micro::Delay(bit / 2));
+                self.queue.push_back(Micro::Pad(sck, PadKind::Drive(Some(cpol))));
+            }
+        }
+        if let Some(last) = bytes.last().filter(|_| row) {
+            self.queue.push_back(Micro::Last(mosi, last & 1 != 0));
+        }
+    }
+
     fn poll_uart(&mut self) {
         for pin in 0..PADS {
             if self.uart[pin].due().is_none_or(|due| due > self.now) {
@@ -492,6 +563,21 @@ impl Scripted {
         }
         match micro {
             Micro::Pad(pin, kind) => return self.pad_event(pin, kind),
+            Micro::Last(pin, high) => {
+                let next = self.next;
+                let stop = self.pad_event(pin, PadKind::Drive(Some(high)));
+                self.next = next;
+                return stop;
+            }
+            Micro::Row(wires, byte) => {
+                self.rows.push(BitRow {
+                    t: self.now,
+                    wires,
+                    bits: byte.into(),
+                    count: 8,
+                });
+                return (self.watched & (1u128 << wires.clock) != 0).then_some(RunStop::Pad(wires.clock));
+            }
             Micro::Delay(delay) => self.next = self.next.saturating_add(delay),
             Micro::BusCheck(scl, sda) => {
                 if !self.level(scl) || !self.level(sda) {
@@ -622,6 +708,15 @@ impl Scripted {
             } => {
                 self.queue_spi(sck, mosi, miso, mode, bit, bytes);
             }
+            Op::SpiOut {
+                sck,
+                mosi,
+                mode,
+                bit,
+                bytes,
+            } => {
+                self.queue_spi_out(sck, mosi, mode, bit, bytes);
+            }
             Op::CanOn(tx, rx, bit) => {
                 self.can = Some((tx, rx, can::Node::new(bit)));
                 self.pad_event(rx, PadKind::Input(None));
@@ -718,6 +813,14 @@ impl Scripted {
 }
 
 impl Chip for Scripted {
+    fn pass_bits(&mut self, wires: &[BitWires]) {
+        self.passing = wires.to_vec();
+    }
+
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        std::mem::take(&mut self.rows)
+    }
+
     fn run(&mut self, until: Ps) -> Run {
         if !self.active {
             self.now = self.now.max(until);

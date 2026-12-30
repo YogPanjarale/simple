@@ -91,6 +91,9 @@ impl Usart {
             rts: false,
         }
     }
+    pub fn enabled(&self) -> bool {
+        self.cr1 & USART_CR1_UE != 0
+    }
     fn on(&self, bit: u32) -> bool {
         self.cr1 & USART_CR1_UE != 0 && self.cr1 & bit != 0
     }

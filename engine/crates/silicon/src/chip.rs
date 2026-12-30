@@ -146,6 +146,26 @@ impl Finding {
     }
 }
 
+/// A clock and a data pad behind which only parts wait that take bits in rows, at the rising or at
+/// the falling edges of the clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BitWires {
+    pub clock: u8,
+    pub data: u8,
+    pub rising: bool,
+}
+
+/// Bits that a chip clocked out on such a pair, the first one at the top of `count` bits. The clock
+/// ends as it began, and the data pad shows the last bit once the transfer is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BitRow {
+    /// When the last bit is taken.
+    pub t: Ps,
+    pub wires: BitWires,
+    pub bits: u32,
+    pub count: u8,
+}
+
 /// The object-safe electrical and scheduling contract between a board and chip.
 /// Time never moves backwards. After `RunStop::Waiting`, `Run.at` is still the
 /// chip's time; a later input or `run` call may use a later time.
@@ -162,6 +182,13 @@ pub trait Chip: Send {
     fn pad(&self, pin: u8) -> Pad;
     /// Applies the analog voltage present on a pad at a given time.
     fn set_pad(&mut self, t: Ps, pin: u8, volts: f64);
+    /// The pairs of pads on which the chip may hand over rows of bits instead of single edges. It
+    /// need not do so.
+    fn pass_bits(&mut self, _wires: &[BitWires]) {}
+    /// Removes and returns the rows of bits since the last call, in time order.
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        Vec::new()
+    }
     /// Tells what is connected to a pad, in farads, for chips that feel a touch.
     fn set_capacitance(&mut self, _pin: u8, _farads: f64) {}
     /// Returns the number of named pads.

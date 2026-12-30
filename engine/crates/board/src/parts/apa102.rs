@@ -285,6 +285,22 @@ impl Device for Apa102 {
         }
     }
 
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        // Outputs for a strip that goes on change with every clock.
+        (self.data_out.is_none() && self.clock_out.is_none()).then_some((self.clock, self.data, true))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        // Power is looked at when an input changes, and rows may be the first that comes.
+        self.input(context, self.clock, 0.0);
+        if !self.awake {
+            return;
+        }
+        for bit in (0..count).rev() {
+            self.bit(context, bits >> bit & 1 != 0);
+        }
+    }
+
     fn timer(&mut self, context: &mut Context, _id: u32) {
         self.waits = context.t < self.silent_at;
         if self.waits {

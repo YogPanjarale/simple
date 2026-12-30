@@ -440,6 +440,27 @@ impl Device for Ssd1306 {
         self.bus = Some(bus);
     }
 
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        let Some(DisplayBus::Spi(wire)) = &self.bus else {
+            return None;
+        };
+        // The data or command pin has to keep its own level during a byte.
+        Some(wire.bit_wires()).filter(|&(clock, data, _)| !self.dc.is_some_and(|dc| [clock, data].contains(&dc)))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        // Power is looked at when an input changes, and rows may be the first that comes.
+        self.input(context, self.bit_wires().expect("asked for rows").0, 0.0);
+        if !self.powered || self.held {
+            return;
+        }
+        let mut bus = self.bus.take().unwrap();
+        if let DisplayBus::Spi(wire) = &mut bus {
+            wire.bits(context, bits, count, self);
+        }
+        self.bus = Some(bus);
+    }
+
     fn i2c_address(&self) -> Option<I2cAddress> {
         match self.bus.as_ref().unwrap() {
             DisplayBus::I2c(wire) => Some(I2cAddress {

@@ -3,7 +3,7 @@
 
 use crate::registers::{id, irq, spi0 as spi};
 use crate::soc::{Soc, Source};
-use silicon::chip::Severity;
+use silicon::chip::{BitRow, BitWires, Severity};
 use silicon::time::{Ps, NEVER, SEC};
 use std::collections::VecDeque;
 
@@ -62,11 +62,18 @@ struct Frame {
     /// Cycles of clk_peri in a bit, and its frequency.
     divisor: u64,
     hz: u64,
+    /// The byte that begins goes out as one row of bits on these pads.
+    row: Option<BitWires>,
 }
 
 impl Frame {
     fn time(&self, step: u32) -> Ps {
         self.start + (step as u128 * self.divisor as u128 * SEC as u128 / (2 * self.hz as u128)) as Ps
+    }
+
+    /// The step that comes next: a row ends with the last edge that samples it.
+    fn target(&self) -> u32 {
+        self.step + if self.row.is_some() { 15 + self.late as u32 } else { 1 }
     }
 }
 
@@ -162,7 +169,7 @@ impl Soc {
         self.set_line(irq::SPI0_IRQ + n as u32, status != 0);
         self.refresh_spi_pads(n);
 
-        let edge = self.spi[n].frame.map_or(NEVER, |frame| frame.time(frame.step + 1));
+        let edge = self.spi[n].frame.map_or(NEVER, |frame| frame.time(frame.target()));
         let timeout = match self.spi[n].rx.is_empty() || raw & RX_TIMEOUT != 0 {
             true => NEVER,
             false => self.spi[n].timeout,
@@ -218,6 +225,7 @@ impl Soc {
         }
         let (bits, late) = (self.spi_bits(n), self.spi_mode(n).1);
         let sent = word as u32 & ((1 << bits) - 1);
+        let row = self.spi_passing(n);
         self.spi[n].frame = Some(Frame {
             start: self.time(),
             step: 0,
@@ -227,16 +235,70 @@ impl Soc {
             received: 0,
             divisor,
             hz,
+            row,
         });
         self.spi[n].selected = true;
-        if !late {
+        if !late && row.is_none() {
             self.spi[n].line = sent >> (bits - 1) != 0;
+        }
+    }
+
+    /// The clock and data pads of a master, if a byte may go out as one row of bits: the word has
+    /// whole bytes, each signal is on one pad as it is, nothing inside the chip listens there, and
+    /// nothing is read from a pad.
+    fn spi_passing(&self, n: usize) -> Option<BitWires> {
+        // Nearly always there is nothing to look at.
+        if self.passing.is_empty() {
+            return None;
+        }
+        // A state machine may read any pad.
+        let watched = self.pio.iter().any(|pio| pio.running());
+        if watched || self.spi_has(n, LOOPBACK) || !self.spi_bits(n).is_multiple_of(8) {
+            return None;
+        }
+        if self.spi_pads_of(n, Signal::Rx).next().is_some() {
+            return None;
+        }
+        let only = |wanted| {
+            let mut pads = self.spi_pads_of(n, wanted);
+            let (pad, None) = (pads.next()?, pads.next()) else {
+                return None;
+            };
+            self.pad_is_plain(pad).then_some(pad as u8)
+        };
+        let (polarity, late) = self.spi_mode(n);
+        let wires = BitWires {
+            clock: only(Signal::Clock)?,
+            data: only(Signal::Tx)?,
+            rising: polarity == late,
+        };
+        self.passing.contains(&wires).then_some(wires)
+    }
+
+    /// Hands over eight bits of a word, at the moment of the last one.
+    fn spi_row(&mut self, n: usize, frame: &mut Frame, wires: BitWires) {
+        let first = (frame.step - 15 - frame.late as u32) / 2;
+        let bits = frame.sent >> (frame.bits - first - 8) & 0xff;
+        // No pad is read: the input rests low.
+        frame.received <<= 8;
+        if first + 8 == frame.bits {
+            self.spi[n].line = bits & 1 != 0;
+        }
+        self.rows.push(BitRow {
+            t: self.time(),
+            wires,
+            bits,
+            count: 8,
+        });
+        if self.pins.stop_on >> wires.clock & 1 != 0 {
+            self.pins.stopped = Some(wires.clock);
+            self.attention = true;
         }
     }
 
     pub fn spi_due(&mut self, n: usize) {
         let now = self.time();
-        if self.spi[n].frame.is_some_and(|frame| frame.time(frame.step + 1) <= now) {
+        if self.spi[n].frame.is_some_and(|frame| frame.time(frame.target()) <= now) {
             self.spi_step(n);
         }
         if !self.spi[n].rx.is_empty() && self.spi[n].timeout <= now {
@@ -249,18 +311,27 @@ impl Soc {
     /// The next half bit of a master. Datasheet 4.4.3.9 to 4.4.3.14.
     fn spi_step(&mut self, n: usize) {
         let Some(mut frame) = self.spi[n].frame else { return };
-        frame.step += 1;
+        frame.step = frame.target();
         let (step, last) = (frame.step, 2 * frame.bits);
-        if step <= last {
+        let row = frame.row.take();
+        // A byte is done: the next one may be a row.
+        let next = (step.is_multiple_of(16) && step < last)
+            .then(|| self.spi_passing(n))
+            .flatten();
+        if let Some(wires) = row {
+            self.spi_row(n, &mut frame, wires);
+        } else if step <= last {
             let leading = step % 2 == 1;
             self.spi[n].clock = leading;
             if leading != frame.late {
                 frame.received = frame.received << 1 | self.spi_receives(n);
-            } else if step < last {
+            } else if step < last && next.is_none() {
                 let bit = frame.bits - 1 - step / 2;
                 self.spi[n].line = frame.sent >> bit & 1 != 0;
             }
         }
+        // After the trailing edge of a byte that went bit by bit, or right after a row of late data.
+        frame.row = next;
         self.spi[n].frame = Some(frame);
         if step == last {
             self.spi_accept(n, frame.received);

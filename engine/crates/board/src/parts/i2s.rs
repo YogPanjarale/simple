@@ -300,6 +300,22 @@ impl Device for Max98357 {
         }
     }
 
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        Some((self.bit_clock, self.data, true))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        self.last_clock = context.t;
+        if !self.watching {
+            self.watching = true;
+            context.timer(0, CLOCK_LOST);
+        }
+        let select = self.volts(context, self.word_select) >= HIGH;
+        for bit in (0..count).rev() {
+            self.bit(context, select, bits >> bit & 1 != 0);
+        }
+    }
+
     fn timer(&mut self, context: &mut Context, _id: u32) {
         if context.t < self.last_clock + CLOCK_LOST {
             context.timer(0, self.last_clock + CLOCK_LOST - context.t);

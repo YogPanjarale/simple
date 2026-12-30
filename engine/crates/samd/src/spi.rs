@@ -1,8 +1,10 @@
 //! SERCOM as SPI master and slave (DS 27), edge by edge on the pins.
 
 use crate::clocks::Rate;
+use crate::port::signal;
 use crate::sercom::{Mode, Sercom, DONE, EMPTY, SELECTED};
 use crate::soc::{due, Soc};
+use silicon::chip::{BitRow, BitWires};
 use silicon::time::Ps;
 
 const PHASE: u32 = 1 << 28;
@@ -26,6 +28,8 @@ pub struct Shift {
     clock: bool,
     /// As master: the select line is low. As slave: somebody selects this block.
     selected: bool,
+    /// As master: the character under way goes out as one row of bits on these pins.
+    row: Option<BitWires>,
 }
 
 impl Shift {
@@ -101,16 +105,68 @@ impl Soc {
             return;
         }
         let Some(value) = sercom.waiting.take() else { return };
+        let data = sercom.shift.data;
         sercom.load(value);
+        let row = self.spi_passing(n);
+        let sercom = &mut self.sercom[n];
+        sercom.shift.row = row;
+        if row.is_some() {
+            sercom.shift.data = data;
+        }
+        // The last edge that samples comes first, or all edges one by one.
+        let edges = match row {
+            Some(_) => 15 + (sercom.a & PHASE != 0) as u64,
+            None => 1,
+        };
         // DS table 25-2: half a period is BAUD + 1 clocks.
         let rate = clock.slower((sercom.baud as u64 & 0xff) + 1);
         let shift = &mut sercom.shift;
         // The select line falls half a period before the first edge.
         (shift.from, shift.rate, shift.selected) = (self.now, rate, true);
         sercom.flags |= EMPTY;
-        self.arm(due::SERIAL + n, self.now + rate.len(1));
+        self.arm(due::SERIAL + n, self.now + rate.len(edges));
         self.sercom_drive(n);
         self.serial_irq(n);
+    }
+
+    /// The clock and data pins of a master, if a character may go out as one row of bits: it has
+    /// eight bits, each signal is on one pin, and nothing is read from a pin.
+    fn spi_passing(&self, n: usize) -> Option<BitWires> {
+        // Nearly always there is nothing to look at.
+        if self.passing.is_empty() {
+            return None;
+        }
+        let sercom = &self.sercom[n];
+        let of = |pad| signal::SERCOM + (4 * n + pad) as u8;
+        if sercom.bits() != 8 || sercom.receiver() && self.port.routed(of(sercom.data_in())) {
+            return None;
+        }
+        let [data, clock, _] = sercom.spi_pads();
+        let wires = BitWires {
+            clock: self.port.only(of(clock))?,
+            data: self.port.only(of(data))?,
+            rising: (sercom.a & POLARITY != 0) == (sercom.a & PHASE != 0),
+        };
+        self.passing.contains(&wires).then_some(wires)
+    }
+
+    /// Hands over the eight bits of a character, at the moment of the last one.
+    fn master_row(&mut self, n: usize, wires: BitWires) {
+        let shift = &mut self.sercom[n].shift;
+        let bits = shift.out.reverse_bits() >> 24;
+        shift.data = bits & 1 != 0;
+        // No pin is read: the input rests low, so nothing comes in.
+        shift.edges = 15 + (self.sercom[n].a & PHASE != 0) as u32;
+        self.rows.push(BitRow {
+            t: self.now,
+            wires,
+            bits,
+            count: 8,
+        });
+        if self.stop_pins >> wires.clock & 1 != 0 {
+            self.stop_hit = Some(wires.clock);
+            self.end = true;
+        }
     }
 
     pub fn master_edge(&mut self, n: usize) {
@@ -121,8 +177,18 @@ impl Soc {
             sercom.shift.selected = false;
             return self.sercom_drive(n);
         }
-        sercom.shift.clock = !sercom.shift.clock;
-        let done = sercom.edge(input);
+        let done = match sercom.shift.row.take() {
+            Some(wires) => {
+                self.master_row(n, wires);
+                self.sercom[n].shift.edges == 16
+            }
+            None => {
+                // Away from rest after every even edge.
+                sercom.shift.clock = (sercom.a & POLARITY != 0) != sercom.shift.edges.is_multiple_of(2);
+                sercom.edge(input)
+            }
+        };
+        let sercom = &mut self.sercom[n];
         if !done {
             let shift = &sercom.shift;
             let at = shift.from + shift.rate.len(shift.edges as u64 + 1);

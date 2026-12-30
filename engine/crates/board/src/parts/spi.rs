@@ -44,6 +44,27 @@ impl SpiWire {
         }
     }
 
+    pub fn bit_wires(&self) -> (NodeId, NodeId, bool) {
+        (self.sck, self.mosi, self.target.sample_rising())
+    }
+
+    /// A row of bits instead of the edges of the clock.
+    pub fn bits(&mut self, context: &mut Context, bits: u32, count: u8, model: &mut dyn SpiModel) {
+        if !self.target.selected() {
+            return;
+        }
+        for bit in (0..count).rev() {
+            let event = self.target.clock(self.target.sample_rising(), bits >> bit & 1 != 0);
+            if let SpiEvent::Byte(byte) = event {
+                let out = model.byte(context, byte);
+                self.target.provide(out);
+            }
+        }
+        if let Some(output) = self.output {
+            output.drive(context, self.target.output());
+        }
+    }
+
     pub fn input(&mut self, context: &mut Context, node: NodeId, model: &mut dyn SpiModel) {
         if node == self.cs {
             let high = context.level(self.cs);
@@ -203,6 +224,16 @@ impl Device for Flash {
     fn input(&mut self, context: &mut Context, node: NodeId, _volts: f64) {
         let mut wire = self.wire.take().unwrap();
         wire.input(context, node, self);
+        self.wire = Some(wire);
+    }
+
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        self.wire.as_ref().map(SpiWire::bit_wires)
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        let mut wire = self.wire.take().unwrap();
+        wire.bits(context, bits, count, self);
         self.wire = Some(wire);
     }
 

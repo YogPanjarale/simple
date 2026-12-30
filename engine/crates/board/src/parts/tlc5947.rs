@@ -31,6 +31,7 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
         reference: (0, 0),
         current: 0,
         output: None,
+        chained: false,
         outputs: [None; 24],
         shift: [0; BITS],
         head: 0,
@@ -69,6 +70,8 @@ struct Tlc5947 {
     reference: (NodeId, ElId),
     current: ElId,
     output: Option<PushPull>,
+    /// SOUT is wired to something.
+    chained: bool,
     /// Node and gate source of the wired outputs.
     outputs: [Option<ElId>; 24],
     /// A ring of the bits; `head` is where the next one goes and so the oldest.
@@ -101,6 +104,12 @@ impl Tlc5947 {
             return 0.0;
         }
         self.set.min(0.04) * f64::from(self.grey[channel]) / 4095.0
+    }
+
+    fn shift_in(&mut self, bit: u8) {
+        self.shift[self.head] = bit;
+        self.head = (self.head + 1) % BITS;
+        self.count += 1;
     }
 
     fn show(&mut self, context: &mut Context) {
@@ -203,9 +212,10 @@ impl Device for Tlc5947 {
         });
         self.reference = (inside, element);
         let listening = build.inputs.len();
-        self.output = build
-            .try_pin("SOUT|DOUT")
-            .map(|node| PushPull::new(build, node, supply));
+        self.output = build.try_pin("SOUT|DOUT").map(|node| {
+            self.chained = build.design.nodes[node].pins > 1;
+            PushPull::new(build, node, supply)
+        });
         for (channel, wired) in self.outputs.iter_mut().enumerate() {
             let Some(node) = build.try_pin(&format!("OUT{channel}")) else {
                 continue;
@@ -263,9 +273,7 @@ impl Device for Tlc5947 {
             return;
         }
         if now.0 && !before.0 {
-            self.shift[self.head] = u8::from(context.level(self.input));
-            self.head = (self.head + 1) % BITS;
-            self.count += 1;
+            self.shift_in(u8::from(context.level(self.input)));
         } else if !now.0 && before.0 {
             // SOUT changes on the falling edge and gives the oldest bit.
             if let Some(output) = self.output {
@@ -290,6 +298,25 @@ impl Device for Tlc5947 {
             }
             self.show(context);
             self.check_current(context);
+        }
+    }
+
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        // SOUT changes with every clock.
+        let apart = ![self.clock, self.input]
+            .iter()
+            .any(|node| [self.latch, self.blank].contains(node));
+        (!self.chained && apart).then_some((self.clock, self.input, true))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        // Power is looked at when an input changes, and rows may be the first that comes.
+        self.input(context, self.clock, 0.0);
+        if !self.powered {
+            return;
+        }
+        for bit in (0..count).rev() {
+            self.shift_in((bits >> bit & 1) as u8);
         }
     }
 

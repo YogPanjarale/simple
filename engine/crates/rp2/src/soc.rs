@@ -19,7 +19,7 @@ use crate::uart::Uart;
 use crate::usb::Usb;
 use crate::waiting::Read;
 use crate::watchdog::Watchdog;
-use silicon::chip::{Event, Finding, Severity, Stamped};
+use silicon::chip::{BitRow, BitWires, Event, Finding, Severity, Stamped};
 use silicon::core::Bus;
 use silicon::counter::Counter;
 use silicon::mem::{BankKind, Fault, Mem};
@@ -149,6 +149,10 @@ pub struct Soc {
     pub events: Vec<Stamped>,
     pub findings: Vec<Finding>,
     noted: HashSet<(&'static str, u32)>,
+    /// Pairs of pads on which SPI may hand over rows of bits, and the rows since the board last
+    /// took them.
+    pub passing: Vec<BitWires>,
+    pub rows: Vec<BitRow>,
 }
 
 impl Soc {
@@ -214,6 +218,8 @@ impl Soc {
             events: Vec::with_capacity(EVENTS),
             findings: Vec::new(),
             noted: HashSet::new(),
+            passing: Vec::new(),
+            rows: Vec::new(),
         };
         soc.power_on();
         soc
