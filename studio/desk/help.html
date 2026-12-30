@@ -13,7 +13,7 @@
 <main>
   <h2 class="first">Manual</h2>
   <p>SIMPLE executes compiled firmware on a simulated microcontroller and solves the circuit around it. Limit violations are reported while it runs. Everything is computed in the browser; no file is uploaded.</p>
-  <nav aria-label="Contents"><a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
+  <nav aria-label="Contents"><a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
 
   <h2 id="project">Projects</h2>
   <p>File, <b class="ui">Open...</b> or drop a project folder on the page.</p>
@@ -94,6 +94,10 @@ wires
   <h2 id="stm32">STM32</h2>
   <p>STM32F103, F405, F407 and F411. Library: Blue Pill (F103C8) and Black Pill (F411CE); in circuit code <code>Blue-Pill</code> and <code>Black-Pill</code>. No boot ROM file is needed. Firmware is <code>.elf</code> or <code>.bin</code>; a plain <code>.bin</code> is placed at 0x08000000.</p>
   <p>CAN, the clock output MCO and I2S are not modelled; a program that uses them gets the note <code>unmodelled-register</code>. The factory boot program is not included: with BOOT0 high the chip reports <code>boot-mode</code>.</p>
+
+  <h2 id="samd21">SAMD21</h2>
+  <p>SAMD21G18A. Library: XIAO SAMD21; in circuit code <code>XIAO-SAMD21</code>. No boot ROM file is needed. Firmware is <code>.elf</code>, <code>.uf2</code> or <code>.bin</code>. Programs built for a board with a boot loader (Arduino) start directly behind it.</p>
+  <p>I2S, the analog comparators, touch and USB host are not modelled; a program that uses them gets a note.</p>
 
   <h2 id="keys">Keys</h2>
   <div class="scroll"><table>

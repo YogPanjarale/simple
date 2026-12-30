@@ -1,4 +1,4 @@
-//! The programs of `programs/`, built into `fixtures/` by scripts/stm32-projects.sh, on one
+//! The programs of `programs/`, built into `fixtures/` by scripts/arm-projects.sh, on one
 //! STM32F103C8 with wires between its own pins.
 
 use silicon::chip::{Chip, Event, Finding, Pad, RunStop, Severity};
@@ -149,4 +149,43 @@ fn clock() {
     b.run_ms(20);
     assert_eq!(b.text(), format!("{before}stop ok\r\ndone\r\n"), "{:#?}", b.found);
     b.clean();
+}
+
+/// Runs on, keeping the findings.
+fn advance(chip: &mut Stm32, t: &mut Ps, ms: u64, found: &mut Vec<Finding>) {
+    let until = *t + ms * MS;
+    while *t < until {
+        let run = chip.run(until);
+        *t = run.at;
+        assert!(!matches!(run.stop, RunStop::Halted { .. }));
+        chip.drain_events();
+        found.extend(chip.drain_findings());
+    }
+}
+
+fn read(chip: &mut Stm32) -> String {
+    String::from_utf8(chip.serial_read()).unwrap()
+}
+
+#[test]
+fn usb() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/usb-f103.elf");
+    let file = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut chip = Stm32::new(&F103C8);
+    chip.load(&silicon::elf::elf(&file).unwrap()).unwrap();
+    let (mut t, mut found) = (0, vec![]);
+    let greeting = format!("usb ok\r\n{}012345\r\n", "0123456789".repeat(12));
+    advance(&mut chip, &mut t, 200, &mut found);
+    assert_eq!(read(&mut chip), greeting, "{found:#?}");
+    assert!(chip.serial_write(t, b"hello"));
+    advance(&mut chip, &mut t, 20, &mut found);
+    assert_eq!(read(&mut chip), "HELLO", "{found:#?}");
+    // Reset: the port goes away and comes back.
+    chip.reset(t, true);
+    advance(&mut chip, &mut t, 10, &mut found);
+    chip.reset(t, false);
+    advance(&mut chip, &mut t, 200, &mut found);
+    assert_eq!(read(&mut chip), greeting, "{found:#?}");
+    let bad: Vec<_> = found.iter().filter(|f| f.severity != Severity::Note).collect();
+    assert!(bad.is_empty(), "{bad:#?}");
 }

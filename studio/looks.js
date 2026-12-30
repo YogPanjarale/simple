@@ -246,6 +246,18 @@ function xiao(g, w, h, name, led) {
 BOARDS.xiaoc3 = (g, w, h) => xiao(g, w, h, 'C3', false);
 BOARDS.xiaos3 = (g, w, h) => xiao(g, w, h, 'S3', true);
 BOARDS.xiaoc6 = (g, w, h) => xiao(g, w, h, 'C6', true);
+/** The oldest XIAO: a lid without a radio below, two pads for the reset and three small LEDs. */
+BOARDS.xiaosamd = (g, w, h) => {
+  const middle = (w * MM) / 2;
+  socket(draw('g', { transform: `translate(${middle} ${-1.2 * MM}) scale(0.72)` }, g), 0, 0, 'c', true);
+  box(g, 3.9 * MM, 7.6 * MM, 10 * MM, 9.6 * MM, { rx: 1.5, fill: 'url(#metal)', stroke: '#7b8289', 'stroke-width': 0.6 });
+  words(g, middle, 12 * MM, 'XIAO', 6, { class: 'print' });
+  words(g, middle, 14.6 * MM, 'SAMD21', 4.4, { class: 'print' });
+  for (const x of [w / 2 - 1.3, w / 2 + 1.3]) draw('circle', { cx: x * MM, cy: 19 * MM, r: 2.6, fill: '#d8b65a' }, g);
+  lamp(g, middle - 8, 6.3 * MM, '#3f7fd6');
+  lamp(g, middle + 8, 6.3 * MM, '#3f7fd6');
+  return [middle, 6.3 * MM];
+};
 BOARDS.rust = (g, w, h) => {
   socket(g, (w * MM) / 2, -1.2 * MM, 'c', true);
   radio(g, (w * MM) / 2, (h - 17) * MM, { ...MINI, name: 'ESP32-C3-MINI-1' });

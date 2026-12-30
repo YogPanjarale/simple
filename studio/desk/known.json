@@ -97,6 +97,7 @@
 ["AP2112K-3.3","voltage regulator"],
 ["APA102","addressable RGB LED"],
 ["APA107","addressable RGB LED"],
+["ATSAMD21G18","microcontroller"],
 ["B3F","push button"],
 ["BAT60","diode"],
 ["BC547","bipolar transistor"],
@@ -363,6 +364,7 @@
 ["RP2040","microcontroller"],
 ["S8050","bipolar transistor"],
 ["SA555","timer"],
+["SAMD21G18","microcontroller"],
 ["SC0914","microcontroller"],
 ["SE555","timer"],
 ["servo","Wokwi part"],
@@ -449,5 +451,6 @@
 ["WS2815","addressable RGB LED"],
 ["xiao esp32 c3","Wokwi board"],
 ["xiao esp32 c6","Wokwi board"],
-["xiao esp32 s3","Wokwi board"]
+["xiao esp32 s3","Wokwi board"],
+["xiao samd21","Wokwi board"]
 ]

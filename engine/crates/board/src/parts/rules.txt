@@ -14,6 +14,7 @@ mcu | ESP32-C3* ESP32C3* | chip=esp32c3 | | | ESP32-C3 datasheet
 mcu | ESP32-C6* ESP32C6* | chip=esp32c6 | | | ESP32-C6 datasheet
 mcu | ESP32-S3* ESP32S3* | chip=esp32s3 | | | ESP32-S3 datasheet
 mcu | ESP32-WROOM-32* ESP32-WROVER* | chip=esp32 | | | ESP32-WROOM-32 datasheet
+mcu | ATSAMD21G18* SAMD21G18* | chip=samd21 | | | SAM D21 datasheet DS40001882
 mcu | STM32F103*8* STM32F103*B* STM32F103 | chip=stm32f103 | | | STM32F103x8/B datasheet DS5319
 mcu | STM32F411* | chip=stm32f411 | | | STM32F411xC/E datasheet DS10314
 mcu | STM32F405* | chip=stm32f405 | | | STM32F405/407 datasheet DS8626

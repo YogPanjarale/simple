@@ -16,6 +16,7 @@ dependencies = [
  "copper",
  "esp",
  "rp2",
+ "samd",
  "serde_json",
  "silicon",
  "solver",
@@ -81,6 +82,14 @@ dependencies = [
 
 [[package]]
 name = "rp2"
+version = "0.1.0"
+dependencies = [
+ "arm",
+ "silicon",
+]
+
+[[package]]
+name = "samd"
 version = "0.1.0"
 dependencies = [
  "arm",
@@ -154,6 +163,7 @@ dependencies = [
  "diagram",
  "esp",
  "rp2",
+ "samd",
  "serde_json",
  "silicon",
  "stm32",

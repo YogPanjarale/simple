@@ -6,3 +6,4 @@ mod dwarf;
 pub mod elf;
 pub mod mem;
 pub mod time;
+pub mod usb_host;

@@ -3,9 +3,9 @@
 
 use crate::bus::Bus;
 use crate::data::Data;
-use crate::host::{Rx, Tx};
 use crate::regs::*;
 use silicon::chip::Severity;
+use silicon::usb_host::{Rx, Tx};
 use std::collections::VecDeque;
 
 const EPS: usize = 4;
@@ -219,8 +219,8 @@ impl Bus {
         self.otg_flags();
     }
 
-    pub fn otg_xact(&mut self, tx: Tx) -> Rx {
-        let addr = self.host.address as u32;
+    pub fn otg_xact(&mut self, address: u8, tx: Tx) -> Rx {
+        let addr = address as u32;
         let o = &mut self.otg;
         let new = (o.dcfg & USB_OTG_DCFG_DAD) >> 4 == addr;
         if !new && o.before != Some(addr) || o.pcgc & 1 != 0 {

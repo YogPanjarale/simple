@@ -131,3 +131,12 @@ test('the Black Pill reads its sensor over I2C', async () => {
   assert.match(text(), /Black Pill is running\r?\ntilt 0 degrees[^]*tilt 31 degrees/);
   assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
 });
+
+test('the XIAO SAMD21 measures the light', async () => {
+  const { run, act, findings, text } = await start('xiaolight');
+  run(0.3);
+  act('light', 'lux', 1);
+  run(0.7);
+  assert.match(text(), /XIAO is running\r?\nlight 75 %\r?\nlight 3 %/);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});

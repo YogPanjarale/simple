@@ -20,7 +20,7 @@ example is open already: press **Run**. **Pause** takes its place and stops
 simulated time; **Reset** opens the same project again at zero. The server
 listens only on `127.0.0.1`.
 
-The ESP32 and STM32 projects open immediately. Projects with an RP2040 ask for its
+The ESP32, STM32 and SAMD21 projects open immediately. Projects with an RP2040 ask for its
 boot ROM, a file from the user's own computer. The ROM is not included in the
 source, page or wasm; the page says where Raspberry Pi offers it. A file that
 worked is kept in this browser (IndexedDB) and is not asked for again.
@@ -182,7 +182,7 @@ matrix modules, WS2812 LED matrix panel, stepper motor, A4988 stepper driver,
 infrared receiver and remote, HX711 with its load cell, logic gates, 2-to-1
 multiplexer, D flip-flops, clock generator, VCC, GND, junction, text,
 breadboards, Pi Pico and Pico W (without radio), ESP32, ESP32-S3, ESP32-C3 and
-ESP32-C6 boards of Espressif, XIAO ESP32-C3, S3 and C6, and the ESP32-C3 Rust
+ESP32-C6 boards of Espressif, XIAO ESP32-C3, S3 and C6, XIAO SAMD21 (`board-xiao-samd21`), and the ESP32-C3 Rust
 board (its pins and LED), and the STM32 boards Blue Pill (F103C8, `board-stm32-bluepill`)
 and Black Pill (F411CE, `board-stm32-blackpill`). The sensors have sliders below the drawing. While the
 board runs, a hand reaches through the wires; paused, a wire tells where it
@@ -230,6 +230,19 @@ SPI, I2C as master and target on the pins, ADC, DAC (F405 and F407), RTC, watchd
 CRC, the USB device console, stop and standby. Not modelled: CAN, the clock output MCO
 and I2S; a program that uses them gets the note `unmodelled-register`. The factory boot
 program is not included: with BOOT0 high the chip reports `boot-mode`.
+
+## SAMD21
+
+The SAMD21G18A (Cortex-M0+) is simulated, on the Seeed XIAO SAMD21 or on a KiCad board or
+circuit text (word `XIAO-SAMD21`). On a KiCad board a part is recognised by a value that
+starts with ATSAMD21G18 or SAMD21G18. No boot ROM file is needed. A program is an `.elf`,
+a `.uf2` or a `.bin`. Programs built for a board with a boot loader (Arduino) start
+directly behind it, at 0x2000.
+
+Modelled: GPIO, external interrupts, events, clocks, flash writing, DMA, timers with PWM,
+serial ports, SPI, I2C as master and target on the pins, ADC, DAC, RTC, watchdog, the USB
+serial port and standby. Not modelled: I2S, the analog comparators, touch and USB host;
+a program that uses them gets a note.
 
 ## Python on a Pico
 
@@ -288,8 +301,10 @@ right and the tones last longer.
   serial port.
 - `blackpill`: ours, on a Black Pill: an MPU-6050 over I2C, printed on the serial
   port. Both are in `main.c`, use no library and are built by
-  `engine/scripts/stm32-projects.sh` with arm-none-eabi-gcc from `start.c` and
-  `link.ld` in `engine/crates/stm32/programs/`.
+  `engine/scripts/arm-projects.sh` with arm-none-eabi-gcc from `start.c` and
+  `link.ld` in `engine/crates/arm/programs/`.
+- `xiaolight`: ours, on a XIAO SAMD21: a photoresistor, shown on an SSD1306 and
+  printed on the serial port. Built like `bluepill`.
 - `mistake`: the diagram of `wokwi-fade` with 10 ohm instead of 220 at the red LED.
 
 The other firmware files are copies of the existing engine fixtures. Project

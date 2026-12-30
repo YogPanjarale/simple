@@ -7,7 +7,7 @@ pub(crate) enum Role {
     Volts3,
     Volts5,
     Gpio(u8),
-    /// EN of the ESP32 chips, RUN of the RP2040, NRST of the STM32.
+    /// EN of the ESP32 chips, RUN of the RP2040, NRST of the STM32, RESET of the SAMD21.
     Reset,
     /// Has no counterpart in the simulation.
     Unused,
@@ -200,6 +200,37 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
             ],
             ..ESP32
         },
+        // Pins and LED from the board definition and schematic on Seeed's page; the resistor at the
+        // LED is a usual value.
+        "board-xiao-samd21" | "seeed-xiao-samd21" => Controller {
+            value: "ATSAMD21G18A",
+            chip: "samd21",
+            supplies: &["VDDIO", "VDDIN", "VDDANA"],
+            reset: "RESET",
+            serial: (40, 41),
+            boot: None,
+            lamp: Some((17, "yellow", "1k")),
+            lamp_low: true,
+            note: None,
+            idle: &[],
+            last: 0,
+            gaps: &[0],
+            names: &[
+                ("D0", 2),
+                ("D1", 4),
+                ("D2", 10),
+                ("D3", 11),
+                ("D4", 8),
+                ("D5", 9),
+                ("D6", 40),
+                ("D7", 41),
+                ("D8", 7),
+                ("D9", 5),
+                ("D10", 6),
+                ("TX", 40),
+                ("RX", 41),
+            ],
+        },
         "board-xiao-esp32-c6" => Controller {
             value: "ESP32-C6",
             chip: "esp32c6",
@@ -264,10 +295,12 @@ impl Controller {
         self.chip.starts_with("esp32")
     }
 
-    /// Name of a GPIO at the chip: the STM32 counts sixteen to a port.
+    /// Name of a GPIO at the chip: the STM32 counts sixteen to a port, the SAMD21 thirty-two.
     pub fn pad(&self, number: u8) -> String {
         if self.chip.starts_with("stm32") {
             format!("P{}{}", (b'A' + number / 16) as char, number % 16)
+        } else if self.chip == "samd21" {
+            format!("P{}{:02}", (b'A' + number / 32) as char, number % 32)
         } else {
             format!("GPIO{number}")
         }

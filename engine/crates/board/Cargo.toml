@@ -12,3 +12,4 @@ serde_json = "1"
 silicon = { path = "../silicon" }
 solver = { path = "../solver" }
 stm32 = { path = "../stm32" }
+samd = { path = "../samd" }

@@ -14,6 +14,7 @@ const LIST = [
   ['XIAO-C3', 'board-xiao-esp32-c3', 'XIAO ESP32-C3', 'Boards'],
   ['XIAO-S3', 'board-xiao-esp32-s3', 'XIAO ESP32-S3', 'Boards'],
   ['XIAO-C6', 'board-xiao-esp32-c6', 'XIAO ESP32-C6', 'Boards'],
+  ['XIAO-SAMD21', 'board-xiao-samd21', 'XIAO SAMD21', 'Boards'],
   ['Blue-Pill', 'board-stm32-bluepill', 'Blue Pill, STM32F103', 'Boards'],
   ['Black-Pill', 'board-stm32-blackpill', 'Black Pill, STM32F411', 'Boards'],
   ['breadboard', 'wokwi-breadboard-half', 'Breadboard, half', 'Basics'],
@@ -89,7 +90,7 @@ const LIST = [
 export const CATALOG = LIST.map(([word, type, name, group, settings = []]) => ({ word, type, name, group, settings }));
 const byType = new Map(CATALOG.map(entry => [entry.type, entry])), byWord = new Map(CATALOG.map(entry => [entry.word.toLowerCase(), entry]));
 /** Other types of the same thing. */
-const SAME = { 'stm32-bluepill': 'board-stm32-bluepill', 'board-pi-pico': 'wokwi-pi-pico', 'wokwi-esp32-devkit-v1': 'board-esp32-devkit-v1', 'board-ds18b20': 'wokwi-ds18b20' };
+const SAME = { 'seeed-xiao-samd21': 'board-xiao-samd21', 'stm32-bluepill': 'board-stm32-bluepill', 'board-pi-pico': 'wokwi-pi-pico', 'wokwi-esp32-devkit-v1': 'board-esp32-devkit-v1', 'board-ds18b20': 'wokwi-ds18b20' };
 
 export const entryOf = type => byType.get(SAME[type] ?? type) ?? null;
 /** The type for a word of a circuit file. A type of a diagram is understood as it is. */
