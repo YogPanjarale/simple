@@ -213,3 +213,26 @@ module Level-Shifter-BSS138 | *LEVEL*SHIFT*BSS138* *BSS138*LEVEL* *LOGIC*LEVEL*C
   part Q4 Transistor_FET:BSS138 BSS138 G=LV S=LV4 D=HV4
   part RL4 Device:R 10k 1=LV 2=LV4
   part RH4 Device:R 10k 1=HV 2=HV4
+
+module DS3231-Module | *DS3231*MODULE* *ZS*042* f:*DS3231*Module* | the blue ZS-042 module: DS3231, AT24C32 at 0x57, 4.7 kohm pull-ups on the bus, SQW and 32K, coin cell, power LED. The charging path from VCC to the cell is left out. Assumed: 1 kohm at the LED, 4.7 kohm at A0 to A2, a cell of 3 V
+  net 32K = 32K 32KHZ
+  net SQW = SQW INT INT/SQW
+  net SCL = SCL C
+  net SDA = SDA D
+  net VCC = VCC VDD 5V 3V3 +
+  net GND = GND -
+  net NC = NC
+  pads 1=32K 2=SQW 3=SCL 4=SDA 5=VCC 6=GND
+  part RTC Timer_RTC:DS3231M DS3231 VCC=VCC GND=GND SCL=SCL SDA=SDA INT/SQW=SQW 32KHZ=32K VBAT=BAT
+  part CELL Simulation_SPICE:VDC 3V 1=BAT 2=GND
+  part EE Memory_EEPROM:AT24C32 AT24C32 VCC=VCC GND=GND SCL=SCL SDA=SDA WP=GND A0=A0 A1=A1 A2=A2
+  part R1 Device:R 4.7k 1=VCC 2=32K
+  part R2 Device:R 4.7k 1=VCC 2=SQW
+  part R3 Device:R 4.7k 1=VCC 2=SCL
+  part R4 Device:R 4.7k 1=VCC 2=SDA
+  part R5 Device:R 4.7k 1=VCC 2=A0
+  part R6 Device:R 4.7k 1=VCC 2=A1
+  part R7 Device:R 4.7k 1=VCC 2=A2
+  part C1 Device:C 100nF 1=VCC 2=GND
+  part R8 Device:R 1k 1=VCC 2=PA
+  part POWER Device:LED red A=PA K=GND

@@ -32,11 +32,11 @@ const BITS: [u8; 8] = [0xff, 0x7f, 0x7f, 0x07, 0x3f, 0x1f, 0xff, 0x93];
 /// Timer numbers are a round times two: this one is the square wave above 1 Hz.
 const WAVE: u32 = 1;
 
-fn number(bcd: u8) -> u32 {
+pub(super) fn number(bcd: u8) -> u32 {
     (bcd >> 4) as u32 * 10 + (bcd & 15) as u32
 }
 
-fn bcd(number: u32) -> u8 {
+pub(super) fn bcd(number: u32) -> u8 {
     (number / 10 * 16 + number % 10) as u8
 }
 
@@ -52,7 +52,7 @@ fn days(month: u32, year: u32) -> u32 {
 
 /// Year, month, date, hour, minute and second of `2024-05-01T12:30:00`. A zone after it is left
 /// alone: the clock holds the time as it is written.
-fn parse(text: &str) -> Option<[u32; 6]> {
+pub(super) fn parse(text: &str) -> Option<[u32; 6]> {
     let bytes = text.as_bytes();
     let field = |from: usize, length: usize| {
         let digits = text.get(from..from + length)?;
@@ -79,6 +79,68 @@ fn parse(text: &str) -> Option<[u32; 6]> {
         && minute < 60
         && second < 60;
     fits.then_some([year, month, day, hour, minute, second])
+}
+
+/// The seven registers of the clock, in the order of the DS1307 and in the 24 hour mode.
+pub(super) fn clock_of([year, month, date, hour, minute, second]: [u32; 6]) -> [u8; 7] {
+    let before: u32 = (2000..year)
+        .map(|year| 365 + year.is_multiple_of(4) as u32)
+        .sum::<u32>()
+        + (1..month).map(|month| days(month, year)).sum::<u32>()
+        + date
+        - 1;
+    let day = (before + 6) % 7 + 1;
+    [second, minute, hour, day, date, month, year % 100].map(bcd)
+}
+
+/// Adds one to a BCD register; back to `first` after `last`, which answers true.
+fn count(clock: &mut [u8], register: usize, first: u32, last: u32) -> bool {
+    let next = number(clock[register]) + 1;
+    let over = next > last;
+    clock[register] = bcd(if over { first } else { next });
+    over
+}
+
+/// One second more in such registers, with the hours in either mode. True when the year starts
+/// again at 00. The registers hold nothing but the time: no halt or century bit.
+pub(super) fn advance(clock: &mut [u8]) -> bool {
+    if !(count(clock, SECONDS, 0, 59) && count(clock, MINUTES, 0, 59)) {
+        return false;
+    }
+    let hours = clock[HOURS];
+    let midnight = if hours & 0x40 == 0 {
+        count(clock, HOURS, 0, 23)
+    } else {
+        // 12, 1, 2 ... 11; the half of the day changes at 12.
+        let hour = number(hours & 0x1f) % 12 + 1;
+        let afternoon = (hours & 0x20 != 0) != (hour == 12);
+        clock[HOURS] = 0x40 | (afternoon as u8) << 5 | bcd(hour);
+        hour == 12 && !afternoon
+    };
+    if !midnight {
+        return false;
+    }
+    count(clock, DAY, 1, 7);
+    let (month, year) = (number(clock[MONTH]), number(clock[YEAR]));
+    count(clock, DATE, 1, days(month, year)) && count(clock, MONTH, 1, 12) && count(clock, YEAR, 0, 99)
+}
+
+/// The time in such registers as `2024-05-01 12:30:00`.
+pub(super) fn written(clock: &[u8]) -> String {
+    let hours = clock[HOURS];
+    let hour = if hours & 0x40 == 0 {
+        number(hours)
+    } else {
+        number(hours & 0x1f) % 12 + if hours & 0x20 != 0 { 12 } else { 0 }
+    };
+    format!(
+        "20{:02}-{:02}-{:02} {hour:02}:{:02}:{:02}",
+        number(clock[YEAR]),
+        number(clock[MONTH] & 0x1f),
+        number(clock[DATE]),
+        number(clock[MINUTES]),
+        number(clock[SECONDS] & !HALT),
+    )
 }
 
 struct Ds1307 {
@@ -130,56 +192,12 @@ impl Ds1307 {
     }
 
     /// Sets the clock, running and in the 24 hour mode. Day 1 is Sunday.
-    fn set(&mut self, [year, month, date, hour, minute, second]: [u32; 6]) {
-        let before: u32 = (2000..year)
-            .map(|year| 365 + year.is_multiple_of(4) as u32)
-            .sum::<u32>()
-            + (1..month).map(|month| days(month, year)).sum::<u32>()
-            + date
-            - 1;
-        let day = (before + 6) % 7 + 1;
-        for (register, value) in [second, minute, hour, day, date, month, year % 100]
-            .into_iter()
-            .enumerate()
-        {
-            self.registers[register] = bcd(value);
-        }
+    fn set(&mut self, time: [u32; 6]) {
+        self.registers[..7].copy_from_slice(&clock_of(time));
     }
 
     fn halted(&self) -> bool {
         self.registers[SECONDS] & HALT != 0
-    }
-
-    /// Adds one to a BCD register; back to `first` after `last`, which answers true.
-    fn count(&mut self, register: usize, first: u32, last: u32) -> bool {
-        let next = number(self.registers[register]) + 1;
-        let over = next > last;
-        self.registers[register] = bcd(if over { first } else { next });
-        over
-    }
-
-    fn second(&mut self) {
-        if !(self.count(SECONDS, 0, 59) && self.count(MINUTES, 0, 59)) {
-            return;
-        }
-        let hours = self.registers[HOURS];
-        let midnight = if hours & 0x40 == 0 {
-            self.count(HOURS, 0, 23)
-        } else {
-            // 12, 1, 2 ... 11; the half of the day changes at 12.
-            let hour = number(hours & 0x1f) % 12 + 1;
-            let afternoon = (hours & 0x20 != 0) != (hour == 12);
-            self.registers[HOURS] = 0x40 | (afternoon as u8) << 5 | bcd(hour);
-            hour == 12 && !afternoon
-        };
-        if !midnight {
-            return;
-        }
-        self.count(DAY, 1, 7);
-        let (month, year) = (number(self.registers[MONTH]), number(self.registers[YEAR]));
-        if self.count(DATE, 1, days(month, year)) && self.count(MONTH, 1, 12) {
-            self.count(YEAR, 0, 99);
-        }
     }
 
     /// Hertz of the square wave if it is faster than the clock's own second.
@@ -343,7 +361,7 @@ impl Device for Ds1307 {
         } else if id / 2 == self.round {
             self.late = !self.late;
             if !self.late {
-                self.second();
+                advance(&mut self.registers);
             }
             context.timer(id, SEC / 2);
             self.show(context);
@@ -374,21 +392,7 @@ impl Device for Ds1307 {
     }
 
     fn state(&self, _seen: &Seen) -> Value {
-        let registers = &self.registers;
-        let hours = registers[HOURS];
-        let hour = if hours & 0x40 == 0 {
-            number(hours)
-        } else {
-            number(hours & 0x1f) % 12 + if hours & 0x20 != 0 { 12 } else { 0 }
-        };
-        let time = format!(
-            "20{:02}-{:02}-{:02} {hour:02}:{:02}:{:02}",
-            number(registers[YEAR]),
-            number(registers[MONTH]),
-            number(registers[DATE]),
-            number(registers[MINUTES]),
-            number(registers[SECONDS] & !HALT),
-        );
+        let time = written(&self.registers);
         json!({ "kind": "rtc", "time": time, "running": !self.halted() })
     }
 }

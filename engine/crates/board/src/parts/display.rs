@@ -1,11 +1,13 @@
-//! SSD1306 display memory and its I2C or SPI wire interface.
+//! SSD1306 display memory and its I2C or SPI wire interface, and the SH1106 that is nearly the same.
 
 use super::i2c::{I2cModel, I2cWire};
 use super::spi::{SpiModel, SpiWire};
+use super::wires::{self, Loose};
 use super::{Spec, boxed};
 use crate::design::{NodeId, Part};
 use crate::device::{Build, Context, Device, ElId, ElementDef, I2cAddress, Seen};
 use serde_json::{Value, json};
+use silicon::chip::Severity;
 
 pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, String>> {
     match spec.kind.as_str() {
@@ -50,6 +52,17 @@ struct Ssd1306 {
     supply_current: ElId,
     /// Has the voltage to work; without it the memory is lost.
     powered: bool,
+    /// An SH1106: page addressing only, and its own way to switch the voltage converter.
+    sh1106: bool,
+    /// The reset pin of an SH1106 module, and whether it is low.
+    reset: Option<NodeId>,
+    held: bool,
+    /// SPI without a select pin: it is tied low on the module.
+    untied: Option<NodeId>,
+    loose: Loose,
+    /// A command to set a window came, which the SH1106 does not have.
+    window: bool,
+    told_window: bool,
 }
 
 impl Ssd1306 {
@@ -57,6 +70,7 @@ impl Ssd1306 {
         let width = spec.num("w", 128.0) as usize;
         let height = spec.num("h", 64.0) as usize;
         let columns = spec.num("ram", width as f64) as usize;
+        let sh1106 = spec.num("sh1106", 0.0) != 0.0;
         Self {
             spec: spec.clone(),
             bus: None,
@@ -68,8 +82,8 @@ impl Ssd1306 {
             on: false,
             invert: false,
             all: false,
-            pump: false,
-            contrast: 0x7f,
+            pump: sh1106,
+            contrast: if sh1106 { 0x80 } else { 0x7f },
             mode: 2,
             at: (0, 0),
             column_window: (0, columns - 1),
@@ -87,6 +101,13 @@ impl Ssd1306 {
             ground: 0,
             supply_current: 0,
             powered: false,
+            sh1106,
+            reset: None,
+            held: false,
+            untied: None,
+            loose: Loose::default(),
+            window: false,
+            told_window: false,
         }
     }
 
@@ -101,6 +122,12 @@ impl Ssd1306 {
     }
 
     fn command(&mut self, byte: u8) {
+        // The SH1106 has no addressing mode, window, scroll or charge pump command of the
+        // SSD1306: what follows one of them is taken as commands of its own.
+        if self.sh1106 && self.command.is_empty() && matches!(byte, 0x20..=0x2f | 0x8d | 0xa3) {
+            self.window |= matches!(byte, 0x21 | 0x22);
+            return;
+        }
         self.command.push(byte);
         let command = self.command[0];
         if self.command.len() <= Self::arguments(command) {
@@ -212,6 +239,15 @@ impl Ssd1306 {
         if powered == self.powered {
             return;
         }
+        self.powered = powered;
+        self.restart();
+        self.ram.fill(0);
+        self.lit = 0;
+        self.draw(context);
+    }
+
+    /// The registers as after a reset; the memory stays.
+    fn restart(&mut self) {
         *self = Self {
             bus: self.bus.take(),
             address: self.address,
@@ -220,10 +256,30 @@ impl Ssd1306 {
             supply: self.supply,
             ground: self.ground,
             supply_current: self.supply_current,
-            powered,
+            powered: self.powered,
+            reset: self.reset,
+            held: self.held,
+            untied: self.untied,
+            loose: std::mem::take(&mut self.loose),
+            told_window: self.told_window,
+            ram: std::mem::take(&mut self.ram),
+            lit: self.lit,
             ..Self::new(&self.spec)
         };
-        self.draw(context);
+    }
+
+    fn report_window(&mut self, context: &mut Context) {
+        if std::mem::take(&mut self.window) && !std::mem::replace(&mut self.told_window, true) {
+            context.note(
+                Severity::Warning,
+                "display-command",
+                format!(
+                    "{} is an SH1106 and has no window commands (0x21, 0x22): set page and column for each page, \
+                     not the SSD1306 way",
+                    self.loose.part
+                ),
+            );
+        }
     }
 
     fn picture(&self) -> Vec<String> {
@@ -252,7 +308,7 @@ impl I2cModel for Ssd1306 {
         address == self.address
     }
 
-    fn write(&mut self, _context: &mut Context, byte: u8) -> bool {
+    fn write(&mut self, context: &mut Context, byte: u8) -> bool {
         match self.control {
             None => self.control = Some((byte & 0x40 != 0, byte & 0x80 != 0)),
             Some((data, single)) => {
@@ -264,6 +320,7 @@ impl I2cModel for Ssd1306 {
                 if single {
                     self.control = None;
                 }
+                self.report_window(context);
             }
         }
         true
@@ -291,6 +348,7 @@ impl SpiModel for Ssd1306 {
             self.data(byte);
         } else {
             self.command(byte);
+            self.report_window(context);
         }
         0
     }
@@ -313,12 +371,23 @@ impl Device for Ssd1306 {
             b: ground,
             ohms: f64::INFINITY,
         });
-        self.bus = if build.has("CS") && build.has("DC") {
-            let cs = build.pin("CS");
+        self.loose.part = build.part().id.clone();
+        if self.sh1106 {
+            self.reset = build.try_pin("RES|RST|RESET");
+            self.loose.reset = wires::open(build, self.reset);
+        }
+        // The SH1106 modules on SPI often have no select pin.
+        let command = if self.sh1106 { "DC|D/C|A0" } else { "DC" };
+        self.bus = if (self.sh1106 || build.has("CS")) && build.has(command) {
+            let select = build.try_pin("CS|CE");
+            let cs = select.unwrap_or(ground);
+            self.untied = select.is_none().then_some(cs);
             let sck = build.pin("SCK|SCL|CLK|D0");
             let mosi = build.pin("MOSI|SDA|DIN|D1|SDI");
-            let dc = build.pin("DC");
+            let dc = build.pin(command);
             self.dc = Some(dc);
+            self.loose.select = self.sh1106 && wires::open(build, select);
+            self.loose.command = self.sh1106 && wires::open(build, Some(dc));
             let wire = SpiWire::new(build, supply, cs, sck, mosi, None, 0);
             Some(DisplayBus::Spi(wire))
         } else {
@@ -340,13 +409,33 @@ impl Device for Ssd1306 {
 
     fn input(&mut self, context: &mut Context, node: NodeId, _volts: f64) {
         self.check_power(context);
+        let held = self.reset.is_some_and(|reset| !context.level(reset));
+        if held != self.held {
+            self.held = held;
+            if held {
+                self.restart();
+                self.draw(context);
+            }
+        }
         if !self.powered {
+            return;
+        }
+        self.loose.tell(context);
+        if self.held {
             return;
         }
         let mut bus = self.bus.take().unwrap();
         match &mut bus {
             DisplayBus::I2c(wire) => wire.input(context, node, self),
-            DisplayBus::Spi(wire) => wire.input(context, node, self),
+            DisplayBus::Spi(wire) => {
+                // A select that is tied low never changes by itself.
+                if let Some(tied) = self.untied {
+                    wire.input(context, tied, self);
+                }
+                if self.untied != Some(node) {
+                    wire.input(context, node, self);
+                }
+            }
         }
         self.bus = Some(bus);
     }

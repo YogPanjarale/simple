@@ -86,6 +86,14 @@ eeprom | *24LC256* | bytes=32768 page=64 addr=0x50 | | 24LC256 datasheet
 flash | *W25Q16* | bytes=2097152 id=0xef4015 mode=0 | | W25Q16JV datasheet
 ssd1306 | *ER*OLEDM0.91* *SSD1306*128x32* *128x32*SSD1306* | w=128 h=32 addr=0x3c | 1=GND 2=VCC 3=SCL 4=SDA | SSD1306 datasheet rev 1.5
 ssd1306 | *SSD1306* | w=128 h=64 addr=0x3c | 1=GND 2=VCC 3=SCL 4=SDA | SSD1306 datasheet rev 1.5
+# The SH1106 has 132 columns of memory, the glass in the middle, and page addressing only.
+ssd1306 | *SH1106* | w=128 h=64 ram=132 sh1106=1 addr=0x3c | 1=GND 2=VCC 3=SCL 4=SDA | SH1106 datasheet (Sino Wealth)
+# Colour displays on SPI. Offsets, inversion and colour order are those of the usual modules.
+st7789 | *ST7789*240x240* *240x240*ST7789* | w=240 h=240 ips=1 | | ST7789V datasheet (Sitronix)
+st7789 | *ST7789* | w=240 h=320 ips=1 | | ST7789V datasheet (Sitronix)
+st7735 | *ST7735*80x160* *ST7735*160x80* *80x160*ST7735* | w=80 h=160 ramw=132 ramh=162 col=26 row=1 ips=1 bgr=1 | | ST7735S datasheet (Sitronix)
+st7735 | *ST7735* | w=128 h=160 | | ST7735S datasheet (Sitronix)
+pcd8544 | *PCD8544* *Nokia*5110* *LCD*5110* | min=2.7 max=3.3 | | PCD8544 datasheet (Philips 1999)
 ds18b20 | *DS18B20* | | | DS18B20 datasheet
 servo | s:Motor:Motor_Servo* *SG90* *MG90* | min=4 max=7.2 shortest=0.5m longest=2.4m speed=600 | | SG90 data sheet: 0.1 s for 60 degrees, 10 us dead band; currents typical
 sonar | *HC-SR04* | min=4.5 max=5.5 | 1=VCC 2=TRIG 3=ECHO 4=GND | HC-SR04 user guide
@@ -143,3 +151,37 @@ buffer | *74LVC245* *74LVCH245* | ways=8 min=1.65 max=3.6 vil=0.2424 vih=0.606 v
 # Translators that find the direction themselves; pass=1: pass transistor with pull-ups, else keepers.
 translator | *TXS0108* | ways=8 pass=1 amin=1.4 | 1=A1 2=VCCA 3=A2 4=A3 5=A4 6=A5 7=A6 8=A7 9=A8 10=OE 11=GND 12=B8 13=B7 14=B6 15=B5 16=B4 17=B3 18=B2 19=VCCB 20=B1 | TXS0108E data sheet (TI SCES642)
 translator | *TXB0104* | ways=4 amin=1.2 | 1=VCCA 2=A1 3=A2 4=A3 5=A4 6=NC 7=GND 8=OE 9=NC 10=B4 11=B3 12=B2 13=B1 14=VCCB | TXB0104 data sheet (TI SCES650)
+# More serial memories: size and page of each; the write takes 5 ms at most.
+eeprom | *24C32* *24LC32* *24AA32* | bytes=4096 page=32 addr=0x50 | | AT24C32D and 24LC32A datasheets
+eeprom | *24C64* *24LC64* *24AA64* | bytes=8192 page=32 addr=0x50 | | AT24C64D and 24LC64 datasheets
+eeprom | *24C128* *24LC128* *24AA128* | bytes=16384 page=64 addr=0x50 | | AT24C128C and 24LC128 datasheets
+eeprom | *24C256* *24AA256* | bytes=32768 page=64 addr=0x50 | | AT24C256C and 24AA256 datasheets
+# Real time clocks with alarms. The DS3231 module with its memory is in modules.txt.
+ds3231 | *DS3231* | | | DS3231 data sheet 19-5170 (Maxim)
+pcf8563 | *PCF8563* | | 1=OSCI 2=OSCO 3=INT 4=VSS 5=SDA 6=SCL 7=CLKOUT 8=VDD | PCF8563 data sheet (NXP)
+# Digital to analog converter. The last letter of the order code sets the address.
+mcp4725 | *MCP4725*Module* *Adafruit*MCP4725* | addr=0x62 pullup=10k | | MCP4725 data sheet DS22039
+mcp4725 | *MCP4725A1* | addr=0x62 | 1=VOUT 2=VSS 3=VDD 4=SDA 5=SCL 6=A0 | MCP4725 data sheet DS22039
+mcp4725 | *MCP4725A2* | addr=0x64 | 1=VOUT 2=VSS 3=VDD 4=SDA 5=SCL 6=A0 | MCP4725 data sheet DS22039
+mcp4725 | *MCP4725A3* | addr=0x66 | 1=VOUT 2=VSS 3=VDD 4=SDA 5=SCL 6=A0 | MCP4725 data sheet DS22039
+mcp4725 | *MCP4725* | addr=0x60 | 1=VOUT 2=VSS 3=VDD 4=SDA 5=SCL 6=A0 | MCP4725 data sheet DS22039
+# Power monitor with its own bus voltage pin; the breakout board has a shunt of 0.1 ohm.
+ina226 | *INA226*Module* *CJMCU*226* | shunt=0.1 pullup=10k | | INA226 data sheet (TI SBOS547)
+ina226 | *INA226* | | 1=A1 2=A0 3=ALERT 4=SDA 5=SCL 6=VS 7=GND 8=VBUS 9=IN- 10=IN+ | INA226 data sheet (TI SBOS547)
+# Current sensor, by its range in amperes.
+acs712 | *ACS712*05* | range=5 sensitivity=185m | 1=IP+ 2=IP+ 3=IP- 4=IP- 5=GND 6=FILTER 7=VIOUT 8=VCC | ACS712 data sheet (Allegro)
+acs712 | *ACS712*20* | range=20 sensitivity=100m | 1=IP+ 2=IP+ 3=IP- 4=IP- 5=GND 6=FILTER 7=VIOUT 8=VCC | ACS712 data sheet (Allegro)
+acs712 | *ACS712*30* | range=30 sensitivity=66m | 1=IP+ 2=IP+ 3=IP- 4=IP- 5=GND 6=FILTER 7=VIOUT 8=VCC | ACS712 data sheet (Allegro)
+# Thermocouple converters; the boards with screw terminals tie T- themselves.
+max6675 | *MAX6675*Module* | module=1 | | MAX6675 data sheet (Maxim 19-2235)
+max6675 | *MAX6675* | | 1=GND 2=T- 3=T+ 4=VCC 5=SCK 6=CS 7=SO 8=NC | MAX6675 data sheet (Maxim 19-2235)
+max31855 | *MAX31855*Module* *Adafruit*MAX31855* | module=1 regulator=3.3 | | MAX31855 data sheet (Maxim 19-5793)
+max31855 | *MAX31855* | | 1=GND 2=T- 3=T+ 4=VCC 5=SCK 6=CS 7=SO 8=NC | MAX31855 data sheet (Maxim 19-5793)
+# Compasses. The boards are sold under the same names with either chip, so the chip is what counts.
+hmc5883 | *HMC5883*Module* *GY*HMC5883* | regulator=3.3 pullup=4.7k | | HMC5883L data sheet (Honeywell 900405)
+hmc5883 | *HMC5883* | | 1=SCL 2=VDD 9=GND 11=GND 13=VDDIO 15=DRDY 16=SDA | HMC5883L data sheet (Honeywell 900405)
+qmc5883 | *QMC5883*Module* *GY*QMC5883* | regulator=3.3 pullup=4.7k | | QMC5883L data sheet (QST 13-52-04)
+qmc5883 | *QMC5883* | | 1=SCL 2=VDD 9=GND 11=GND 13=VDDIO 15=DRDY 16=SDA | QMC5883L data sheet (QST 13-52-04)
+# Accelerometer on I2C or SPI.
+adxl345 | *ADXL345*Module* *GY-291* *Adafruit*ADXL345* | regulator=3.3 pullup=4.7k | | ADXL345 data sheet (Analog Devices)
+adxl345 | *ADXL345* | | 1=VDD_IO 2=GND 4=GND 5=GND 6=VS 7=CS 8=INT1 9=INT2 12=SDO 13=SDA 14=SCL | ADXL345 data sheet (Analog Devices)

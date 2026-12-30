@@ -134,6 +134,8 @@ impl I2cModel for Eeprom {
     fn start(&mut self, context: &mut Context, address: u8, _read: bool) -> bool {
         self.count = 0;
         self.fresh = false;
+        // Data without a stop after it is not written.
+        self.buffer.clear();
         // 24LC256 datasheet, 2.0: below 1.5 V the memory is switched off.
         let powered = context.volts(self.supply) - context.volts(self.ground) >= 1.5;
         powered && address == self.address(context) && context.t >= self.busy
@@ -142,7 +144,7 @@ impl I2cModel for Eeprom {
     fn write(&mut self, _context: &mut Context, byte: u8) -> bool {
         let size = self.data.len();
         match (self.count, self.wide) {
-            (0, true) => self.at = (byte as usize) << 8,
+            (0, true) => self.at = ((byte as usize) << 8) % size,
             (1, true) => self.at = (self.at | byte as usize) % size,
             (0, false) => self.at = byte as usize % size,
             _ => {
@@ -218,6 +220,14 @@ impl Device for Eeprom {
             sda: wire.sda,
             shared: self.spec.num("shared", 0.0) != 0.0,
         })
+    }
+
+    fn i2c_strapped(&self, volts: &[f64]) -> Option<u8> {
+        let base = self.spec.num("addr", 0x50 as f64) as u8;
+        let bits = self.straps.iter().enumerate();
+        Some(bits.fold(base, |address, (bit, node)| {
+            address | (node.is_some_and(|node| volts[node] >= 1.0) as u8) << bit
+        }))
     }
 
     fn state(&self, _seen: &Seen) -> Value {
