@@ -44,8 +44,6 @@ pub(crate) struct Controller {
 // XIAO boards: the pin maps and user LEDs on Seeed's getting-started pages (the pages give no
 // polarity of the C6's LED; RIOT's board page does: it lights while low). Rust board: the header
 // tables of the read-me of esp-rs/esp-rust-board.
-const XIAO_SERIAL: &str = "the serial monitor listens to the first serial port (D6 and D7), not to the USB port";
-
 const ESP32: Controller = Controller {
     value: "ESP32-WROOM-32",
     chip: "esp32",
@@ -140,7 +138,6 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
             chip: "esp32c3",
             serial: (21, 20),
             boot: Some(9),
-            note: Some(XIAO_SERIAL),
             last: 21,
             gaps: &[],
             names: &[
@@ -166,7 +163,6 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
             serial: (43, 44),
             lamp: Some((21, "yellow", "1.5k")),
             lamp_low: true,
-            note: Some(XIAO_SERIAL),
             last: 48,
             gaps: &[22, 23, 24, 25],
             names: &[
@@ -193,7 +189,6 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
             boot: Some(9),
             lamp: Some((15, "yellow", "1.5k")),
             lamp_low: true,
-            note: Some(XIAO_SERIAL),
             last: 30,
             gaps: &[],
             names: &[
@@ -234,6 +229,11 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
 }
 
 impl Controller {
+    /// The chip has a serial port of its own on USB (USB Serial/JTAG).
+    pub fn usb_serial(&self) -> bool {
+        matches!(self.chip, "esp32c3" | "esp32c6" | "esp32s3")
+    }
+
     /// Has a USB converter at its first serial port.
     pub fn converter(&self) -> bool {
         self.chip != "pico"

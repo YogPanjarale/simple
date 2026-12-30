@@ -452,6 +452,13 @@ impl<'a> Translation<'a> {
     /// Text goes to the monitor from the pin wired to it, else from the first serial port unless
     /// the diagram uses that pin for something else.
     fn serial(&mut self, part: &Part, controller: &Controller) {
+        // The attribute of the board in Wokwi's guide to the ESP32: the monitor is at the chip's
+        // USB port instead of the pins, so the chip itself is what the monitor's name stands for.
+        let interface = part.attributes.get("serialInterface").map(|text| text.trim());
+        if controller.usb_serial() && interface == Some("USB_SERIAL_JTAG") {
+            self.names.insert(MONITOR.to_owned(), self.names[&part.id].clone());
+            return;
+        }
         let monitor = |pin: &str| Pin {
             part: MONITOR.to_owned(),
             pin: pin.to_owned(),

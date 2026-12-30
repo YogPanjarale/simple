@@ -4,6 +4,11 @@
 const FULL_MA = 20;
 /** Serial text kept per port. */
 export const SERIAL_KEEP = 20000;
+/**
+ * Simulated seconds that a USB port's text waits to be compared with the wires: a UART
+ * may still hold 128 bytes, 11 ms at 115200 baud and 133 ms at 9600.
+ */
+const SERIAL_LAG = 0.2;
 
 const COLOURS = {
   red: [255, 60, 50], green: [50, 220, 90], blue: [70, 130, 255], cyan: [40, 215, 230], yellow: [255, 210, 40],
@@ -51,7 +56,7 @@ export function rgbToRgba(rgb, width, height) {
 }
 
 export function createView() {
-  return { t: 0, parts: {}, serial: new Map(), findings: new Map(), notes: [] };
+  return { t: 0, parts: {}, serial: new Map(), recent: new Map(), findings: new Map(), notes: [] };
 }
 
 /** Parts are replaced; serial text and findings only bring what is new. */
@@ -77,9 +82,14 @@ function seen(before, now, seconds) {
 export function applySnapshot(view, snapshot) {
   if (snapshot.parts) view.parts = seen(view.parts, snapshot.parts, snapshot.t - view.t);
   view.t = snapshot.t ?? view.t;
+  for (const [key, pieces] of view.recent) {
+    const late = pieces.filter(piece => piece.t > view.t - SERIAL_LAG);
+    if (late.length) view.recent.set(key, late); else view.recent.delete(key);
+  }
   for (const { part, port, text } of snapshot.serial ?? []) {
     const key = `${part} ${port}`;
     view.serial.set(key, ((view.serial.get(key) ?? '') + text).slice(-SERIAL_KEEP));
+    view.recent.set(key, [...view.recent.get(key) ?? [], { t: view.t, length: text.length }]);
   }
   // A finding comes again under its number when it got worse or happened again.
   for (const finding of snapshot.findings ?? []) view.findings.set(finding.id, finding);
@@ -145,6 +155,52 @@ export function echoes(texts) {
     if (text !== '' && !echo) news.push(text);
     return echo;
   });
+}
+
+/** The text of a port without what has arrived too lately to be compared. */
+function settled(view, key) {
+  const recent = view.recent.get(key) ?? [];
+  const text = view.serial.get(key);
+  return text.slice(0, Math.max(0, text.length - recent.reduce((sum, piece) => sum + piece.length, 0)));
+}
+
+/**
+ * The lines of a chip's USB port that none of the wires has said: by default ESP-IDF
+ * prints its console on the first serial port and again on USB. The last line may be
+ * half a line.
+ */
+function beyond(usb, wires) {
+  const lines = text => plainText(text).replaceAll('\r', '').split('\n');
+  const said = new Set(), open = [];
+  for (const wire of wires) {
+    const all = lines(wire);
+    open.push(all.pop());
+    for (const line of all) said.add(line);
+  }
+  const own = lines(usb.text);
+  // Once the start is cut off, the first line is half a line and matches nothing.
+  if (usb.cut) own.shift();
+  const last = own.pop();
+  const news = own.filter(line => !said.has(line)).map(line => `${line}\n`);
+  if (last && ![...said, ...open].some(line => line.startsWith(last))) news.push(last);
+  return news.join('');
+}
+
+/**
+ * What each serial box shows, or null for a box that says nothing new. `usb` are the
+ * keys of the chips' own USB ports; lines of one source stay together in its own box.
+ */
+export function serialShown(view, usb) {
+  const { serial } = view;
+  const wires = [...serial.keys()].filter(key => !usb.has(key));
+  const texts = wires.map(key => serial.get(key));
+  const repeats = echoes(texts);
+  return new Map([...serial].map(([key, text]) => {
+    let shown = repeats[wires.indexOf(key)] ? '' : text;
+    // Without a wire that says anything, there is nothing to wait for.
+    if (usb.has(key)) shown = texts.some(Boolean) ? beyond({ text: settled(view, key), cut: text.length >= SERIAL_KEEP }, texts) : text;
+    return [key, shown === '' && text !== '' ? null : plainText(shown)];
+  }));
 }
 
 /** Serial text without the colour codes that programs send for terminals. */

@@ -24,8 +24,10 @@ impl Names {
             .collect();
         let mut to_diagram = BTreeMap::new();
         for (id, name) in &to_board {
-            // The first piece is also known by the id alone; `id:piece` says more.
-            if id.contains(':') || !to_diagram.contains_key(name) {
+            // The first piece is also known by the id alone; `id:piece` says more. The serial
+            // monitor may stand for the controller, which keeps its own name.
+            let monitor = |other: &String| other.starts_with('$');
+            if id.contains(':') || to_diagram.get(name).is_none_or(monitor) {
                 to_diagram.insert(name.clone(), id.clone());
             }
         }

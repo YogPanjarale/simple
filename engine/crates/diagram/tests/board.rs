@@ -1010,6 +1010,58 @@ fn xiao_and_rust_boards_say_hello_on_their_first_serial_port() {
     }
 }
 
+/// A XIAO has only the chip's own USB port on its socket. `monitor` are the board's attributes.
+fn xiao(monitor: &str, program: &str) -> (Imported, Session) {
+    let part = format!(r#"{{"id":"esp","type":"board-xiao-esp32-c3","attrs":{{{monitor}}}}}"#);
+    let imported = import(&part, "").unwrap();
+    assert!(imported.notes.is_empty(), "{:?}", imported.notes);
+    let mut session = open(&imported);
+    let path = format!("{}/../esp/fixtures/{program}-c3.bin", env!("CARGO_MANIFEST_DIR"));
+    let image = elf::raw(&std::fs::read(path).unwrap(), 0);
+    session.board.load("esp", &image).unwrap();
+    session.run(1.0).unwrap();
+    (imported, session)
+}
+
+fn said(session: &Session, part: &str) -> String {
+    let lines = session.board.console.iter().filter(|line| line.part == part);
+    lines.map(|line| line.text.as_str()).collect()
+}
+
+const OVER_USB: &str = r#""serialInterface":"USB_SERIAL_JTAG""#;
+
+/// The program's console is the USB port: its text comes from the chip, not from the pins.
+#[test]
+fn text_over_usb_is_heard_from_the_chip() {
+    let (imported, session) = xiao("", "usbhello");
+    assert_eq!(said(&session, "esp").matches("Hello world!").count(), 1);
+    assert_eq!(imported.names["$serialMonitor"], "monitor");
+    assert!(!shown(&session).contains("Hello world!"), "{}", shown(&session));
+}
+
+#[test]
+fn the_monitor_can_be_the_usb_port() {
+    // ESP-IDF's default: the console on the first serial port, and a copy on USB.
+    let (imported, session) = xiao(OVER_USB, "hello");
+    assert_eq!(imported.names["$serialMonitor"], "esp");
+    assert!(!imported.board.contains("monitor"), "{}", imported.board);
+    assert_eq!(said(&session, "esp").matches("Hello world!").count(), 1);
+    assert_eq!(said(&session, "monitor"), "");
+}
+
+/// ESP-IDF's usb_serial_jtag_echo sends back what it gets.
+#[test]
+fn text_typed_into_the_usb_monitor_reaches_the_program() {
+    let (_, mut session) = xiao(OVER_USB, "usbecho");
+    let before = said(&session, "esp").len();
+    session
+        .command(&json!({"part": "esp", "do": "send", "text": "HAL\n"}))
+        .unwrap();
+    session.run(0.2).unwrap();
+    let after = said(&session, "esp");
+    assert!(after[before..].contains("HAL\n"), "{after}");
+}
+
 #[test]
 fn small_boards_have_their_leds_as_wired() {
     let lamp = |kind: &str| {
