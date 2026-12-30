@@ -14,7 +14,7 @@
 | `crates/board/fixtures/musickit/music-kit.kicad_pcb` | The board of the Touch Music Kit, without its random IDs (but one, which a test looks for) and with copper areas rounded to 0.001 mm; footprints as above | MIT, `crates/board/fixtures/musickit/LICENSE` |
 | `../studio/projects/*/*.bin`, `*.elf` | Copies of `hello-c3.bin`, `hello-esp32.bin`, `hello-s3.bin`, `fade-c3.bin`, `adc-c3.bin`, `hello_gpio_irq.elf` and `handheld.elf` in the rows here | as there |
 | `../studio/desk/fonts/*.ttf` | Atkinson Hyperlegible Next, github.com/googlefonts/atkinson-hyperlegible-next, unchanged | SIL Open Font License 1.1, `../studio/desk/fonts/OFL.txt` |
-| `../studio/projects/lock`, `parking`, `climate`: the `.bin` files | Our own programs, the adjacent `main.c`, linked with ESP-IDF 5.2.3 by `scripts/studio-projects.sh` | Apache 2.0, FreeRTOS MIT, newlib BSD and similar |
+| `../studio/projects/lock`, `parking`, `climate`, `dial`, `colour`, `tilt`, `remote`, `scale`, `theremin`: the `.bin` files | Our own programs, the adjacent `main.c`, linked with ESP-IDF 5.2.3 by `scripts/studio-projects.sh` | Apache 2.0, FreeRTOS MIT, newlib BSD and similar |
 | `crates/xtensa/tests/fixtures/coremark-*.elf` | EEMBC CoreMark, built with GCC 13.2.0 for 400 iterations; source revision not recorded | Apache 2.0 with the CoreMark terms of use |
 | `crates/xtensa/tests/fixtures/objdump-*.txt` | Random words with the output of the objdump in Espressif's toolchain | output of a program |
 | `crates/esp/src/rom/c3.*`, `c6.*`, `s3.*`, `esp32-rev*` | Espressif, github.com/espressif/esp-rom-elfs, release 20240305; made flat by `scripts/esp-rom.py` | Apache 2.0, `crates/esp/src/rom/LICENSE` |

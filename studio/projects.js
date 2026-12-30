@@ -85,6 +85,15 @@ export const PROJECTS = [
     wokwi: true,
   },
   {
+    id: 'theremin',
+    name: 'Air organ',
+    chip: 'ESP32-C3',
+    hint: 'Press Run and turn the sound on, then change the distance: each 50 mm is another note.',
+    files: ['projects/theremin/diagram.json', 'projects/theremin/wokwi.toml', 'projects/theremin/theremin.bin', 'projects/theremin/test.json'],
+    needsRom: false,
+    wokwi: true,
+  },
+  {
     id: 'mistake',
     name: 'Find the mistake',
     chip: 'ESP32-C3',

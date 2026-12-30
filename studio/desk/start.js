@@ -13,6 +13,7 @@ const SHOWN = [
   ['tilt', 'Tilt display', 'Motion sensor, display'],
   ['climate', 'Climate monitor', 'Temperature sensor, LED'],
   ['remote', 'Remote motor', 'IR remote, motor driver'],
+  ['theremin', 'Distance to sound', 'Laser distance, amplifier, speaker'],
 ];
 const MOST = 8;
 

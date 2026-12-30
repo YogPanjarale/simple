@@ -81,7 +81,7 @@ test('the colour display is filled with rectangles and a gradient', async () => 
   assert.deepEqual([at(5, 5), at(60, 45), at(160, 45), at(260, 45)], [[0, 0, 121], [255, 0, 0], [0, 255, 0], [0, 0, 255]]);
 });
 
-for (const id of ['tilt', 'remote', 'scale']) {
+for (const id of ['tilt', 'remote', 'scale', 'theremin']) {
   test(`the run-through of ${id} passes, and nothing is found wrong`, async () => {
     const engine = createWasmEngine(module);
     const { files } = PROJECTS.find(project => project.id === id);
