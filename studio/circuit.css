@@ -36,6 +36,7 @@
 .bench .minus { stroke: #3f6fd1; stroke-width: 1; }
 .bench .pcb { fill: #1a1d20; stroke: #3a3f44; stroke-width: .6; }
 .bench .pcb.pico { fill: #176537; stroke: #0d4022; }
+.bench .pcb.bluepill { fill: #1d4f9c; stroke: #10315f; }
 .bench .pcb.lcd { fill: #185a33; stroke: #0d381e; }
 .bench .pcb.red { fill: #86231c; stroke: #541510; }
 .bench canvas { width: 100%; height: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; object-fit: contain; }

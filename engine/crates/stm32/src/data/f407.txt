@@ -1,0 +1,1702 @@
+block TIM2 40000000
+reg 0 0 3ff 3ff CR1
+reg 4 0 f8 f8 CR2
+reg 8 0 fff7 fff7 SMCR
+reg c 0 5f5f 5f5f DIER
+reg 10 0 1e5f 1e5f SR
+reg 14 0 0 5f EGR
+reg 18 0 ffff ffff CCMR1_Output
+reg 1c 0 ffff ffff CCMR2_Output
+reg 20 0 bbbb bbbb CCER
+reg 24 0 ffffffff ffffffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffffffff ffffffff ffffffff ARR
+reg 34 0 ffffffff ffffffff CCR1
+reg 38 0 ffffffff ffffffff CCR2
+reg 3c 0 ffffffff ffffffff CCR3
+reg 40 0 ffffffff ffffffff CCR4
+reg 48 0 1f1f 1f1f DCR
+reg 4c 0 ffff ffff DMAR
+reg 50 0 c00 c00 OR
+block TIM3 40000400
+reg 0 0 3ff 3ff CR1
+reg 4 0 f8 f8 CR2
+reg 8 0 fff7 fff7 SMCR
+reg c 0 5f5f 5f5f DIER
+reg 10 0 1e5f 1e5f SR
+reg 14 0 0 5f EGR
+reg 18 0 ffff ffff CCMR1_Output
+reg 1c 0 ffff ffff CCMR2_Output
+reg 20 0 bbbb bbbb CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 34 0 ffff ffff CCR1
+reg 38 0 ffff ffff CCR2
+reg 3c 0 ffff ffff CCR3
+reg 40 0 ffff ffff CCR4
+reg 48 0 1f1f 1f1f DCR
+reg 4c 0 ffff ffff DMAR
+block TIM4 40000800
+reg 0 0 3ff 3ff CR1
+reg 4 0 f8 f8 CR2
+reg 8 0 fff7 fff7 SMCR
+reg c 0 5f5f 5f5f DIER
+reg 10 0 1e5f 1e5f SR
+reg 14 0 0 5f EGR
+reg 18 0 ffff ffff CCMR1_Output
+reg 1c 0 ffff ffff CCMR2_Output
+reg 20 0 bbbb bbbb CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 34 0 ffff ffff CCR1
+reg 38 0 ffff ffff CCR2
+reg 3c 0 ffff ffff CCR3
+reg 40 0 ffff ffff CCR4
+reg 48 0 1f1f 1f1f DCR
+reg 4c 0 ffff ffff DMAR
+block TIM5 40000c00
+reg 0 0 0 0 CR1
+reg 4 0 0 0 CR2
+reg 8 0 fff7 fff7 SMCR
+reg c 0 0 0 DIER
+reg 10 0 0 0 SR
+reg 14 0 0 0 EGR
+reg 18 0 0 0 CCMR1_Output
+reg 1c 0 0 0 CCMR2_Output
+reg 20 0 0 0 CCER
+reg 24 0 0 0 CNT
+reg 28 0 0 0 PSC
+reg 2c 0 0 0 ARR
+reg 34 0 0 0 CCR1
+reg 38 0 0 0 CCR2
+reg 3c 0 0 0 CCR3
+reg 40 0 0 0 CCR4
+reg 48 0 0 0 DCR
+reg 4c 0 0 0 DMAR
+reg 50 0 c0 c0 OR
+block TIM6 40001000
+reg 0 0 8f 8f CR1
+reg 4 0 70 70 CR2
+reg c 0 101 101 DIER
+reg 10 0 1 1 SR
+reg 14 0 0 1 EGR
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+block TIM7 40001400
+reg 0 0 8f 8f CR1
+reg 4 0 70 70 CR2
+reg c 0 101 101 DIER
+reg 10 0 1 1 SR
+reg 14 0 0 1 EGR
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+block TIM12 40001800
+reg 0 0 38f 38f CR1
+reg 8 0 f7 f7 SMCR
+reg c 0 47 47 DIER
+reg 10 0 647 647 SR
+reg 14 0 0 47 EGR
+reg 18 0 7f7f 7f7f CCMR1_Output
+reg 20 0 bb bb CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 34 0 ffff ffff CCR1
+reg 38 0 ffff ffff CCR2
+block TIM13 40001c00
+reg 0 0 38f 38f CR1
+reg c 0 3 3 DIER
+reg 10 0 203 203 SR
+reg 14 0 0 3 EGR
+reg 18 0 7f 7f CCMR1_Output
+reg 20 0 b b CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 34 0 ffff ffff CCR1
+block TIM14 40002000
+reg 0 0 38f 38f CR1
+reg c 0 3 3 DIER
+reg 10 0 203 203 SR
+reg 14 0 0 3 EGR
+reg 18 0 7f 7f CCMR1_Output
+reg 20 0 b b CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 34 0 ffff ffff CCR1
+block RTC 40002800
+reg 0 0 7f7f7f 7f7f7f TR
+reg 4 2101 ffff3f ffff3f DR
+reg 8 0 ffffff ffffff CR
+reg c 7 7fa8 17fff ISR
+reg 10 7f00ff 7f7fff 7f7fff PRER
+reg 14 ffff ffff ffff WUTR
+reg 18 0 9f 9f CALIBR
+reg 1c 0 ffffffff ffffffff ALRMAR
+reg 20 0 ffffffff ffffffff ALRMBR
+reg 24 0 0 ff WPR
+reg 28 0 0 ffff SSR
+reg 2c 0 0 80007fff SHIFTR
+reg 30 0 7f7f7f 7f7f7f TSTR
+reg 34 2101 ffff3f ffff3f TSDR
+reg 38 0 0 ffff TSSSR
+reg 3c 0 e1ff e1ff CALR
+reg 40 0 7ff9f 7ff9f TAFCR
+reg 44 0 f007fff f007fff ALRMASSR
+reg 48 0 f007fff f007fff ALRMBSSR
+reg 50 0 ffffffff ffffffff BKP0R
+reg 54 0 ffffffff ffffffff BKP1R
+reg 58 0 ffffffff ffffffff BKP2R
+reg 5c 0 ffffffff ffffffff BKP3R
+reg 60 0 ffffffff ffffffff BKP4R
+reg 64 0 ffffffff ffffffff BKP5R
+reg 68 0 ffffffff ffffffff BKP6R
+reg 6c 0 ffffffff ffffffff BKP7R
+reg 70 0 ffffffff ffffffff BKP8R
+reg 74 0 ffffffff ffffffff BKP9R
+reg 78 0 ffffffff ffffffff BKP10R
+reg 7c 0 ffffffff ffffffff BKP11R
+reg 80 0 ffffffff ffffffff BKP12R
+reg 84 0 ffffffff ffffffff BKP13R
+reg 88 0 ffffffff ffffffff BKP14R
+reg 8c 0 ffffffff ffffffff BKP15R
+reg 90 0 ffffffff ffffffff BKP16R
+reg 94 0 ffffffff ffffffff BKP17R
+reg 98 0 ffffffff ffffffff BKP18R
+reg 9c 0 ffffffff ffffffff BKP19R
+block WWDG 40002c00
+reg 0 7f ff ff CR
+reg 4 7f 3ff 3ff CFR
+reg 8 0 1 1 SR
+block IWDG 40003000
+reg 0 0 0 ffff KR
+reg 4 0 7 7 PR
+reg 8 fff fff fff RLR
+reg c 0 0 3 SR
+block I2S2ext 40003400
+reg 0 0 ffff ffff CR1
+reg 4 0 f7 f7 CR2
+reg 8 2 10 1ff SR
+reg c 0 ffff ffff DR
+reg 10 7 ffff ffff CRCPR
+reg 14 0 0 ffff RXCRCR
+reg 18 0 0 ffff TXCRCR
+reg 1c 0 fbf fbf I2SCFGR
+reg 20 a 3ff 3ff I2SPR
+block SPI2 40003800
+reg 0 0 ffff ffff CR1
+reg 4 0 f7 f7 CR2
+reg 8 2 10 1ff SR
+reg c 0 ffff ffff DR
+reg 10 7 ffff ffff CRCPR
+reg 14 0 0 ffff RXCRCR
+reg 18 0 0 ffff TXCRCR
+reg 1c 0 fbf fbf I2SCFGR
+reg 20 a 3ff 3ff I2SPR
+block SPI3 40003c00
+reg 0 0 ffff ffff CR1
+reg 4 0 f7 f7 CR2
+reg 8 2 10 1ff SR
+reg c 0 ffff ffff DR
+reg 10 7 ffff ffff CRCPR
+reg 14 0 0 ffff RXCRCR
+reg 18 0 0 ffff TXCRCR
+reg 1c 0 fbf fbf I2SCFGR
+reg 20 a 3ff 3ff I2SPR
+block I2S3ext 40004000
+reg 0 0 ffff ffff CR1
+reg 4 0 f7 f7 CR2
+reg 8 2 10 1ff SR
+reg c 0 ffff ffff DR
+reg 10 7 ffff ffff CRCPR
+reg 14 0 0 ffff RXCRCR
+reg 18 0 0 ffff TXCRCR
+reg 1c 0 fbf fbf I2SCFGR
+reg 20 a 3ff 3ff I2SPR
+block USART2 40004400
+reg 0 c0 360 3ff SR
+reg 4 0 1ff 1ff DR
+reg 8 0 ffff ffff BRR
+reg c 0 bfff bfff CR1
+reg 10 0 7f6f 7f6f CR2
+reg 14 0 fff fff CR3
+reg 18 0 ffff ffff GTPR
+block USART3 40004800
+reg 0 c0 360 3ff SR
+reg 4 0 1ff 1ff DR
+reg 8 0 ffff ffff BRR
+reg c 0 bfff bfff CR1
+reg 10 0 7f6f 7f6f CR2
+reg 14 0 fff fff CR3
+reg 18 0 ffff ffff GTPR
+block UART4 40004c00
+reg 0 c0 160 1ff SR
+reg 4 0 0 0 DR
+reg 8 0 0 0 BRR
+reg c 0 0 0 CR1
+reg 10 0 706f 706f CR2
+reg 14 0 8cf 8cf CR3
+reg 18 0 ff ff GTPR
+block UART5 40005000
+reg 0 c0 160 1ff SR
+reg 4 0 0 0 DR
+reg 8 0 0 0 BRR
+reg c 0 0 0 CR1
+reg 10 0 706f 706f CR2
+reg 14 0 8cf 8cf CR3
+reg 18 0 ff ff GTPR
+block I2C1 40005400
+reg 0 0 bffb bffb CR1
+reg 4 0 1f3f 1f3f CR2
+reg 8 0 83ff 83ff OAR1
+reg c 0 ff ff OAR2
+reg 10 0 ff ff DR
+reg 14 0 df00 dfdf SR1
+reg 18 0 0 fff7 SR2
+reg 1c 0 cfff cfff CCR
+reg 20 2 3f 3f TRISE
+block I2C2 40005800
+reg 0 0 bffb bffb CR1
+reg 4 0 1f3f 1f3f CR2
+reg 8 0 83ff 83ff OAR1
+reg c 0 ff ff OAR2
+reg 10 0 ff ff DR
+reg 14 0 df00 dfdf SR1
+reg 18 0 0 fff7 SR2
+reg 1c 0 cfff cfff CCR
+reg 20 2 3f 3f TRISE
+block I2C3 40005c00
+reg 0 0 bffb bffb CR1
+reg 4 0 1f3f 1f3f CR2
+reg 8 0 83ff 83ff OAR1
+reg c 0 ff ff OAR2
+reg 10 0 ff ff DR
+reg 14 0 df00 dfdf SR1
+reg 18 0 0 fff7 SR2
+reg 1c 0 cfff cfff CCR
+reg 20 2 3f 3f TRISE
+block CAN1 40006400
+reg 0 10002 180ff 180ff MCR
+reg 4 c02 1c f1f MSR
+reg 8 1c000000 8f8f8f ff8f8f8f TSR
+reg c 0 38 3b RF0R
+reg 10 0 38 3b RF1R
+reg 14 0 38f7f 38f7f IER
+reg 18 0 70 ffff0077 ESR
+reg 1c 1230000 c37f03ff c37f03ff BTR
+reg 180 0 ffffffff ffffffff TX0TIR
+reg 184 0 ffff010f ffff010f TX0TDTR
+reg 188 0 ffffffff ffffffff TX0TDLR
+reg 18c 0 ffffffff ffffffff TX0TDHR
+reg 190 0 ffffffff ffffffff TX1TIR
+reg 194 0 ffff010f ffff010f TX1TDTR
+reg 198 0 ffffffff ffffffff TX1TDLR
+reg 19c 0 ffffffff ffffffff TX1TDHR
+reg 1a0 0 ffffffff ffffffff TX2TIR
+reg 1a4 0 ffff010f ffff010f TX2TDTR
+reg 1a8 0 ffffffff ffffffff TX2TDLR
+reg 1ac 0 ffffffff ffffffff TX2TDHR
+reg 1b0 0 0 fffffffe RX0RIR
+reg 1b4 0 0 ffffff0f RX0RDTR
+reg 1b8 0 0 ffffffff RX0RDLR
+reg 1bc 0 0 ffffffff RX0RDHR
+reg 1c0 0 0 fffffffe RX1RIR
+reg 1c4 0 0 ffffff0f RX1RDTR
+reg 1c8 0 0 ffffffff RX1RDLR
+reg 1cc 0 0 ffffffff RX1RDHR
+reg 200 2a1c0e01 3f01 3f01 FMR
+reg 204 0 fffffff fffffff FM1R
+reg 20c 0 fffffff fffffff FS1R
+reg 214 0 fffffff fffffff FFA1R
+reg 21c 0 fffffff fffffff FA1R
+reg 240 0 ffffffff ffffffff FB0FR1
+reg 244 0 ffffffff ffffffff FB0FR2
+reg 248 0 ffffffff ffffffff FB1FR1
+reg 24c 0 ffffffff ffffffff FB1FR2
+reg 250 0 ffffffff ffffffff FB2FR1
+reg 254 0 ffffffff ffffffff FB2FR2
+reg 258 0 ffffffff ffffffff FB3FR1
+reg 25c 0 ffffffff ffffffff FB3FR2
+reg 260 0 ffffffff ffffffff FB4FR1
+reg 264 0 ffffffff ffffffff FB4FR2
+reg 268 0 ffffffff ffffffff FB5FR1
+reg 26c 0 ffffffff ffffffff FB5FR2
+reg 270 0 ffffffff ffffffff FB6FR1
+reg 274 0 ffffffff ffffffff FB6FR2
+reg 278 0 ffffffff ffffffff FB7FR1
+reg 27c 0 ffffffff ffffffff FB7FR2
+reg 280 0 ffffffff ffffffff FB8FR1
+reg 284 0 ffffffff ffffffff FB8FR2
+reg 288 0 ffffffff ffffffff FB9FR1
+reg 28c 0 ffffffff ffffffff FB9FR2
+reg 290 0 ffffffff ffffffff FB10FR1
+reg 294 0 ffffffff ffffffff FB10FR2
+reg 298 0 ffffffff ffffffff FB11FR1
+reg 29c 0 ffffffff ffffffff FB11FR2
+reg 2a0 0 ffffffff ffffffff FB12FR1
+reg 2a4 0 ffffffff ffffffff FB12FR2
+reg 2a8 0 ffffffff ffffffff FB13FR1
+reg 2ac 0 ffffffff ffffffff FB13FR2
+reg 2b0 0 ffffffff ffffffff FB14FR1
+reg 2b4 0 ffffffff ffffffff FB14FR2
+reg 2b8 0 ffffffff ffffffff FB15FR1
+reg 2bc 0 ffffffff ffffffff FB15FR2
+reg 2c0 0 ffffffff ffffffff FB16FR1
+reg 2c4 0 ffffffff ffffffff FB16FR2
+reg 2c8 0 ffffffff ffffffff FB17FR1
+reg 2cc 0 ffffffff ffffffff FB17FR2
+reg 2d0 0 ffffffff ffffffff FB18FR1
+reg 2d4 0 ffffffff ffffffff FB18FR2
+reg 2d8 0 ffffffff ffffffff FB19FR1
+reg 2dc 0 ffffffff ffffffff FB19FR2
+reg 2e0 0 ffffffff ffffffff FB20FR1
+reg 2e4 0 ffffffff ffffffff FB20FR2
+reg 2e8 0 ffffffff ffffffff FB21FR1
+reg 2ec 0 ffffffff ffffffff FB21FR2
+reg 2f0 0 ffffffff ffffffff FB22FR1
+reg 2f4 0 ffffffff ffffffff FB22FR2
+reg 2f8 0 ffffffff ffffffff FB23FR1
+reg 2fc 0 ffffffff ffffffff FB23FR2
+reg 300 0 ffffffff ffffffff FB24FR1
+reg 304 0 ffffffff ffffffff FB24FR2
+reg 308 0 ffffffff ffffffff FB25FR1
+reg 30c 0 ffffffff ffffffff FB25FR2
+reg 310 0 ffffffff ffffffff FB26FR1
+reg 314 0 ffffffff ffffffff FB26FR2
+reg 318 0 ffffffff ffffffff FB27FR1
+reg 31c 0 ffffffff ffffffff FB27FR2
+block CAN2 40006800
+reg 0 10002 180ff 180ff MCR
+reg 4 c02 1c f1f MSR
+reg 8 1c000000 8f8f8f ff8f8f8f TSR
+reg c 0 38 3b RF0R
+reg 10 0 38 3b RF1R
+reg 14 0 38f7f 38f7f IER
+reg 18 0 70 ffff0077 ESR
+reg 1c 1230000 c37f03ff c37f03ff BTR
+reg 180 0 ffffffff ffffffff TX0TIR
+reg 184 0 ffff010f ffff010f TX0TDTR
+reg 188 0 ffffffff ffffffff TX0TDLR
+reg 18c 0 ffffffff ffffffff TX0TDHR
+reg 190 0 ffffffff ffffffff TX1TIR
+reg 194 0 ffff010f ffff010f TX1TDTR
+reg 198 0 ffffffff ffffffff TX1TDLR
+reg 19c 0 ffffffff ffffffff TX1TDHR
+reg 1a0 0 ffffffff ffffffff TX2TIR
+reg 1a4 0 ffff010f ffff010f TX2TDTR
+reg 1a8 0 ffffffff ffffffff TX2TDLR
+reg 1ac 0 ffffffff ffffffff TX2TDHR
+reg 1b0 0 0 fffffffe RX0RIR
+reg 1b4 0 0 ffffff0f RX0RDTR
+reg 1b8 0 0 ffffffff RX0RDLR
+reg 1bc 0 0 ffffffff RX0RDHR
+reg 1c0 0 0 fffffffe RX1RIR
+reg 1c4 0 0 ffffff0f RX1RDTR
+reg 1c8 0 0 ffffffff RX1RDLR
+reg 1cc 0 0 ffffffff RX1RDHR
+reg 200 2a1c0e01 3f01 3f01 FMR
+reg 204 0 fffffff fffffff FM1R
+reg 20c 0 fffffff fffffff FS1R
+reg 214 0 fffffff fffffff FFA1R
+reg 21c 0 fffffff fffffff FA1R
+reg 240 0 ffffffff ffffffff FB0FR1
+reg 244 0 ffffffff ffffffff FB0FR2
+reg 248 0 ffffffff ffffffff FB1FR1
+reg 24c 0 ffffffff ffffffff FB1FR2
+reg 250 0 ffffffff ffffffff FB2FR1
+reg 254 0 ffffffff ffffffff FB2FR2
+reg 258 0 ffffffff ffffffff FB3FR1
+reg 25c 0 ffffffff ffffffff FB3FR2
+reg 260 0 ffffffff ffffffff FB4FR1
+reg 264 0 ffffffff ffffffff FB4FR2
+reg 268 0 ffffffff ffffffff FB5FR1
+reg 26c 0 ffffffff ffffffff FB5FR2
+reg 270 0 ffffffff ffffffff FB6FR1
+reg 274 0 ffffffff ffffffff FB6FR2
+reg 278 0 ffffffff ffffffff FB7FR1
+reg 27c 0 ffffffff ffffffff FB7FR2
+reg 280 0 ffffffff ffffffff FB8FR1
+reg 284 0 ffffffff ffffffff FB8FR2
+reg 288 0 ffffffff ffffffff FB9FR1
+reg 28c 0 ffffffff ffffffff FB9FR2
+reg 290 0 ffffffff ffffffff FB10FR1
+reg 294 0 ffffffff ffffffff FB10FR2
+reg 298 0 ffffffff ffffffff FB11FR1
+reg 29c 0 ffffffff ffffffff FB11FR2
+reg 2a0 0 ffffffff ffffffff FB12FR1
+reg 2a4 0 ffffffff ffffffff FB12FR2
+reg 2a8 0 ffffffff ffffffff FB13FR1
+reg 2ac 0 ffffffff ffffffff FB13FR2
+reg 2b0 0 ffffffff ffffffff FB14FR1
+reg 2b4 0 ffffffff ffffffff FB14FR2
+reg 2b8 0 ffffffff ffffffff FB15FR1
+reg 2bc 0 ffffffff ffffffff FB15FR2
+reg 2c0 0 ffffffff ffffffff FB16FR1
+reg 2c4 0 ffffffff ffffffff FB16FR2
+reg 2c8 0 ffffffff ffffffff FB17FR1
+reg 2cc 0 ffffffff ffffffff FB17FR2
+reg 2d0 0 ffffffff ffffffff FB18FR1
+reg 2d4 0 ffffffff ffffffff FB18FR2
+reg 2d8 0 ffffffff ffffffff FB19FR1
+reg 2dc 0 ffffffff ffffffff FB19FR2
+reg 2e0 0 ffffffff ffffffff FB20FR1
+reg 2e4 0 ffffffff ffffffff FB20FR2
+reg 2e8 0 ffffffff ffffffff FB21FR1
+reg 2ec 0 ffffffff ffffffff FB21FR2
+reg 2f0 0 ffffffff ffffffff FB22FR1
+reg 2f4 0 ffffffff ffffffff FB22FR2
+reg 2f8 0 ffffffff ffffffff FB23FR1
+reg 2fc 0 ffffffff ffffffff FB23FR2
+reg 300 0 ffffffff ffffffff FB24FR1
+reg 304 0 ffffffff ffffffff FB24FR2
+reg 308 0 ffffffff ffffffff FB25FR1
+reg 30c 0 ffffffff ffffffff FB25FR2
+reg 310 0 ffffffff ffffffff FB26FR1
+reg 314 0 ffffffff ffffffff FB26FR2
+reg 318 0 ffffffff ffffffff FB27FR1
+reg 31c 0 ffffffff ffffffff FB27FR2
+block PWR 40007000
+reg 0 0 43ff 43ff CR
+reg 4 0 300 430f CSR
+block DAC 40007400
+reg 0 0 3fff3fff 3fff3fff CR
+reg 4 0 0 3 SWTRIGR
+reg 8 0 fff fff DHR12R1
+reg c 0 fff0 fff0 DHR12L1
+reg 10 0 ff ff DHR8R1
+reg 14 0 fff fff DHR12R2
+reg 18 0 fff0 fff0 DHR12L2
+reg 1c 0 ff ff DHR8R2
+reg 20 0 fff0fff fff0fff DHR12RD
+reg 24 0 fff0fff0 fff0fff0 DHR12LD
+reg 28 0 ffff ffff DHR8RD
+reg 2c 0 0 fff DOR1
+reg 30 0 0 fff DOR2
+reg 34 0 20002000 20002000 SR
+block TIM1 40010000
+reg 0 0 3ff 3ff CR1
+reg 4 0 7ffd 7ffd CR2
+reg 8 0 fff7 fff7 SMCR
+reg c 0 7fff 7fff DIER
+reg 10 0 1eff 1eff SR
+reg 14 0 0 ff EGR
+reg 18 0 ffff ffff CCMR1_Output
+reg 1c 0 ffff ffff CCMR2_Output
+reg 20 0 3fff 3fff CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 30 0 ff ff RCR
+reg 34 0 ffff ffff CCR1
+reg 38 0 ffff ffff CCR2
+reg 3c 0 ffff ffff CCR3
+reg 40 0 ffff ffff CCR4
+reg 44 0 ffff ffff BDTR
+reg 48 0 1f1f 1f1f DCR
+reg 4c 0 ffffffff ffffffff DMAR
+block TIM8 40010400
+reg 0 0 3ff 3ff CR1
+reg 4 0 7ffd 7ffd CR2
+reg 8 0 fff7 fff7 SMCR
+reg c 0 7fff 7fff DIER
+reg 10 0 1eff 1eff SR
+reg 14 0 0 ff EGR
+reg 18 0 ffff ffff CCMR1_Output
+reg 1c 0 ffff ffff CCMR2_Output
+reg 20 0 3fff 3fff CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 30 0 ff ff RCR
+reg 34 0 ffff ffff CCR1
+reg 38 0 ffff ffff CCR2
+reg 3c 0 ffff ffff CCR3
+reg 40 0 ffff ffff CCR4
+reg 44 0 ffff ffff BDTR
+reg 48 0 1f1f 1f1f DCR
+reg 4c 0 ffffffff ffffffff DMAR
+block USART1 40011000
+reg 0 c0 360 3ff SR
+reg 4 0 1ff 1ff DR
+reg 8 0 ffff ffff BRR
+reg c 0 bfff bfff CR1
+reg 10 0 7f6f 7f6f CR2
+reg 14 0 fff fff CR3
+reg 18 0 ffff ffff GTPR
+block USART6 40011400
+reg 0 c0 360 3ff SR
+reg 4 0 1ff 1ff DR
+reg 8 0 ffff ffff BRR
+reg c 0 bfff bfff CR1
+reg 10 0 7f6f 7f6f CR2
+reg 14 0 fff fff CR3
+reg 18 0 ffff ffff GTPR
+block ADC1 40012000
+reg 0 0 3f 3f SR
+reg 4 0 7c0ffff 7c0ffff CR1
+reg 8 0 7f7f0f03 7f7f0f03 CR2
+reg c 0 7ffffff 7ffffff SMPR1
+reg 10 0 3fffffff 3fffffff SMPR2
+reg 14 0 fff fff JOFR1
+reg 18 0 fff fff JOFR2
+reg 1c 0 fff fff JOFR3
+reg 20 0 fff fff JOFR4
+reg 24 fff fff fff HTR
+reg 28 0 fff fff LTR
+reg 2c 0 ffffff ffffff SQR1
+reg 30 0 3fffffff 3fffffff SQR2
+reg 34 0 3fffffff 3fffffff SQR3
+reg 38 0 3fffff 3fffff JSQR
+reg 3c 0 0 ffff JDR1
+reg 40 0 0 ffff JDR2
+reg 44 0 0 ffff JDR3
+reg 48 0 0 ffff JDR4
+reg 4c 0 0 ffff DR
+block ADC2 40012100
+reg 0 0 3f 3f SR
+reg 4 0 7c0ffff 7c0ffff CR1
+reg 8 0 7f7f0f03 7f7f0f03 CR2
+reg c 0 7ffffff 7ffffff SMPR1
+reg 10 0 3fffffff 3fffffff SMPR2
+reg 14 0 fff fff JOFR1
+reg 18 0 fff fff JOFR2
+reg 1c 0 fff fff JOFR3
+reg 20 0 fff fff JOFR4
+reg 24 fff fff fff HTR
+reg 28 0 fff fff LTR
+reg 2c 0 ffffff ffffff SQR1
+reg 30 0 3fffffff 3fffffff SQR2
+reg 34 0 3fffffff 3fffffff SQR3
+reg 38 0 3fffff 3fffff JSQR
+reg 3c 0 0 ffff JDR1
+reg 40 0 0 ffff JDR2
+reg 44 0 0 ffff JDR3
+reg 48 0 0 ffff JDR4
+reg 4c 0 0 ffff DR
+block ADC3 40012200
+reg 0 0 3f 3f SR
+reg 4 0 7c0ffff 7c0ffff CR1
+reg 8 0 7f7f0f03 7f7f0f03 CR2
+reg c 0 7ffffff 7ffffff SMPR1
+reg 10 0 3fffffff 3fffffff SMPR2
+reg 14 0 fff fff JOFR1
+reg 18 0 fff fff JOFR2
+reg 1c 0 fff fff JOFR3
+reg 20 0 fff fff JOFR4
+reg 24 fff fff fff HTR
+reg 28 0 fff fff LTR
+reg 2c 0 ffffff ffffff SQR1
+reg 30 0 3fffffff 3fffffff SQR2
+reg 34 0 3fffffff 3fffffff SQR3
+reg 38 0 3fffff 3fffff JSQR
+reg 3c 0 0 ffff JDR1
+reg 40 0 0 ffff JDR2
+reg 44 0 0 ffff JDR3
+reg 48 0 0 ffff JDR4
+reg 4c 0 0 ffff DR
+block ADC_Common 40012300
+reg 0 0 0 3f3f3f CSR
+reg 4 0 c3ef1f c3ef1f CCR
+reg 8 0 0 ffffffff CDR
+block SDIO 40012c00
+reg 0 0 3 3 POWER
+reg 4 0 7fff 7fff CLKCR
+reg 8 0 ffffffff ffffffff ARG
+reg c 0 7fff 7fff CMD
+reg 10 0 0 3f RESPCMD
+reg 14 0 0 ffffffff RESP1
+reg 18 0 0 ffffffff RESP2
+reg 1c 0 0 ffffffff RESP3
+reg 20 0 0 ffffffff RESP4
+reg 24 0 ffffffff ffffffff DTIMER
+reg 28 0 1ffffff 1ffffff DLEN
+reg 2c 0 fff fff DCTRL
+reg 30 0 0 1ffffff DCOUNT
+reg 34 0 0 ffffff STA
+reg 38 0 c007ff c007ff ICR
+reg 3c 0 ffffff ffffff MASK
+reg 48 0 0 ffffff FIFOCNT
+reg 80 0 ffffffff ffffffff FIFO
+block SPI1 40013000
+reg 0 0 ffff ffff CR1
+reg 4 0 f7 f7 CR2
+reg 8 2 10 1ff SR
+reg c 0 ffff ffff DR
+reg 10 7 ffff ffff CRCPR
+reg 14 0 0 ffff RXCRCR
+reg 18 0 0 ffff TXCRCR
+reg 1c 0 fbf fbf I2SCFGR
+reg 20 a 3ff 3ff I2SPR
+block SYSCFG 40013800
+reg 0 0 3 3 MEMRMP
+reg 4 0 800000 800000 PMC
+reg 8 0 ffff ffff EXTICR1
+reg c 0 ffff ffff EXTICR2
+reg 10 0 ffff ffff EXTICR3
+reg 14 0 ffff ffff EXTICR4
+reg 20 0 1 101 CMPCR
+block EXTI 40013c00
+reg 0 0 7fffff 7fffff IMR
+reg 4 0 7fffff 7fffff EMR
+reg 8 0 7fffff 7fffff RTSR
+reg c 0 7fffff 7fffff FTSR
+reg 10 0 7fffff 7fffff SWIER
+reg 14 0 7fffff 7fffff PR
+block TIM9 40014000
+reg 0 0 38f 38f CR1
+reg 8 0 f7 f7 SMCR
+reg c 0 47 47 DIER
+reg 10 0 647 647 SR
+reg 14 0 0 47 EGR
+reg 18 0 7f7f 7f7f CCMR1_Output
+reg 20 0 bb bb CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 34 0 ffff ffff CCR1
+reg 38 0 ffff ffff CCR2
+block TIM10 40014400
+reg 0 0 38f 38f CR1
+reg c 0 3 3 DIER
+reg 10 0 203 203 SR
+reg 14 0 0 3 EGR
+reg 18 0 7f 7f CCMR1_Output
+reg 20 0 b b CCER
+reg 24 0 ffff ffff CNT
+reg 28 0 ffff ffff PSC
+reg 2c ffff ffff ffff ARR
+reg 34 0 ffff ffff CCR1
+block TIM11 40014800
+reg 0 0 0 0 CR1
+reg c 0 0 0 DIER
+reg 10 0 0 0 SR
+reg 14 0 0 0 EGR
+reg 18 0 0 0 CCMR1_Output
+reg 20 0 0 0 CCER
+reg 24 0 0 0 CNT
+reg 28 0 0 0 PSC
+reg 2c 0 0 0 ARR
+reg 34 0 0 0 CCR1
+reg 50 0 3 3 OR
+block GPIOA 40020000
+reg 0 a8000000 ffffffff ffffffff MODER
+reg 4 0 ffff ffff OTYPER
+reg 8 c000000 ffffffff ffffffff OSPEEDR
+reg c 64000000 ffffffff ffffffff PUPDR
+reg 10 0 0 ffff IDR
+reg 14 0 ffff ffff ODR
+reg 18 0 0 ffffffff BSRR
+reg 1c 0 1ffff 1ffff LCKR
+reg 20 0 ffffffff ffffffff AFRL
+reg 24 0 ffffffff ffffffff AFRH
+block GPIOB 40020400
+reg 0 280 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 c0 ffffffff ffffffff OSPEEDR
+reg c 100 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block GPIOC 40020800
+reg 0 0 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 0 ffffffff ffffffff OSPEEDR
+reg c 0 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block GPIOD 40020c00
+reg 0 0 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 0 ffffffff ffffffff OSPEEDR
+reg c 0 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block GPIOE 40021000
+reg 0 0 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 0 ffffffff ffffffff OSPEEDR
+reg c 0 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block GPIOF 40021400
+reg 0 0 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 0 ffffffff ffffffff OSPEEDR
+reg c 0 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block GPIOG 40021800
+reg 0 0 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 0 ffffffff ffffffff OSPEEDR
+reg c 0 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block GPIOH 40021c00
+reg 0 0 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 0 ffffffff ffffffff OSPEEDR
+reg c 0 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block GPIOI 40022000
+reg 0 0 ffffffff ffffffff MODER
+reg 4 0 0 0 OTYPER
+reg 8 0 ffffffff ffffffff OSPEEDR
+reg c 0 ffffffff ffffffff PUPDR
+reg 10 0 0 0 IDR
+reg 14 0 0 0 ODR
+reg 18 0 0 0 BSRR
+reg 1c 0 0 0 LCKR
+reg 20 0 0 0 AFRL
+reg 24 0 0 0 AFRH
+block CRC 40023000
+reg 0 ffffffff ffffffff ffffffff DR
+reg 4 0 ff ff IDR
+reg 8 0 0 1 CR
+block RCC 40023800
+reg 0 83 50d00f9 f0ffffb CR
+reg 4 24003010 f437fff f437fff PLLCFGR
+reg 8 0 fffffcff fffffcff CFGR
+reg c 0 3f00 bf3fbf CIR
+reg 10 0 226011ff 226011ff AHB1RSTR
+reg 14 0 c1 c1 AHB2RSTR
+reg 18 0 1 1 AHB3RSTR
+reg 20 0 36fec9ff 36fec9ff APB1RSTR
+reg 24 0 75933 75933 APB2RSTR
+reg 30 100000 7e7411ff 7e7411ff AHB1ENR
+reg 34 0 c1 c1 AHB2ENR
+reg 38 0 1 1 AHB3ENR
+reg 40 0 36fec9ff 36fec9ff APB1ENR
+reg 44 0 75f33 75f33 APB2ENR
+reg 50 7e6791ff 7e6791ff 7e6791ff AHB1LPENR
+reg 54 f1 c1 c1 AHB2LPENR
+reg 58 1 1 1 AHB3LPENR
+reg 60 36fec9ff 36fec9ff 36fec9ff APB1LPENR
+reg 64 75f33 75f33 75f33 APB2LPENR
+reg 70 0 18305 18307 BDCR
+reg 74 e000000 ff000001 ff000003 CSR
+reg 80 0 cfffffff cfffffff SSCGR
+reg 84 20003000 70007fc0 70007fc0 PLLI2SCFGR
+block FLASH 40023c00
+reg 0 0 1707 1f07 ACR
+reg 4 0 0 ffffffff KEYR
+reg 8 0 0 ffffffff OPTKEYR
+reg c 0 f3 100f3 SR
+reg 10 80000000 8301037f 8301037f CR
+reg 14 14 fffffef fffffef OPTCR
+block DMA1 40026000
+reg 0 0 0 f7d0f7d LISR
+reg 4 0 0 f7d0f7d HISR
+reg 8 0 0 f7d0f7d LIFCR
+reg c 0 0 f7d0f7d HIFCR
+reg 10 0 fefffff fefffff ST0CR
+reg 14 0 ffff ffff ST0NDTR
+reg 18 0 ffffffff ffffffff ST0PAR
+reg 1c 0 ffffffff ffffffff ST0M0AR
+reg 20 0 ffffffff ffffffff ST0M1AR
+reg 24 21 87 bf ST0FCR
+reg 28 0 fefffff fefffff ST1CR
+reg 2c 0 ffff ffff ST1NDTR
+reg 30 0 ffffffff ffffffff ST1PAR
+reg 34 0 ffffffff ffffffff ST1M0AR
+reg 38 0 ffffffff ffffffff ST1M1AR
+reg 3c 21 87 bf ST1FCR
+reg 40 0 fefffff fefffff ST2CR
+reg 44 0 ffff ffff ST2NDTR
+reg 48 0 ffffffff ffffffff ST2PAR
+reg 4c 0 ffffffff ffffffff ST2M0AR
+reg 50 0 ffffffff ffffffff ST2M1AR
+reg 54 21 87 bf ST2FCR
+reg 58 0 fefffff fefffff ST3CR
+reg 5c 0 ffff ffff ST3NDTR
+reg 60 0 ffffffff ffffffff ST3PAR
+reg 64 0 ffffffff ffffffff ST3M0AR
+reg 68 0 ffffffff ffffffff ST3M1AR
+reg 6c 21 87 bf ST3FCR
+reg 70 0 fefffff fefffff ST4CR
+reg 74 0 ffff ffff ST4NDTR
+reg 78 0 ffffffff ffffffff ST4PAR
+reg 7c 0 ffffffff ffffffff ST4M0AR
+reg 80 0 ffffffff ffffffff ST4M1AR
+reg 84 21 87 bf ST4FCR
+reg 88 0 fefffff fefffff ST5CR
+reg 8c 0 ffff ffff ST5NDTR
+reg 90 0 ffffffff ffffffff ST5PAR
+reg 94 0 ffffffff ffffffff ST5M0AR
+reg 98 0 ffffffff ffffffff ST5M1AR
+reg 9c 21 87 bf ST5FCR
+reg a0 0 fefffff fefffff ST6CR
+reg a4 0 ffff ffff ST6NDTR
+reg a8 0 ffffffff ffffffff ST6PAR
+reg ac 0 ffffffff ffffffff ST6M0AR
+reg b0 0 ffffffff ffffffff ST6M1AR
+reg b4 21 87 bf ST6FCR
+reg b8 0 fefffff fefffff ST7CR
+reg bc 0 ffff ffff ST7NDTR
+reg c0 0 ffffffff ffffffff ST7PAR
+reg c4 0 ffffffff ffffffff ST7M0AR
+reg c8 0 ffffffff ffffffff ST7M1AR
+reg cc 21 87 bf ST7FCR
+block DMA2 40026400
+reg 0 0 0 f7d0f7d LISR
+reg 4 0 0 f7d0f7d HISR
+reg 8 0 0 f7d0f7d LIFCR
+reg c 0 0 f7d0f7d HIFCR
+reg 10 0 fefffff fefffff ST0CR
+reg 14 0 ffff ffff ST0NDTR
+reg 18 0 ffffffff ffffffff ST0PAR
+reg 1c 0 ffffffff ffffffff ST0M0AR
+reg 20 0 ffffffff ffffffff ST0M1AR
+reg 24 21 87 bf ST0FCR
+reg 28 0 fefffff fefffff ST1CR
+reg 2c 0 ffff ffff ST1NDTR
+reg 30 0 ffffffff ffffffff ST1PAR
+reg 34 0 ffffffff ffffffff ST1M0AR
+reg 38 0 ffffffff ffffffff ST1M1AR
+reg 3c 21 87 bf ST1FCR
+reg 40 0 fefffff fefffff ST2CR
+reg 44 0 ffff ffff ST2NDTR
+reg 48 0 ffffffff ffffffff ST2PAR
+reg 4c 0 ffffffff ffffffff ST2M0AR
+reg 50 0 ffffffff ffffffff ST2M1AR
+reg 54 21 87 bf ST2FCR
+reg 58 0 fefffff fefffff ST3CR
+reg 5c 0 ffff ffff ST3NDTR
+reg 60 0 ffffffff ffffffff ST3PAR
+reg 64 0 ffffffff ffffffff ST3M0AR
+reg 68 0 ffffffff ffffffff ST3M1AR
+reg 6c 21 87 bf ST3FCR
+reg 70 0 fefffff fefffff ST4CR
+reg 74 0 ffff ffff ST4NDTR
+reg 78 0 ffffffff ffffffff ST4PAR
+reg 7c 0 ffffffff ffffffff ST4M0AR
+reg 80 0 ffffffff ffffffff ST4M1AR
+reg 84 21 87 bf ST4FCR
+reg 88 0 fefffff fefffff ST5CR
+reg 8c 0 ffff ffff ST5NDTR
+reg 90 0 ffffffff ffffffff ST5PAR
+reg 94 0 ffffffff ffffffff ST5M0AR
+reg 98 0 ffffffff ffffffff ST5M1AR
+reg 9c 21 87 bf ST5FCR
+reg a0 0 fefffff fefffff ST6CR
+reg a4 0 ffff ffff ST6NDTR
+reg a8 0 ffffffff ffffffff ST6PAR
+reg ac 0 ffffffff ffffffff ST6M0AR
+reg b0 0 ffffffff ffffffff ST6M1AR
+reg b4 21 87 bf ST6FCR
+reg b8 0 fefffff fefffff ST7CR
+reg bc 0 ffff ffff ST7NDTR
+reg c0 0 ffffffff ffffffff ST7PAR
+reg c4 0 ffffffff ffffffff ST7M0AR
+reg c8 0 ffffffff ffffffff ST7M1AR
+reg cc 21 87 bf ST7FCR
+block Ethernet_MAC 40028000
+reg 0 8000 2cf7efc 2cf7efc MACCR
+reg 4 0 800007ff 800007ff MACFFR
+reg 8 0 ffffffff ffffffff MACHTHR
+reg c 0 ffffffff ffffffff MACHTLR
+reg 10 0 ffdf ffdf MACMIIAR
+reg 14 0 ffff ffff MACMIIDR
+reg 18 0 ffff00bf ffff00bf MACFCR
+reg 1c 0 1ffff 1ffff MACVLANTR
+reg 2c 0 80000267 80000267 MACPMTCSR
+reg 34 0 0 37f0377 MACDBGR
+reg 38 0 200 278 MACSR
+reg 3c 0 208 208 MACIMR
+reg 40 10ffff ffff 8000ffff MACA0HR
+reg 44 ffffffff ffffffff ffffffff MACA0LR
+reg 48 ffff ff00ffff ff00ffff MACA1HR
+reg 4c ffffffff ffffffff ffffffff MACA1LR
+reg 50 ffff ff00ffff ff00ffff MACA2HR
+reg 54 ffffffff ffffffff ffffffff MACA2LR
+reg 58 ffff ff00ffff ff00ffff MACA3HR
+reg 5c ffffffff ffffffff ffffffff MACA3LR
+block Ethernet_MMC 40028100
+reg 0 0 3f 3f MMCCR
+reg 4 0 20060 20060 MMCRIR
+reg 8 0 0 20c000 MMCTIR
+reg c 0 20060 20060 MMCRIMR
+reg 10 0 20c000 20c000 MMCTIMR
+reg 4c 0 0 ffffffff MMCTGFSCCR
+reg 50 0 0 ffffffff MMCTGFMSCCR
+reg 68 0 0 ffffffff MMCTGFCR
+reg 94 0 0 ffffffff MMCRFCECR
+reg 98 0 0 ffffffff MMCRFAECR
+reg c4 0 0 ffffffff MMCRGUFCR
+block Ethernet_PTP 40028700
+reg 0 2000 7ff3f 7ff3f PTPTSCR
+reg 4 0 ff ff PTPSSIR
+reg 8 0 0 ffffffff PTPTSHR
+reg c 0 0 ffffffff PTPTSLR
+reg 10 0 ffffffff ffffffff PTPTSHUR
+reg 14 0 ffffffff ffffffff PTPTSLUR
+reg 18 0 ffffffff ffffffff PTPTSAR
+reg 1c 0 ffffffff ffffffff PTPTTHR
+reg 20 0 ffffffff ffffffff PTPTTLR
+reg 28 0 0 3 PTPTSSR
+reg 2c 0 f f PTPPPSCR
+block Ethernet_DMA 40029000
+reg 0 2101 7ffffff 7ffffff DMABMR
+reg 4 0 ffffffff ffffffff DMATPDR
+reg 8 0 ffffffff ffffffff DMARPDR
+reg c 0 ffffffff ffffffff DMARDLAR
+reg 10 0 ffffffff ffffffff DMATDLAR
+reg 14 0 1e7ff 3bffe7ff DMASR
+reg 18 0 731e0de 731e0de DMAOMR
+reg 1c 0 1e7ff 1e7ff DMAIER
+reg 20 0 1fffffff 1fffffff DMAMFBOCR
+reg 24 0 ff ff DMARSWTR
+reg 48 0 0 ffffffff DMACHTDR
+reg 4c 0 0 ffffffff DMACHRDR
+reg 50 0 0 ffffffff DMACHTBAR
+reg 54 0 0 ffffffff DMACHRBAR
+block OTG_HS_GLOBAL 40040000
+reg 0 800 e02 f0f03 GOTGCTL
+reg 4 0 e0304 e0304 GOTGINT
+reg 8 0 1bf 1bf GAHBCFG
+reg c a00 e3febf07 e3febf47 GUSBCFG
+reg 10 20000000 7f7 c00007f7 GRSTCTL
+reg 14 4000020 f070fc0a f77cfcff GINTSTS
+reg 18 0 f67efcfe f77efcfe GINTMSK
+reg 1c 0 0 1fffff GRXSTSR_Host
+reg 20 0 0 1fffff GRXSTSP_Host
+reg 24 200 ffff ffff GRXFSIZ
+reg 28 200 ffffffff ffffffff HNPTXFSIZ
+reg 2c 80200 0 7fffffff HNPTXSTS
+reg 38 0 3f0000 3f0000 GCCFG
+reg 3c 1200 ffffffff ffffffff CID
+reg 100 2000600 ffffffff ffffffff HPTXFSIZ
+reg 104 2000400 ffffffff ffffffff DIEPTXF1
+reg 108 2000400 ffffffff ffffffff DIEPTXF2
+reg 10c 2000400 ffffffff ffffffff DIEPTXF3
+reg 110 2000400 ffffffff ffffffff DIEPTXF4
+reg 114 2000400 ffffffff ffffffff DIEPTXF5
+block OTG_FS_GLOBAL 50000000
+reg 0 800 e02 f0f03 GOTGCTL
+reg 4 0 e0304 e0304 GOTGINT
+reg 8 0 181 181 GAHBCFG
+reg c a00 e0003f07 e0003f47 GUSBCFG
+reg 10 20000000 7f7 800007f7 GRSTCTL
+reg 14 4000020 f030fc0a f73cfcff GINTSTS
+reg 18 0 f73efcfe f73efcfe GINTMSK
+reg 1c 0 0 1ffffff GRXSTSR_Device
+reg 20 0 0 1ffffff GRXSTSP_Device
+reg 24 200 ffff ffff GRXFSIZ
+reg 28 200 ffffffff ffffffff DIEPTXF0
+reg 2c 80200 0 7fffffff GNPTXSTS
+reg 38 0 3d0000 3d0000 GCCFG
+reg 3c 1000 ffffffff ffffffff CID
+reg 100 2000600 ffffffff ffffffff HPTXFSIZ
+reg 104 2000400 ffffffff ffffffff DIEPTXF1
+reg 108 2000400 ffffffff ffffffff DIEPTXF2
+reg 10c 2000400 ffffffff ffffffff DIEPTXF3
+reg 110 2000400 ffffffff ffffffff DIEPTXF4
+reg 114 2000400 ffffffff ffffffff DIEPTXF5
+block OTG_FS_HOST 50000400
+reg 0 0 7 7 HCFG
+reg 4 ea60 ffff ffff HFIR
+reg 8 3fff 0 ffffffff HFNUM
+reg 10 80100 ffff ffffffff HPTXSTS
+reg 14 0 0 ffff HAINT
+reg 18 0 ffff ffff HAINTMSK
+reg 40 0 1f1ee 7fdff HPRT
+reg 100 0 fffeffff fffeffff HC0CHAR
+reg 108 0 7bb 7bb HC0INT
+reg 10c 0 7fb 7fb HC0INTMSK
+reg 110 0 7fffffff 7fffffff HC0TSIZ
+reg 120 0 fffeffff fffeffff HC1CHAR
+reg 128 0 7bb 7bb HC1INT
+reg 12c 0 7fb 7fb HC1INTMSK
+reg 130 0 7fffffff 7fffffff HC1TSIZ
+reg 140 0 fffeffff fffeffff HC2CHAR
+reg 148 0 7bb 7bb HC2INT
+reg 14c 0 7fb 7fb HC2INTMSK
+reg 150 0 7fffffff 7fffffff HC2TSIZ
+reg 160 0 fffeffff fffeffff HC3CHAR
+reg 168 0 7bb 7bb HC3INT
+reg 16c 0 7fb 7fb HC3INTMSK
+reg 170 0 7fffffff 7fffffff HC3TSIZ
+reg 180 0 fffeffff fffeffff HC4CHAR
+reg 188 0 7bb 7bb HC4INT
+reg 18c 0 7fb 7fb HC4INTMSK
+reg 190 0 7fffffff 7fffffff HC4TSIZ
+reg 1a0 0 fffeffff fffeffff HC5CHAR
+reg 1a8 0 7bb 7bb HC5INT
+reg 1ac 0 7fb 7fb HC5INTMSK
+reg 1b0 0 7fffffff 7fffffff HC5TSIZ
+reg 1c0 0 fffeffff fffeffff HC6CHAR
+reg 1c8 0 7bb 7bb HC6INT
+reg 1cc 0 7fb 7fb HC6INTMSK
+reg 1d0 0 7fffffff 7fffffff HC6TSIZ
+reg 1e0 0 fffeffff fffeffff HC7CHAR
+reg 1e8 0 7bb 7bb HC7INT
+reg 1ec 0 7fb 7fb HC7INTMSK
+reg 1f0 0 7fffffff 7fffffff HC7TSIZ
+reg 200 0 fffeffff fffeffff HC8CHAR
+reg 208 0 7bb 7bb HC8INT
+reg 20c 0 7fb 7fb HC8INTMSK
+reg 210 0 7fffffff 7fffffff HC8TSIZ
+reg 220 0 fffeffff fffeffff HC9CHAR
+reg 228 0 7bb 7bb HC9INT
+reg 22c 0 7fb 7fb HC9INTMSK
+reg 230 0 7fffffff 7fffffff HC9TSIZ
+reg 240 0 fffeffff fffeffff HC10CHAR
+reg 248 0 7bb 7bb HC10INT
+reg 24c 0 7fb 7fb HC10INTMSK
+reg 250 0 7fffffff 7fffffff HC10TSIZ
+reg 260 0 fffeffff fffeffff HC11CHAR
+reg 268 0 7bb 7bb HC11INT
+reg 26c 0 7fb 7fb HC11INTMSK
+reg 270 0 7fffffff 7fffffff HC11TSIZ
+block OTG_FS_DEVICE 50000800
+reg 0 2200000 1ff7 1ff7 DCFG
+reg 4 0 ff3 fff DCTL
+reg 8 10 0 3fff0f DSTS
+reg 10 0 7b 7b DIEPMSK
+reg 14 0 1b 1b DOEPMSK
+reg 18 0 0 ffffffff DAINT
+reg 1c 0 ffffffff ffffffff DAINTMSK
+reg 28 17d7 ffff ffff DVBUSDIS
+reg 2c 5b8 fff fff DVBUSPULSE
+reg 34 0 ffff ffff DIEPEMPMSK
+reg 100 0 83e00003 cfee8003 DIEP0CTL
+reg 108 80 5b db DIEP0INT
+reg 110 0 18007f 18007f DIEP0TSIZ
+reg 118 0 0 ffff DIEP0TXFSTS
+reg 120 0 c3ec87ff ffef87ff DIEP1CTL
+reg 128 0 0 0 DIEP1INT
+reg 130 0 7fffffff 7fffffff DIEP1TSIZ
+reg 138 0 0 0 DIEP1TXFSTS
+reg 140 0 c3ec87ff ffef87ff DIEP2CTL
+reg 148 0 0 0 DIEP2INT
+reg 150 0 7fffffff 7fffffff DIEP2TSIZ
+reg 158 0 0 0 DIEP2TXFSTS
+reg 160 0 c3ec87ff ffef87ff DIEP3CTL
+reg 168 0 0 0 DIEP3INT
+reg 170 0 7fffffff 7fffffff DIEP3TSIZ
+reg 178 0 0 0 DIEP3TXFSTS
+reg 180 0 c3ec87ff ffef87ff DIEP4CTL
+reg 188 0 0 0 DIEP4INT
+reg 190 0 7fffffff 7fffffff DIEP4TSIZ
+reg 198 0 0 0 DIEP4TXFSTS
+reg 1a0 0 c3ec87ff ffef87ff DIEP5CTL
+reg 1a8 0 0 0 DIEP5INT
+reg 1b0 0 7fffffff 7fffffff DIEP5TSIZ
+reg 1b8 0 0 0 DIEP5TXFSTS
+reg 300 8000 80300000 cc3e8003 DOEP0CTL
+reg 308 80 5b 5b DOEP0INT
+reg 310 0 6008007f 6008007f DOEP0TSIZ
+reg 320 0 c03c87ff fc3f87ff DOEP1CTL
+reg 328 0 0 0 DOEP1INT
+reg 330 0 7fffffff 7fffffff DOEP1TSIZ
+reg 340 0 c03c87ff fc3f87ff DOEP2CTL
+reg 348 0 0 0 DOEP2INT
+reg 350 0 7fffffff 7fffffff DOEP2TSIZ
+reg 360 0 c03c87ff fc3f87ff DOEP3CTL
+reg 368 0 0 0 DOEP3INT
+reg 370 0 7fffffff 7fffffff DOEP3TSIZ
+reg 380 0 c03c87ff fc3f87ff DOEP4CTL
+reg 388 0 0 0 DOEP4INT
+reg 390 0 7fffffff 7fffffff DOEP4TSIZ
+reg 3a0 0 c03c87ff fc3f87ff DOEP5CTL
+reg 3a8 0 0 0 DOEP5INT
+reg 3b0 0 7fffffff 7fffffff DOEP5TSIZ
+block OTG_FS_PWRCLK 50000e00
+reg 0 0 13 13 PCGCCTL
+block DCMI 50050000
+reg 0 0 4fff 4fff CR
+reg 4 0 0 7 SR
+reg 8 0 0 1f RIS
+reg c 0 1f 1f IER
+reg 10 0 0 1f MIS
+reg 14 0 0 1f ICR
+reg 18 0 ffffffff ffffffff ESCR
+reg 1c 0 ffffffff ffffffff ESUR
+reg 20 0 1fff3fff 1fff3fff CWSTRT
+reg 24 0 3fff3fff 3fff3fff CWSIZE
+reg 28 0 0 ffffffff DR
+block RNG 50060800
+reg 0 0 c c CR
+reg 4 0 60 67 SR
+reg 8 0 0 ffffffff DR
+block FSMC a0000000
+reg 0 30db fff7f fff7f BCR1
+reg 4 fffffff 3fffffff 3fffffff BTR1
+reg 8 30d2 fff7f fff7f BCR2
+reg c fffffff 3fffffff 3fffffff BTR2
+reg 10 30d2 fff7f fff7f BCR3
+reg 14 fffffff 3fffffff 3fffffff BTR3
+reg 18 30d2 fff7f fff7f BCR4
+reg 1c fffffff 3fffffff 3fffffff BTR4
+reg 60 18 ffe7e ffe7e PCR2
+reg 64 40 3f 7f SR2
+reg 68 fcfcfcfc ffffffff ffffffff PMEM2
+reg 6c fcfcfcfc ffffffff ffffffff PATT2
+reg 74 0 0 ffffffff ECCR2
+reg 80 18 ffe7e ffe7e PCR3
+reg 84 40 3f 7f SR3
+reg 88 fcfcfcfc ffffffff ffffffff PMEM3
+reg 8c fcfcfcfc ffffffff ffffffff PATT3
+reg 94 0 0 ffffffff ECCR3
+reg a0 18 ffe7e ffe7e PCR4
+reg a4 40 3f 7f SR4
+reg a8 fcfcfcfc ffffffff ffffffff PMEM4
+reg ac fcfcfcfc ffffffff ffffffff PATT4
+reg b0 fcfcfcfc ffffffff ffffffff PIO4
+reg 104 fffffff 300fffff 300fffff BWTR1
+reg 10c fffffff 300fffff 300fffff BWTR2
+reg 114 fffffff 300fffff 300fffff BWTR3
+reg 11c fffffff 300fffff 300fffff BWTR4
+reg 140 2d0 7fff 7fff SDCR1
+reg 144 2d0 fff fff SDCR2
+reg 148 fffffff fffffff fffffff SDTR1
+reg 14c fffffff fffffff fffffff SDTR2
+reg 150 0 3fffe0 3fffff SDCMR
+reg 154 0 7ffe 7fff SDRTR
+reg 158 0 0 3f SDSR
+block DBGMCU e0042000
+reg 0 10006411 0 ffff0fff IDCODE
+reg 4 0 1f00e7 1f00e7 CR
+reg 8 0 6e019ff 6e019ff APB1_FZ
+reg c 0 70003 70003 APB2_FZ
+irq 0 WWDG
+irq 1 PVD
+irq 2 TAMP_STAMP
+irq 3 RTC_WKUP
+irq 4 FLASH
+irq 5 RCC
+irq 6 EXTI0
+irq 7 EXTI1
+irq 8 EXTI2
+irq 9 EXTI3
+irq 10 EXTI4
+irq 11 DMA1_Stream0
+irq 12 DMA1_Stream1
+irq 13 DMA1_Stream2
+irq 14 DMA1_Stream3
+irq 15 DMA1_Stream4
+irq 16 DMA1_Stream5
+irq 17 DMA1_Stream6
+irq 18 ADC
+irq 19 CAN1_TX
+irq 20 CAN1_RX0
+irq 21 CAN1_RX1
+irq 22 CAN1_SCE
+irq 23 EXTI9_5
+irq 24 TIM1_BRK_TIM9
+irq 25 TIM1_UP_TIM10
+irq 26 TIM1_TRG_COM_TIM11
+irq 27 TIM1_CC
+irq 28 TIM2
+irq 29 TIM3
+irq 30 TIM4
+irq 31 I2C1_EV
+irq 32 I2C1_ER
+irq 33 I2C2_EV
+irq 34 I2C2_ER
+irq 35 SPI1
+irq 36 SPI2
+irq 37 USART1
+irq 38 USART2
+irq 39 USART3
+irq 40 EXTI15_10
+irq 41 RTC_Alarm
+irq 42 OTG_FS_WKUP
+irq 43 TIM8_BRK_TIM12
+irq 44 TIM8_UP_TIM13
+irq 45 TIM8_TRG_COM_TIM14
+irq 46 TIM8_CC
+irq 47 DMA1_Stream7
+irq 48 FSMC
+irq 49 SDIO
+irq 50 TIM5
+irq 51 SPI3
+irq 52 UART4
+irq 53 UART5
+irq 54 TIM6_DAC
+irq 55 TIM7
+irq 56 DMA2_Stream0
+irq 57 DMA2_Stream1
+irq 58 DMA2_Stream2
+irq 59 DMA2_Stream3
+irq 60 DMA2_Stream4
+irq 61 ETH
+irq 62 ETH_WKUP
+irq 63 CAN2_TX
+irq 64 CAN2_RX0
+irq 65 CAN2_RX1
+irq 66 CAN2_SCE
+irq 67 OTG_FS
+irq 68 DMA2_Stream5
+irq 69 DMA2_Stream6
+irq 70 DMA2_Stream7
+irq 71 USART6
+irq 72 I2C3_EV
+irq 73 I2C3_ER
+irq 74 OTG_HS_EP1_OUT
+irq 75 OTG_HS_EP1_IN
+irq 76 OTG_HS_WKUP
+irq 77 OTG_HS
+irq 78 DCMI
+irq 80 RNG
+irq 81 FPU
+af PE2 ETH_TXD3 11
+af PE2 FSMC_A23 12
+af PE2 SYS_TRACECLK 0
+af PE3 FSMC_A19 12
+af PE3 SYS_TRACED0 0
+af PE4 DCMI_D4 13
+af PE4 FSMC_A20 12
+af PE4 SYS_TRACED1 0
+af PE5 DCMI_D6 13
+af PE5 FSMC_A21 12
+af PE5 SYS_TRACED2 0
+af PE5 TIM9_CH1 3
+af PE6 DCMI_D7 13
+af PE6 FSMC_A22 12
+af PE6 SYS_TRACED3 0
+af PE6 TIM9_CH2 3
+ana PC13 RTC_AF1
+ana PC14 RCC_OSC32_IN
+ana PC15 RCC_OSC32_OUT
+af PF0 FSMC_A0 12
+af PF0 I2C2_SDA 4
+af PF1 FSMC_A1 12
+af PF1 I2C2_SCL 4
+af PF2 FSMC_A2 12
+af PF2 I2C2_SMBA 4
+ana PF3 ADC3_IN9
+af PF3 FSMC_A3 12
+ana PF4 ADC3_IN14
+af PF4 FSMC_A4 12
+ana PF5 ADC3_IN15
+af PF5 FSMC_A5 12
+ana PF6 ADC3_IN4
+af PF6 FSMC_NIORD 12
+af PF6 TIM10_CH1 3
+ana PF7 ADC3_IN5
+af PF7 FSMC_NREG 12
+af PF7 TIM11_CH1 3
+ana PF8 ADC3_IN6
+af PF8 FSMC_NIOWR 12
+af PF8 TIM13_CH1 9
+ana PF9 ADC3_IN7
+af PF9 FSMC_CD 12
+af PF9 TIM14_CH1 9
+ana PF10 ADC3_IN8
+af PF10 FSMC_INTR 12
+ana PH0 RCC_OSC_IN
+ana PH1 RCC_OSC_OUT
+ana PC0 ADC1_IN10
+ana PC0 ADC2_IN10
+ana PC0 ADC3_IN10
+af PC0 USB_OTG_HS_ULPI_STP 10
+ana PC1 ADC1_IN11
+ana PC1 ADC2_IN11
+ana PC1 ADC3_IN11
+af PC1 ETH_MDC 11
+ana PC2 ADC1_IN12
+ana PC2 ADC2_IN12
+ana PC2 ADC3_IN12
+af PC2 ETH_TXD2 11
+af PC2 I2S2_ext_SD 6
+af PC2 SPI2_MISO 5
+af PC2 USB_OTG_HS_ULPI_DIR 10
+ana PC3 ADC1_IN13
+ana PC3 ADC2_IN13
+ana PC3 ADC3_IN13
+af PC3 ETH_TX_CLK 11
+af PC3 I2S2_SD 5
+af PC3 SPI2_MOSI 5
+af PC3 USB_OTG_HS_ULPI_NXT 10
+ana PA0 ADC1_IN0
+ana PA0 ADC2_IN0
+ana PA0 ADC3_IN0
+af PA0 ETH_CRS 11
+ana PA0 SYS_WKUP
+af PA0 TIM2_CH1 1
+af PA0 TIM2_ETR 1
+af PA0 TIM5_CH1 2
+af PA0 TIM8_ETR 3
+af PA0 UART4_TX 8
+af PA0 USART2_CTS 7
+ana PA1 ADC1_IN1
+ana PA1 ADC2_IN1
+ana PA1 ADC3_IN1
+af PA1 ETH_REF_CLK 11
+af PA1 ETH_RX_CLK 11
+af PA1 TIM2_CH2 1
+af PA1 TIM5_CH2 2
+af PA1 UART4_RX 8
+af PA1 USART2_RTS 7
+ana PA2 ADC1_IN2
+ana PA2 ADC2_IN2
+ana PA2 ADC3_IN2
+af PA2 ETH_MDIO 11
+af PA2 TIM2_CH3 1
+af PA2 TIM5_CH3 2
+af PA2 TIM9_CH1 3
+af PA2 USART2_TX 7
+ana PA3 ADC1_IN3
+ana PA3 ADC2_IN3
+ana PA3 ADC3_IN3
+af PA3 ETH_COL 11
+af PA3 TIM2_CH4 1
+af PA3 TIM5_CH4 2
+af PA3 TIM9_CH2 3
+af PA3 USART2_RX 7
+af PA3 USB_OTG_HS_ULPI_D0 10
+ana PA4 ADC1_IN4
+ana PA4 ADC2_IN4
+ana PA4 DAC_OUT1
+af PA4 DCMI_HSYNC 13
+af PA4 I2S3_WS 6
+af PA4 SPI1_NSS 5
+af PA4 SPI3_NSS 6
+af PA4 USART2_CK 7
+af PA4 USB_OTG_HS_SOF 12
+ana PA5 ADC1_IN5
+ana PA5 ADC2_IN5
+ana PA5 DAC_OUT2
+af PA5 SPI1_SCK 5
+af PA5 TIM2_CH1 1
+af PA5 TIM2_ETR 1
+af PA5 TIM8_CH1N 3
+af PA5 USB_OTG_HS_ULPI_CK 10
+ana PA6 ADC1_IN6
+ana PA6 ADC2_IN6
+af PA6 DCMI_PIXCLK 13
+af PA6 SPI1_MISO 5
+af PA6 TIM13_CH1 9
+af PA6 TIM1_BKIN 1
+af PA6 TIM3_CH1 2
+af PA6 TIM8_BKIN 3
+ana PA7 ADC1_IN7
+ana PA7 ADC2_IN7
+af PA7 ETH_CRS_DV 11
+af PA7 ETH_RX_DV 11
+af PA7 SPI1_MOSI 5
+af PA7 TIM14_CH1 9
+af PA7 TIM1_CH1N 1
+af PA7 TIM3_CH2 2
+af PA7 TIM8_CH1N 3
+ana PC4 ADC1_IN14
+ana PC4 ADC2_IN14
+af PC4 ETH_RXD0 11
+ana PC5 ADC1_IN15
+ana PC5 ADC2_IN15
+af PC5 ETH_RXD1 11
+ana PB0 ADC1_IN8
+ana PB0 ADC2_IN8
+af PB0 ETH_RXD2 11
+af PB0 TIM1_CH2N 1
+af PB0 TIM3_CH3 2
+af PB0 TIM8_CH2N 3
+af PB0 USB_OTG_HS_ULPI_D1 10
+ana PB1 ADC1_IN9
+ana PB1 ADC2_IN9
+af PB1 ETH_RXD3 11
+af PB1 TIM1_CH3N 1
+af PB1 TIM3_CH4 2
+af PB1 TIM8_CH3N 3
+af PB1 USB_OTG_HS_ULPI_D2 10
+af PF11 DCMI_D12 13
+af PF12 FSMC_A6 12
+af PF13 FSMC_A7 12
+af PF14 FSMC_A8 12
+af PF15 FSMC_A9 12
+af PG0 FSMC_A10 12
+af PG1 FSMC_A11 12
+af PE7 FSMC_D4 12
+af PE7 FSMC_DA4 12
+af PE7 TIM1_ETR 1
+af PE8 FSMC_D5 12
+af PE8 FSMC_DA5 12
+af PE8 TIM1_CH1N 1
+af PE9 FSMC_D6 12
+af PE9 FSMC_DA6 12
+af PE9 TIM1_CH1 1
+af PE10 FSMC_D7 12
+af PE10 FSMC_DA7 12
+af PE10 TIM1_CH2N 1
+af PE11 FSMC_D8 12
+af PE11 FSMC_DA8 12
+af PE11 TIM1_CH2 1
+af PE12 FSMC_D9 12
+af PE12 FSMC_DA9 12
+af PE12 TIM1_CH3N 1
+af PE13 FSMC_D10 12
+af PE13 FSMC_DA10 12
+af PE13 TIM1_CH3 1
+af PE14 FSMC_D11 12
+af PE14 FSMC_DA11 12
+af PE14 TIM1_CH4 1
+af PE15 FSMC_D12 12
+af PE15 FSMC_DA12 12
+af PE15 TIM1_BKIN 1
+af PB10 ETH_RX_ER 11
+af PB10 I2C2_SCL 4
+af PB10 I2S2_CK 5
+af PB10 SPI2_SCK 5
+af PB10 TIM2_CH3 1
+af PB10 USART3_TX 7
+af PB10 USB_OTG_HS_ULPI_D3 10
+af PB11 ETH_TX_EN 11
+af PB11 I2C2_SDA 4
+af PB11 TIM2_CH4 1
+af PB11 USART3_RX 7
+af PB11 USB_OTG_HS_ULPI_D4 10
+af PB12 CAN2_RX 9
+af PB12 ETH_TXD0 11
+af PB12 I2C2_SMBA 4
+af PB12 I2S2_WS 5
+af PB12 SPI2_NSS 5
+af PB12 TIM1_BKIN 1
+af PB12 USART3_CK 7
+af PB12 USB_OTG_HS_ID 12
+af PB12 USB_OTG_HS_ULPI_D5 10
+af PB13 CAN2_TX 9
+af PB13 ETH_TXD1 11
+af PB13 I2S2_CK 5
+af PB13 SPI2_SCK 5
+af PB13 TIM1_CH1N 1
+af PB13 USART3_CTS 7
+af PB13 USB_OTG_HS_ULPI_D6 10
+af PB14 I2S2_ext_SD 6
+af PB14 SPI2_MISO 5
+af PB14 TIM12_CH1 9
+af PB14 TIM1_CH2N 1
+af PB14 TIM8_CH2N 3
+af PB14 USART3_RTS 7
+af PB14 USB_OTG_HS_DM 12
+af PB15 I2S2_SD 5
+ana PB15 RTC_REFIN
+af PB15 SPI2_MOSI 5
+af PB15 TIM12_CH2 9
+af PB15 TIM1_CH3N 1
+af PB15 TIM8_CH3N 3
+af PB15 USB_OTG_HS_DP 12
+af PD8 FSMC_D13 12
+af PD8 FSMC_DA13 12
+af PD8 USART3_TX 7
+af PD9 FSMC_D14 12
+af PD9 FSMC_DA14 12
+af PD9 USART3_RX 7
+af PD10 FSMC_D15 12
+af PD10 FSMC_DA15 12
+af PD10 USART3_CK 7
+af PD11 FSMC_A16 12
+af PD11 FSMC_CLE 12
+af PD11 USART3_CTS 7
+af PD12 FSMC_A17 12
+af PD12 FSMC_ALE 12
+af PD12 TIM4_CH1 2
+af PD12 USART3_RTS 7
+af PD13 FSMC_A18 12
+af PD13 TIM4_CH2 2
+af PD14 FSMC_D0 12
+af PD14 FSMC_DA0 12
+af PD14 TIM4_CH3 2
+af PD15 FSMC_D1 12
+af PD15 FSMC_DA1 12
+af PD15 TIM4_CH4 2
+af PG2 FSMC_A12 12
+af PG3 FSMC_A13 12
+af PG4 FSMC_A14 12
+af PG5 FSMC_A15 12
+af PG6 FSMC_INT2 12
+af PG7 FSMC_INT3 12
+af PG7 USART6_CK 8
+af PG8 ETH_PPS_OUT 11
+af PG8 USART6_RTS 8
+af PC6 DCMI_D0 13
+af PC6 I2S2_MCK 5
+af PC6 SDIO_D6 12
+af PC6 TIM3_CH1 2
+af PC6 TIM8_CH1 3
+af PC6 USART6_TX 8
+af PC7 DCMI_D1 13
+af PC7 I2S3_MCK 6
+af PC7 SDIO_D7 12
+af PC7 TIM3_CH2 2
+af PC7 TIM8_CH2 3
+af PC7 USART6_RX 8
+af PC8 DCMI_D2 13
+af PC8 SDIO_D0 12
+af PC8 TIM3_CH3 2
+af PC8 TIM8_CH3 3
+af PC8 USART6_CK 8
+af PC9 DCMI_D3 13
+af PC9 I2C3_SDA 4
+af PC9 I2S_CKIN 5
+af PC9 RCC_MCO_2 0
+af PC9 SDIO_D1 12
+af PC9 TIM3_CH4 2
+af PC9 TIM8_CH4 3
+af PA8 I2C3_SCL 4
+af PA8 RCC_MCO_1 0
+af PA8 TIM1_CH1 1
+af PA8 USART1_CK 7
+af PA8 USB_OTG_FS_SOF 10
+af PA9 DCMI_D0 13
+af PA9 I2C3_SMBA 4
+af PA9 TIM1_CH2 1
+af PA9 USART1_TX 7
+af PA10 DCMI_D1 13
+af PA10 TIM1_CH3 1
+af PA10 USART1_RX 7
+af PA10 USB_OTG_FS_ID 10
+af PA11 CAN1_RX 9
+af PA11 TIM1_CH4 1
+af PA11 USART1_CTS 7
+af PA11 USB_OTG_FS_DM 10
+af PA12 CAN1_TX 9
+af PA12 TIM1_ETR 1
+af PA12 USART1_RTS 7
+af PA12 USB_OTG_FS_DP 10
+af PA13 SYS_JTMS-SWDIO 0
+af PA14 SYS_JTCK-SWCLK 0
+af PA15 I2S3_WS 6
+af PA15 SPI1_NSS 5
+af PA15 SPI3_NSS 6
+af PA15 SYS_JTDI 0
+af PA15 TIM2_CH1 1
+af PA15 TIM2_ETR 1
+af PC10 DCMI_D8 13
+af PC10 I2S3_CK 6
+af PC10 SDIO_D2 12
+af PC10 SPI3_SCK 6
+af PC10 UART4_TX 8
+af PC10 USART3_TX 7
+af PC11 DCMI_D4 13
+af PC11 I2S3_ext_SD 5
+af PC11 SDIO_D3 12
+af PC11 SPI3_MISO 6
+af PC11 UART4_RX 8
+af PC11 USART3_RX 7
+af PC12 DCMI_D9 13
+af PC12 I2S3_SD 6
+af PC12 SDIO_CK 12
+af PC12 SPI3_MOSI 6
+af PC12 UART5_TX 8
+af PC12 USART3_CK 7
+af PD0 CAN1_RX 9
+af PD0 FSMC_D2 12
+af PD0 FSMC_DA2 12
+af PD1 CAN1_TX 9
+af PD1 FSMC_D3 12
+af PD1 FSMC_DA3 12
+af PD2 DCMI_D11 13
+af PD2 SDIO_CMD 12
+af PD2 TIM3_ETR 2
+af PD2 UART5_RX 8
+af PD3 FSMC_CLK 12
+af PD3 USART2_CTS 7
+af PD4 FSMC_NOE 12
+af PD4 USART2_RTS 7
+af PD5 FSMC_NWE 12
+af PD5 USART2_TX 7
+af PD6 FSMC_NWAIT 12
+af PD6 USART2_RX 7
+af PD7 FSMC_NCE2 12
+af PD7 FSMC_NE1 12
+af PD7 USART2_CK 7
+af PG9 FSMC_NCE3 12
+af PG9 FSMC_NE2 12
+af PG9 USART6_RX 8
+af PG10 FSMC_NCE4_1 12
+af PG10 FSMC_NE3 12
+af PG11 ETH_TX_EN 11
+af PG11 FSMC_NCE4_2 12
+af PG12 FSMC_NE4 12
+af PG12 USART6_RTS 8
+af PG13 ETH_TXD0 11
+af PG13 FSMC_A24 12
+af PG13 USART6_CTS 8
+af PG14 ETH_TXD1 11
+af PG14 FSMC_A25 12
+af PG14 USART6_TX 8
+af PG15 DCMI_D13 13
+af PG15 USART6_CTS 8
+af PB3 I2S3_CK 6
+af PB3 SPI1_SCK 5
+af PB3 SPI3_SCK 6
+af PB3 SYS_JTDO-SWO 0
+af PB3 TIM2_CH2 1
+af PB4 I2S3_ext_SD 7
+af PB4 SPI1_MISO 5
+af PB4 SPI3_MISO 6
+af PB4 SYS_JTRST 0
+af PB4 TIM3_CH1 2
+af PB5 CAN2_RX 9
+af PB5 DCMI_D10 13
+af PB5 ETH_PPS_OUT 11
+af PB5 I2C1_SMBA 4
+af PB5 I2S3_SD 6
+af PB5 SPI1_MOSI 5
+af PB5 SPI3_MOSI 6
+af PB5 TIM3_CH2 2
+af PB5 USB_OTG_HS_ULPI_D7 10
+af PB6 CAN2_TX 9
+af PB6 DCMI_D5 13
+af PB6 I2C1_SCL 4
+af PB6 TIM4_CH1 2
+af PB6 USART1_TX 7
+af PB7 DCMI_VSYNC 13
+af PB7 FSMC_NL 12
+af PB7 I2C1_SDA 4
+af PB7 TIM4_CH2 2
+af PB7 USART1_RX 7
+af PB8 CAN1_RX 9
+af PB8 DCMI_D6 13
+af PB8 ETH_TXD3 11
+af PB8 I2C1_SCL 4
+af PB8 SDIO_D4 12
+af PB8 TIM10_CH1 3
+af PB8 TIM4_CH3 2
+af PB9 CAN1_TX 9
+af PB9 DCMI_D7 13
+af PB9 I2C1_SDA 4
+af PB9 I2S2_WS 5
+af PB9 SDIO_D5 12
+af PB9 SPI2_NSS 5
+af PB9 TIM11_CH1 3
+af PB9 TIM4_CH4 2
+af PE0 DCMI_D2 13
+af PE0 FSMC_NBL0 12
+af PE0 TIM4_ETR 2
+af PE1 DCMI_D3 13
+af PE1 FSMC_NBL1 12

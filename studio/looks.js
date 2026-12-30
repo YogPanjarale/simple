@@ -254,6 +254,59 @@ BOARDS.rust = (g, w, h) => {
   return [12 * MM, 29 * MM];
 };
 
+/** An oscillator crystal in its can. */
+function crystal(g, x, y, w, h) {
+  box(g, x - w / 2, y - h / 2, w, h, { rx: Math.min(w, h) / 2, fill: 'url(#metal)', stroke: '#757c83', 'stroke-width': 0.5 });
+}
+
+/** The four pins of the debug port at the lower end. */
+function debugPort(g, w, h, names) {
+  names.split(' ').forEach((name, i) => {
+    const x = (w * MM) / 2 + (i - 1.5) * 9.6;
+    joint(g, x, h * MM - 5);
+    draw('title', {}, g.lastChild, name);
+    words(g, x, h * MM - 10, name, 3.2);
+  });
+}
+
+BOARDS.bluepill = (g, w, h) => {
+  const middle = (w * MM) / 2;
+  socket(g, middle, -1.2 * MM, 'micro', true);
+  // Two rows of three pins with a yellow cap each: BOOT0 and BOOT1.
+  for (const [i, name] of ['BOOT0', 'BOOT1'].entries()) {
+    const y = (9.6 + i * 2.8) * MM;
+    box(g, middle - 14.4, y - 4.4, 28.8, 8.8, { rx: 0.6, fill: '#1b1d20' });
+    box(g, middle - 14.4, y - 4.8, 19.2, 9.6, { rx: 1, fill: '#e3b51f', stroke: '#9c7a10', 'stroke-width': 0.5 });
+    box(g, middle + 8.4, y - 1.2, 2.4, 2.4, { fill: '#cdb06a' });
+  }
+  words(g, middle, 7.3 * MM, 'BOOT', 3.6);
+  const turned = draw('g', { transform: `translate(${middle} ${23.5 * MM}) rotate(45)` }, g);
+  chip(turned, 0, 0, 7 * MM, 7 * MM, 'STM32F103');
+  crystal(g, middle, 32.4 * MM, 9 * MM * 0.8, 3.4 * MM);
+  words(g, middle, 32.8 * MM, '8.000', 3.6, { fill: '#5d646b' });
+  crystal(g, middle + 12, 36.6 * MM, 5.5 * MM * 0.8, 1.6 * MM);
+  small(g, [[8.4, 16.2, 'c'], [14.6, 16.2, 'c'], [8, 30, 'c'], [15, 30, 'c'], [8.2, 35.6, 'r'], [8.2, 37.4, 'c'], [14.8, 39, 'r']]);
+  key(g, middle, 42.6 * MM, 'RESET');
+  debugPort(g, w, h, '3V3 DIO CLK GND');
+  lamp(g, middle - 12, 46 * MM, '#e5342b');
+  return [middle + 12, 46 * MM];
+};
+BOARDS.blackpill = (g, w, h) => {
+  const middle = (w * MM) / 2;
+  socket(draw('g', { transform: `translate(${middle} ${-1.2 * MM}) scale(0.85)` }, g), 0, 0, 'c', true);
+  chip(g, middle, 21.5 * MM, 7 * MM, 7 * MM, 'STM32F411');
+  crystal(g, middle - 9, 14.4 * MM, 3.2 * MM, 2.5 * MM);
+  crystal(g, middle + 9, 14.4 * MM, 3.2 * MM, 1.5 * MM);
+  chip(g, middle, 10.2 * MM, 11, 6, '', 2);
+  small(g, [[7.4, 27.2, 'c'], [10.4, 27.2, 'c'], [13.4, 27.2, 'r'], [7.4, 29, 'r'], [13.4, 29, 'c']]);
+  key(g, middle, 32.4 * MM, 'NRST');
+  key(g, middle, 37.4 * MM, 'BOOT0');
+  key(g, middle, 42.4 * MM, 'KEY');
+  debugPort(g, w, h, '3V3 DIO SCK GND');
+  lamp(g, middle - 12, 46 * MM, '#e5342b');
+  return [middle + 12, 46 * MM];
+};
+
 /** A voltage regulator with its wide cooling tab. */
 function regulator(g, cx, cy) {
   draw('path', { d: `M${cx - 8} ${cy + 8}v5M${cx} ${cy + 8}v5M${cx + 8} ${cy + 8}v5M${cx - 5} ${cy - 10}h10`, stroke: '#c9ced2', 'stroke-width': 3 }, g);

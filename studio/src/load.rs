@@ -21,6 +21,10 @@ pub fn chip(name: &str, rom: &[u8]) -> Result<Option<Box<dyn Chip>>, String> {
         "esp32s3" => Box::new(esp::Esp32S3::new(parts)?),
         "esp32c3" => Box::new(esp::Esp::new(esp::Model::C3, parts)?),
         "esp32c6" => Box::new(esp::Esp::new(esp::Model::C6, parts)?),
+        "stm32f103" => Box::new(stm32::Stm32::new(&stm32::part::F103C8)),
+        "stm32f411" => Box::new(stm32::Stm32::new(&stm32::part::F411CE)),
+        "stm32f405" => Box::new(stm32::Stm32::new(&stm32::part::F405RG)),
+        "stm32f407" => Box::new(stm32::Stm32::new(&stm32::part::F407VG)),
         _ => return Ok(None),
     }))
 }
@@ -110,7 +114,7 @@ pub fn prepare(
 }
 
 /// Where the first byte of a plain image belongs: the RP2040 sees its flash at 0x10000000
-/// (datasheet 2.2), the ESP32 programs count from the start of the flash chip.
+/// (datasheet 2.2), the STM32 at 0x08000000 (RM0008 3.3); the ESP32 programs count from the start of the flash chip.
 fn flash_start(session: &Session, part: &str) -> u32 {
     let spec = session
         .board
@@ -119,6 +123,7 @@ fn flash_start(session: &Session, part: &str) -> u32 {
         .and_then(|index| session.board.placed[index].spec.as_ref());
     match spec.map(|spec| spec.text("chip", "")) {
         Some("pico" | "rp2040") => 0x1000_0000,
+        Some(name) if name.starts_with("stm32") => 0x0800_0000,
         _ => 0,
     }
 }

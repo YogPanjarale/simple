@@ -253,7 +253,7 @@ impl<'a> Translation<'a> {
                 Some(Role::Volts3) => self.join(&pin, &rail("3V3")),
                 Some(Role::Volts5) => self.join(&pin, &rail("5V")),
                 // Pins with one number are one pad, whatever the board calls them.
-                Some(Role::Gpio(number)) => self.join(&pin, &rail(&format!("GPIO{number}"))),
+                Some(Role::Gpio(number)) => self.join(&pin, &rail(&controller.pad(number))),
                 Some(Role::Reset) => self.join(&pin, &rail("reset")),
                 Some(Role::Unused) => self.notes.push(format!(
                     "{}: pin {} is wired but does nothing here",
@@ -317,7 +317,7 @@ impl<'a> Translation<'a> {
             numbers.insert(controller.serial.1);
         }
         for number in numbers {
-            let name = format!("GPIO{number}");
+            let name = controller.pad(number);
             let root = self.root(&rail(&name));
             if !self.nets.contains_key(&root) {
                 let name = self.free(name);
@@ -397,7 +397,7 @@ impl<'a> Translation<'a> {
         pins.push(("GND".to_owned(), "GND".to_owned()));
         pins.push((controller.reset.to_owned(), self.rail("reset")));
         for number in 0..=u8::MAX {
-            let pad = format!("GPIO{number}");
+            let pad = controller.pad(number);
             if self.indexes.contains_key(&rail(&pad)) {
                 let net = self.rail(&pad);
                 pins.push((pad, net));
@@ -411,11 +411,11 @@ impl<'a> Translation<'a> {
         let reset = self.rail("reset");
         self.resistor(format!("{name}-{}", controller.reset), "10k", "3V3".to_owned(), reset);
         if let Some(number) = controller.boot {
-            let net = self.rail(&format!("GPIO{number}"));
+            let net = self.rail(&controller.pad(number));
             self.resistor(format!("{name}-BOOT"), "10k", "3V3".to_owned(), net);
         }
         if let Some((number, color, series)) = controller.lamp {
-            let net = self.rail(&format!("GPIO{number}"));
+            let net = self.rail(&controller.pad(number));
             let middle = self.free(format!("{name}-LAMP"));
             // A lamp that is low to light hangs from the supply instead of going to ground.
             let (from, to) = if controller.lamp_low {
@@ -466,21 +466,21 @@ impl<'a> Translation<'a> {
             pin: pin.to_owned(),
         };
         let wired = self.wired(MONITOR);
-        let output = rail(&format!("GPIO{}", controller.serial.0));
+        let output = rail(&controller.pad(controller.serial.0));
         let from = if wired.contains(&monitor("RX")) {
             monitor("RX")
         } else {
             if !self.free_for_monitor(part, &output) {
                 self.notes.push(format!(
-                    "GPIO{} is used by other parts, so no serial text is read from it",
-                    controller.serial.0
+                    "{} is used by other parts, so no serial text is read from it",
+                    controller.pad(controller.serial.0)
                 ));
                 return;
             }
             output
         };
         // What is typed goes to the wired pin. Boards with a USB converter have that wire on them.
-        let own = rail(&format!("GPIO{}", controller.serial.1));
+        let own = rail(&controller.pad(controller.serial.1));
         let input = if wired.contains(&monitor("TX")) {
             let root = self.root(&monitor("TX"));
             self.nets.get(&root).cloned()

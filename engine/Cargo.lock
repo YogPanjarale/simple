@@ -19,6 +19,7 @@ dependencies = [
  "serde_json",
  "silicon",
  "solver",
+ "stm32",
 ]
 
 [[package]]
@@ -151,6 +152,14 @@ name = "solver"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "stm32"
+version = "0.1.0"
+dependencies = [
+ "arm",
+ "silicon",
 ]
 
 [[package]]

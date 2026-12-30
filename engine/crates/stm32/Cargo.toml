@@ -1,0 +1,9 @@
+[package]
+name = "stm32"
+version = "0.1.0"
+edition = "2021"
+description = "STM32F1 and STM32F4 microcontrollers"
+
+[dependencies]
+arm = { path = "../arm" }
+silicon = { path = "../silicon" }

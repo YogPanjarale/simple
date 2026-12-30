@@ -465,7 +465,7 @@ test('a TM1637 lights the segments of its bytes, only while the display is on', 
 }));
 
 test('more boards: pins on the board, drawn, and the Pico W needs the boot ROM too', () => withDocument(() => {
-  const types = ['board-xiao-esp32-c3', 'board-xiao-esp32-s3', 'board-xiao-esp32-c6', 'board-esp32-c3-rust-1', 'board-pi-pico-w'];
+  const types = ['board-xiao-esp32-c3', 'board-xiao-esp32-s3', 'board-xiao-esp32-c6', 'board-esp32-c3-rust-1', 'board-pi-pico-w', 'board-stm32-bluepill', 'board-stm32-blackpill'];
   for (const part of lay(types.map((type, i) => ({ id: `b${i}`, type })))) {
     assert.equal(part.shape, 'controller', part.type);
     for (const [name, [x, y]] of Object.entries(part.pins)) assert.ok(x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1], `${part.type} ${name}`);

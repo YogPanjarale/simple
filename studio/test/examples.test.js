@@ -107,3 +107,27 @@ test('the mistake is found: too small a resistor for the red LED', async () => {
   assert.deepEqual(others, []);
   assert.match(found.detail, /LED of led1 carries 2\d\.\d+ mA, rated for 20\.0+ mA; usual for a small LED/);
 });
+
+test('the Blue Pill dims its LED with the knob and switches it with the button', async () => {
+  const { run, act, findings, text } = await start('bluepill');
+  run(0.6);
+  assert.match(text(), /Blue Pill is running\r?\nknob 20\d\d, LED 48 %/);
+  act('knob', 'set', 1);
+  assert.ok(run(0.4).led.amps > 0.003);
+  assert.match(text(), /knob 4095, LED 100 %/);
+  act('button', 'press');
+  run(0.1);
+  act('button', 'release');
+  assert.ok(run(0.4).led.amps < 1e-6);
+  assert.match(text(), /LED off/);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
+test('the Black Pill reads its sensor over I2C', async () => {
+  const { run, act, findings, text } = await start('blackpill');
+  run(0.7);
+  act('imu', 'accelX', 0.6);
+  run(0.6);
+  assert.match(text(), /Black Pill is running\r?\ntilt 0 degrees[^]*tilt 31 degrees/);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
