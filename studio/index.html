@@ -38,6 +38,8 @@
       <button type="button" role="menuitemradio" data-mode="simple">Simple<small>canvas only</small></button>
       <button type="button" role="menuitemradio" data-mode="advanced">Advanced<small>all panels docked</small></button>
       <hr>
+      <button type="button" role="menuitem" data-press="schema">Schematic</button>
+      <hr>
       <button type="button" role="menuitem" data-press="nearer">Zoom in<kbd>+</kbd></button>
       <button type="button" role="menuitem" data-press="farther">Zoom out<kbd>-</kbd></button>
       <button type="button" role="menuitem" data-press="fit">Fit<kbd>F</kbd></button>
@@ -94,6 +96,7 @@
       </div>
       <button id="draw" class="b" type="button" hidden>Edit circuit</button>
       <button id="code" class="b" type="button" title="Edit the circuit as code" hidden>Code</button>
+      <button id="schema" class="b" type="button" title="Show the circuit as a schematic" hidden>Schematic</button>
       <form id="search" role="search"><input id="find" list="names" aria-label="Find instance" placeholder="Find instance" autocomplete="off"><datalist id="names"></datalist></form>
       <div id="board-bar" hidden>
         <button id="turn" class="b" type="button">Flip to back</button>
@@ -269,6 +272,19 @@
 <section id="report" role="dialog" aria-labelledby="h-report" hidden>
   <div class="bar"><button id="report-shut" class="b" type="button">Back</button> <button id="report-pdf" class="b go" type="button">Download as PDF</button> <span id="report-says" role="status"></span></div>
   <article id="report-page"></article>
+</section>
+<section id="schematic" role="dialog" aria-labelledby="h-schematic" hidden>
+  <div class="bar">
+    <button id="s-shut" class="b" type="button">Back</button>
+    <h2 id="h-schematic" tabindex="-1">Schematic</h2>
+    <label>Net <select id="s-net"></select></label>
+    <button id="s-larger" class="b" type="button" aria-label="Larger">+</button>
+    <button id="s-smaller" class="b" type="button" aria-label="Smaller">−</button>
+    <button id="s-fit" class="b" type="button">Fit</button>
+    <button id="s-save" class="b" type="button">Export SVG</button>
+  </div>
+  <div id="s-room" tabindex="0" aria-label="Sheet"><svg id="s-sheet" role="img"></svg></div>
+  <p id="s-says" role="status"></p>
 </section>
 <section id="library" role="dialog" aria-label="Start" hidden>
   <div class="inner">

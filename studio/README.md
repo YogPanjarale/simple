@@ -66,6 +66,10 @@ A part that SIMPLE does not know is left open and named. If it works like a know
 can be treated as that (`desk/missing.js`): on a board by the name of the known part, in a
 circuit by one of the parts with the same pins.
 
+**Schematic** draws a circuit with symbols (`desk/schematic.js` lays it out, `desk/schemaview.js`
+shows it). It cannot be edited. The test reads the connections back from the drawn lines and
+compares them with the circuit, for every example and for a thousand circuits made by chance.
+
 **Report** gathers a run on one page: how it went, the picture, what was found, the steps of
 a run-through, which limits of which parts were watched, and what was not checked.
 **Download as PDF** makes the file in the browser (`desk/pdf.js`); nothing is sent.

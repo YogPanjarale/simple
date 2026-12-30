@@ -38,7 +38,7 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 | Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, VL53L0X, thermistor, light and motion modules, MPU-6050, DS1307, HX711, infrared, INMP441 microphone, EEPROM, flash, SD card, 74HC595 |
 | Wires | UART, I2C (also behind a TCA9548A), SPI, I2S, 1-Wire, CAN, and Wi-Fi to a simulated network |
 | Python | MicroPython on a Pico, with a small editor in the page |
-| Tools | circuit editor with code, oscilloscope, logic and protocol analyzer, comparing two runs, report as PDF, scripted run-throughs of a board, trying out defects, debugging with GDB |
+| Tools | circuit editor with code, schematic, oscilloscope, logic and protocol analyzer, comparing two runs, report as PDF, scripted run-throughs of a board, trying out defects, debugging with GDB |
 
 ![A KiCad board runs in the Studio, with one violation](pictures/kicad.png)
 
