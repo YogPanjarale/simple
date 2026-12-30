@@ -100,6 +100,14 @@ const EXPLAIN = {
     text: `${wire(net)} has ${amount(value, 'V')}, the pin stands ${amount(limit, 'V')}.`,
     advice: 'Put a level shifter or two resistors as a divider between them.',
   }),
+  python: ({ detail }) => {
+    const [, line, file, error] = detail.match(/line (\d+) of (.+?): (.*)$/) ?? [];
+    return {
+      title: 'The Python program stopped',
+      text: line ? `Line ${line}${file === 'main.py' ? '' : ` of ${file}`}: ${error}.` : `${detail[0].toUpperCase()}${detail.slice(1)}.`,
+      advice: 'Correct it under Python, then press Save and run.',
+    };
+  },
   'weak-level': ({ net, measured: { value } }, { wire }) => ({
     title: `Neither high nor low on ${wire(net)}`,
     text: `It stands at ${amount(value, 'V')}. The part that reads it may see either.`,
@@ -123,7 +131,7 @@ const EXPLAIN = {
  */
 export function explain(finding, about) {
   const { severity, text } = findingText(finding);
-  const known = EXPLAIN[finding.code], full = known && (finding.measured || finding.code === 'i2c-no-pullup');
+  const known = EXPLAIN[finding.code], full = known && (finding.measured || finding.code === 'i2c-no-pullup' || finding.code === 'python');
   const words = full ? known(finding, about) : plain(finding, text, about);
   const where = words.along ?? finding.net;
   const key = full && where ? `${finding.code} ${where}` : `${cause(finding, about.states).key} ${finding.net ?? ''}`;

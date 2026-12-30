@@ -48,6 +48,10 @@ const store = (mode, act) => new Promise((done, fail) => {
 export const keepRom = bytes => store('readwrite', files => files.put(bytes, 'rom')).catch(() => {});
 export const keptRom = () => soon(store('readonly', files => files.get('rom')), null);
 
+// MicroPython for the Pico: brought once, used for every Python file.
+export const keepPython = bytes => store('readwrite', files => files.put(bytes, 'python')).catch(() => {});
+export const keptPython = () => soon(store('readonly', files => files.get('python')), null);
+
 // The last projects, to open them again. They too stay in this browser.
 export const keepRecent = list => store('readwrite', files => files.put(list, 'recent')).catch(() => {});
 /** Null if the browser does not answer: then nothing may be written over what it has. */

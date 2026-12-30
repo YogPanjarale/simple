@@ -9,6 +9,7 @@ import { asDiagram } from './desk/circuit-text.js';
 import { gather } from './desk/findings.js';
 import { report } from './desk/report.js';
 import { stepStates, stepText } from './steps.js';
+import { pythonFiles } from './desk/python.js';
 import { base, cardFiles, needsRom, pickBoard, pickFiles, scriptFiles, wanted } from './wokwi.js';
 import { createWasmEngine } from './wasm-engine.js';
 
@@ -57,7 +58,7 @@ function ready(files, rom) {
     diagram = picked.diagram;
     needs = needsRom(diagram);
     name = own.circuit?.name ?? '';
-    files = [...new Set([drawing, program, ...scriptFiles(own.files, drawing), ...cardFiles(own.files, diagram, drawing, program)])];
+    files = [...new Set([drawing, program, ...pythonFiles(own.files, program), ...scriptFiles(own.files, drawing), ...cardFiles(own.files, diagram, drawing, program)])];
   }
   if (needs && !rom) throw new Trouble('A Pico needs its boot ROM: --rom b2.elf (https://github.com/raspberrypi/pico-bootrom-rp2040/releases).');
   return { files, diagram, name, rom: needs ? new Uint8Array(fs.readFileSync(rom)) : null };

@@ -11,10 +11,11 @@ import { checklist, hint, only } from './arrive.js';
 import { createDraw } from './draw.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
-import { chosen, keepRom, keptRom, remember, remembered, walk } from './files.js';
+import { chosen, keepPython, keepRom, keptPython, keptRom, remember, remembered, walk } from './files.js';
 import { createMeasure } from './measure.js';
 import { createSession } from './session.js';
 import { unknownParts } from './missing.js';
+import { BEGIN, isMicroPython, mainOf } from './python.js';
 import { report } from './report.js';
 import { createReporting } from './reporting.js';
 import { createStart } from './start.js';
@@ -122,6 +123,7 @@ function opened() {
   const { describe, view, project } = now;
   $('sound').hidden = !tones(view.parts).length;
   if (project.needsRom) keepRom(now.rom);
+  if (project.needsRom && now.program && isMicroPython(now.program)) { now.python = now.program.bytes; keepPython(now.python); }
   if (describe.script) {
     $('no-play').hidden = true;
     $('play-box').hidden = false;
@@ -461,7 +463,7 @@ function changed() {
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
   const own = project?.id === 'own' && now.problem && !now.fatal && !now.open;
-  needs(own ? checklist(now.given, { needsRom: project.needsRom, rom: now.rom !== null }) : []);
+  needs(own ? checklist(now.given, { needsRom: project.needsRom, rom: now.rom !== null, python: now.python }) : []);
   if (own) $('rom').hidden = true;
   $('trouble').hidden = !now.problem || !$('rom').hidden || !$('needs').hidden;
   $('trouble').textContent = now.fatal && now.view.t ? `The simulator stopped: ${now.problem.replace(/\.?$/, '.')} Restart tries again.` : now.problem;
@@ -482,6 +484,7 @@ function words() {
   $('count').classList.toggle('bad', errors > 0);
   say('found', all ? String(all) : '');
   $('slow').hidden = !(now.running && factor < 0.9);
+  python();
   $('open-report').hidden = $('report-beside').hidden = !(now.view.t && now.describe.parts);
   tip();
   const advice = suggestion({ board: Boolean(now.describe.pcb), findings: all });
@@ -494,7 +497,7 @@ function needs(list) {
   const missing = list.some(({ state }) => state === 'missing');
   $('needs').hidden = !missing;
   if (!missing) return;
-  $('checklist').replaceChildren(...list.map(({ state, what, detail, ways, choose, rom }) => {
+  $('checklist').replaceChildren(...list.map(({ state, what, detail, ways, choose, rom, python, write }) => {
     const item = make('li');
     item.className = state;
     make('b', what, item);
@@ -505,7 +508,7 @@ function needs(list) {
       more.append(names);
       for (const [name, how] of ways) { make('dt', name, names); make('dd', how, names); }
     }
-    const row = choose || rom ? make('div', '', item) : null;
+    const row = choose || rom || python || write ? make('div', '', item) : null;
     if (row) row.className = 'row';
     for (const name of choose ?? []) {
       const button = make('button', name.split('/').pop(), row);
@@ -513,6 +516,18 @@ function needs(list) {
       button.className = 'b';
       button.title = name;
       button.addEventListener('click', () => session.takeFiles(only(now.given, name), true));
+    }
+    if (python) {
+      const link = make('a', 'Get MicroPython', row), label = make('label', 'Choose it', row);
+      link.href = 'https://micropython.org/download/RPI_PICO/';
+      label.className = 'b';
+      label.htmlFor = 'more';
+    }
+    if (write) {
+      const button = make('button', 'Write it in Python', row);
+      button.type = 'button';
+      button.className = 'b';
+      button.addEventListener('click', () => session.write(BEGIN));
     }
     if (rom) {
       const link = make('a', 'Get b2.elf', row), label = make('label', 'Choose it', row);
@@ -700,7 +715,7 @@ $('blank').addEventListener('click', async () => {
   draw.open({ name, parts: [], wires: [], tools: [] });
   changed();
 });
-const start = createStart({ $, make, session, body, before: () => { back = false; draw.close(); } });
+const start = createStart({ $, make, session, body, before: () => { back = false; edited = false; draw.close(); } });
 for (const choice of $('views').children) choice.addEventListener('click', () => { choose(choice.dataset.mode); viewMenu.shut(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });
@@ -721,7 +736,39 @@ createReporting({
   },
 });
 
-const openers = { findings: $('count'), sensors: $('open-sensors'), measure: $('open-measure'), serial: $('open-serial') };
+/* The Python program */
+function python() {
+  const main = now.project?.id === 'own' && now.project.needsRom ? mainOf(now.given) : null;
+  $('open-program').hidden = $('t-program').hidden = !main;
+  if (!main) return;
+  $('h-program').firstChild.textContent = main.name.split('/').pop();
+  const text = new TextDecoder().decode(main.bytes);
+  if (!edited && $('python').value !== text) $('python').value = text;
+}
+let edited = false;
+$('python').addEventListener('input', () => { edited = true; say('python-says', 'Changed, not running yet.'); });
+$('python-save').addEventListener('click', () => {
+  const link = document.createElement('a'), name = mainOf(now.given).name.split('/').pop();
+  link.href = URL.createObjectURL(new Blob([$('python').value], { type: 'text/x-python' }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  say('python-says', `Saved as ${name}.`);
+});
+$('python').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); $('python-run').click(); }
+  // Tab leaves the box, as everywhere; Python's four spaces come with a new line.
+  if (event.key !== 'Enter' || event.ctrlKey || event.metaKey) return;
+  const box = $('python'), line = box.value.slice(0, box.selectionStart).split('\n').at(-1);
+  const room = line.match(/^ */)[0] + (/:\s*$/.test(line) ? '    ' : '');
+  if (!room) return;
+  event.preventDefault();
+  box.setRangeText(`\n${room}`, box.selectionStart, box.selectionEnd, 'end');
+  box.dispatchEvent(new Event('input'));
+});
+$('python-run').addEventListener('click', () => { edited = false; say('python-says', 'Ctrl+Enter runs it.'); sound.allow(); session.write($('python').value); });
+
+const openers = { program: $('open-program'), findings: $('count'), sensors: $('open-sensors'), measure: $('open-measure'), serial: $('open-serial') };
 function card(name, open) {
   body.classList.toggle(`with-${name}`, open);
   openers[name].setAttribute('aria-expanded', open);
@@ -736,7 +783,11 @@ for (const [name, button] of Object.entries(openers)) {
     const open = !body.classList.contains(`with-${name}`);
     // On a phone there is room for one.
     if (open && phone.matches) Object.keys(openers).forEach(shut);
+    // The program takes the place of the lists beside the circuit.
+    if (open) for (const other of name === 'program' ? ['findings', 'sensors'] : ['findings', 'sensors'].includes(name) ? ['program'] : []) shut(other);
     card(name, open);
+    // What the program says stands below it.
+    if (name === 'program' && !phone.matches) card('serial', open);
     if (open) $(`h-${name}`).focus();
   });
 }
@@ -797,6 +848,7 @@ for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change'
 
 function takeFiles(files) {
   if (!files.length) return;
+  edited = false;
   draw.close();
   back = false;
   session.takeFiles(files);
@@ -865,7 +917,7 @@ addEventListener('blur', () => {
 setMode(remembered('simple-view') === 'advanced' ? 'advanced' : 'simple');
 tab('serial');
 fold();
-now.rom = await keptRom() ?? null;
+[now.rom, now.python] = (await Promise.all([keptRom(), keptPython()])).map(kept => kept ?? null);
 // The first visit begins with a circuit; whoever has run one before begins with the start menu.
 if (!now.project) {
   if (remembered('simple-used')) start.open();
