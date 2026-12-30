@@ -59,9 +59,9 @@ function tooMuchCurrent(finding, about) {
   const part = about.parts.find(({ id }) => id === finding.part);
   const { value, limit, across, source } = finding.measured, led = part?.kind === 'led';
   const words = {
-    title: `Too much current through ${about.name(finding.part)}`,
-    text: `${amount(value, 'A')} flows, ${amount(limit, 'A')} is allowed (${source}).`,
-    advice: led ? 'An LED needs a resistor in series that is large enough.' : 'Use a part that is made for more current, or make the current smaller.',
+    title: `Overcurrent: ${about.name(finding.part)}`,
+    text: `I = ${amount(value, 'A')}, limit ${amount(limit, 'A')} (${source}).`,
+    advice: led ? 'Add or increase the series resistor.' : 'Use a part with a higher current rating, or reduce the load.',
   };
   if (!part) return words;
   const { found, ends } = chain(about.parts, part);
@@ -72,8 +72,8 @@ function tooMuchCurrent(finding, about) {
   if (!led || !(rest > 0) || series.length > 1 || (series.length && !resistor)) return words;
   const ohms = buyable(rest / (limit / 2)), much = `about ${amount(rest / ohms, 'A', 2)}`;
   words.advice = resistor
-    ? `Make ${about.name(resistor.id)} larger: with ${valueText({ kind: 'resistor', value: String(ohms) })} it is ${much}.`
-    : `Put a resistor of ${valueText({ kind: 'resistor', value: String(ohms) })} in series: then it is ${much}.`;
+    ? `Increase ${about.name(resistor.id)} to ${valueText({ kind: 'resistor', value: String(ohms) })}: I = ${much}.`
+    : `Add ${valueText({ kind: 'resistor', value: String(ohms) })} in series: I = ${much}.`;
   if (resistor) words.fix = { part: resistor.id, value: String(ohms) };
   return words;
 }
@@ -81,47 +81,47 @@ function tooMuchCurrent(finding, about) {
 const EXPLAIN = {
   'over-current': tooMuchCurrent,
   'over-voltage': ({ part, measured: { value, limit, source } }, { name }) => ({
-    title: `Too much voltage across ${name(part)}`,
-    text: `It got ${amount(value, 'V')}, ${amount(limit, 'V')} is allowed (${source}).`,
-    advice: 'Use a part that is made for more volts, or lower the voltage.',
+    title: `Overvoltage: ${name(part)}`,
+    text: `V = ${amount(value, 'V')}, limit ${amount(limit, 'V')} (${source}).`,
+    advice: 'Use a part with a higher voltage rating, or lower the voltage.',
   }),
   'supply-high': ({ net, measured: { value, limit, source } }, { wire }) => ({
-    title: `The supply is too high on ${wire(net)}`,
-    text: `It has ${amount(value, 'V')}, at most ${amount(limit, 'V')} is allowed (${source}).`,
-    advice: `Feed it with at most ${amount(limit, 'V')}, or put a regulator before it.`,
+    title: `Supply above maximum: ${wire(net)}`,
+    text: `V = ${amount(value, 'V')}, max ${amount(limit, 'V')} (${source}).`,
+    advice: `Supply at most ${amount(limit, 'V')}, or add a regulator.`,
   }),
   'supply-low': ({ net, measured: { value, limit, source } }, { wire }) => ({
-    title: `The supply is too low on ${wire(net)}`,
-    text: `It only has ${amount(value, 'V')}, ${amount(limit, 'V')} is needed (${source}).`,
-    advice: `Look at what feeds ${wire(net)}: is it too weak, for a lower voltage, or not connected?`,
+    title: `Supply below minimum: ${wire(net)}`,
+    text: `V = ${amount(value, 'V')}, min ${amount(limit, 'V')} (${source}).`,
+    advice: `Check the source of ${wire(net)}: current limit, output voltage, connection.`,
   }),
   'pin-voltage': ({ net, part, measured: { value, limit } }, { name, wire }) => ({
-    title: `Too much voltage on a pin of ${name(part)}`,
-    text: `${wire(net)} has ${amount(value, 'V')}, the pin stands ${amount(limit, 'V')}.`,
-    advice: 'Put a level shifter or two resistors as a divider between them.',
+    title: `Pin overvoltage: ${name(part)}`,
+    text: `V(${wire(net)}) = ${amount(value, 'V')}, pin limit ${amount(limit, 'V')}.`,
+    advice: 'Add a level shifter or a resistor divider.',
   }),
   python: ({ detail }) => {
     const [, line, file, error] = detail.match(/line (\d+) of (.+?): (.*)$/) ?? [];
     return {
-      title: 'The Python program stopped',
+      title: 'Python exception',
       text: line ? `Line ${line}${file === 'main.py' ? '' : ` of ${file}`}: ${error}.` : `${detail[0].toUpperCase()}${detail.slice(1)}.`,
-      advice: 'Correct it under Python, then press Save and run.',
+      advice: 'Correct it in the Python editor, then Save and run.',
     };
   },
   'weak-level': ({ net, measured: { value } }, { wire }) => ({
-    title: `Neither high nor low on ${wire(net)}`,
-    text: `It stands at ${amount(value, 'V')}. The part that reads it may see either.`,
-    advice: 'Look for two outputs on this wire, a divider, or a pull-up that is too weak.',
+    title: `Undefined logic level: ${wire(net)}`,
+    text: `V = ${amount(value, 'V')}, between the low and high input thresholds.`,
+    advice: 'Check for output contention, a divider, or a weak pull-up.',
   }),
   'track-current': ({ net, measured: { value }, detail }) => ({
-    title: `A copper track of ${net} gets hot`,
-    text: `About ${amount(value, 'K')} warmer than the board: ${detail.split(';')[0]}.`,
-    advice: 'Make this track wider, or use a copper area.',
+    title: `Track heating: ${net}`,
+    text: `Rise of about ${amount(value, 'K')} above the board: ${detail.split(';')[0]}.`,
+    advice: 'Widen the track or use a copper pour.',
   }),
   'i2c-no-pullup': ({ net }, { wire }) => ({
-    title: 'The I2C lines have no pull-ups',
-    text: `Without them ${net.split(', ').map(wire).join(' and ')} cannot get high.`,
-    advice: 'Put a resistor of 4.7 kohm from each of them to the supply of the chip.',
+    title: 'I2C pull-ups missing',
+    text: `${net.split(', ').map(wire).join(' and ')} cannot reach a high level.`,
+    advice: 'Add 4.7 kohm from each line to the chip supply.',
   }),
 };
 

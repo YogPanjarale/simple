@@ -7,12 +7,12 @@ import { keepRecent, keptRecent } from './files.js';
 
 /** The examples that are shown with a picture, one of each kind. */
 const SHOWN = [
-  ['mistake', 'With a mistake', 'Two LEDs, one gets too much.'],
-  ['lock', 'Keys and a servo', 'The right code opens the door.'],
-  ['parking', 'Light and sound', 'The nearer the wall, the more lights.'],
-  ['tilt', 'Displays', 'A bubble follows the motion sensor.'],
-  ['climate', 'Sensors', 'Above 26 degrees a light warns.'],
-  ['remote', 'Motors', 'Keys on a remote turn the motor.'],
+  ['mistake', 'LED overcurrent', 'ESP32-C3, 2 LEDs, limit check'],
+  ['lock', 'Keypad lock', 'Keypad, servo'],
+  ['parking', 'Distance alarm', 'Ultrasonic, LEDs, buzzer'],
+  ['tilt', 'Tilt display', 'Motion sensor, display'],
+  ['climate', 'Climate monitor', 'Temperature sensor, LED'],
+  ['remote', 'Remote motor', 'IR remote, motor driver'],
 ];
 const MOST = 8;
 

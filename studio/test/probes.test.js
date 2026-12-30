@@ -67,7 +67,7 @@ test('The I2C lines of the climate example are found, and the display is heard',
 test('A row says what is wrong', () => {
   const message = { from: 0.001, to: 0.002, address: 0x27, read: false, bytes: [], back: [], answered: [false], trouble: null, open: false };
   assert.deepEqual(busRow('i2c', message), ['1.000 ms', '0x27', 'write', '-', 'no answer']);
-  assert.equal(busSays('i2c', { messages: [message], about: null, lost: false }, true), '1 message. Nobody answers at 0x27.');
+  assert.equal(busSays('i2c', { messages: [message], about: null, lost: false }, true), '1 message. No response at 0x27.');
   assert.equal(busRow('i2c', { ...message, read: true, bytes: [1, 2], answered: [true, true, false] })[4], 'yes');
   assert.equal(busRow('i2c', { ...message, bytes: [1, 2], answered: [true, false, true] })[4], 'not byte 1');
   assert.deepEqual(busRow('serial', { ...message, bytes: [72, 105, 10], trouble: 'x' }), ['1.000 ms', 'Hi', '48 69 0A', 'x']);
@@ -84,9 +84,9 @@ test('1-Wire and CAN are told in words', () => {
   assert.equal(told([0x55, 1, 2, 3, 4, 5, 6, 7, 8, 0xbe])[0], 'one: read');
   assert.equal(told([])[0], 'is anybody there?');
   assert.equal(busRow('onewire', { ...message, bytes: [0xf0], back: [0x28, 1] })[1], 'search: 28 01');
-  assert.match(busSays('onewire', { messages: [{ ...message, answered: [false] }] }, true), /Nobody answers/);
+  assert.match(busSays('onewire', { messages: [{ ...message, answered: [false] }] }, true), /No response/);
   assert.deepEqual(busRow('can', { ...message, address: 0x12, bytes: [7] }), ['1.000 ms', '0x012', '07', 'yes']);
   assert.deepEqual(busRow('can', { ...message, address: 0x12, extended: true, read: true, answered: [false] }).slice(1), ['0x00000012', 'asks for it', 'nobody']);
   assert.deepEqual(busRow('can', { ...message, answered: [], trouble: 'broken off by an error' }).slice(1), ['-', '-', 'broken off by an error']);
-  assert.match(busSays('can', { messages: [] }, true), /not on CANH/);
+  assert.match(busSays('can', { messages: [] }, true), /not CANH/);
 });

@@ -22,8 +22,8 @@ test('all that is missing is named at once, with the way to get it', () => {
   assert.match(checklist([drawing, file('lamp/wokwi.toml', 'firmware = "build/x.bin"')])[1].detail, /asks for build\/x\.bin/);
   assert.match(checklist([file('lamp.zip')])[0].detail, /packed/);
   assert.match(checklist([file('diagram.json', '{')])[0].detail, /cannot be read/);
-  assert.deepEqual(states([drawing, app], { needsRom: true }), ['found: The circuit', 'found: The program', 'missing: The start file of the Pico']);
-  assert.deepEqual(states([drawing, app], { needsRom: true, rom: true })[2], 'found: The start file of the Pico');
+  assert.deepEqual(states([drawing, app], { needsRom: true }), ['found: The circuit', 'found: The program', 'missing: RP2040 boot ROM']);
+  assert.deepEqual(states([drawing, app], { needsRom: true, rom: true })[2], 'found: RP2040 boot ROM');
 });
 
 test('of several programs or boards one is chosen; everything else stays', () => {

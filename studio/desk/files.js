@@ -60,3 +60,16 @@ export const keptRecent = () => soon(store('readonly', files => files.get('recen
 /** A choice of the person, remembered where the browser allows it. */
 export const remember = (name, value) => { try { localStorage.setItem(name, value); } catch { /* it only forgets */ } };
 export const remembered = name => { try { return localStorage.getItem(name); } catch { return null; } };
+
+/** Puts a text on the clipboard; false if the browser does not allow it. */
+export async function copied(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* The older way needs no permission. */ }
+  const box = document.createElement('textarea'), had = document.activeElement;
+  box.value = text;
+  document.body.append(box);
+  box.select();
+  const done = document.execCommand('copy');
+  box.remove();
+  had?.focus();
+  return done;
+}

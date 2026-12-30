@@ -18,14 +18,14 @@ test('Nothing found is not the same as nothing wrong: what was not checked is sa
     { id: 'helper', kind: 'resistor', value: '10k', status: 'simulated' },
   ] };
   const blocks = report({ ...base, describe });
-  assert.match(blocks[1].text, /^It ran for 2 seconds, and nothing wrong was found in what was checked\.$/);
-  assert.deepEqual(under(blocks, 'Checked'), ['led, red led: current at most 20 mA']);
+  assert.match(blocks[1].text, /^Simulated 2 s: no violations of the checked limits\.$/);
+  assert.deepEqual(under(blocks, 'Checked limits'), ['led, red led: current at most 20 mA']);
   const not = under(blocks, 'Not checked');
-  assert.equal(not[0], 'x1, MYSTERY: is not simulated and does nothing here (no rule fits).');
-  assert.equal(not[1], 'Simulated, but without limits of current or voltage: r1.');
-  assert.match(not[2], /approximate.*: led\./);
+  assert.equal(not[0], 'x1, MYSTERY: not simulated, pins open (no rule fits).');
+  assert.equal(not[1], 'Simulated without current or voltage limits: r1.');
+  assert.match(not[2], /Approximate.*: led\./);
   assert.ok(!JSON.stringify(blocks).includes('helper'));
-  assert.equal(under(report({ ...base, describe: { parts: [] } }), 'Checked'), 'No part of this circuit has limits that SIMPLE knows.');
+  assert.equal(under(report({ ...base, describe: { parts: [] } }), 'Checked limits'), 'No limits are defined for the parts of this circuit.');
 });
 
 test('Findings, steps, changes and assumptions are in it', () => {
@@ -34,12 +34,12 @@ test('Findings, steps, changes and assumptions are in it', () => {
     findings: [{ severity: 'Error', title: 'Too much', text: 'By far.', advice: 'Take 220.', parts: ['D1', 'R1'], t: 0.05123 }, { severity: 'Warning', title: 'Hm', text: '', parts: [] }],
     steps: [{ text: 'Press SW1', mark: 'ok', why: '' }, { text: 'Check', mark: 'failed', why: '3 V' }, { text: 'Wait', mark: '', why: '' }],
   });
-  assert.equal(blocks[1].text, 'It ran for 2 seconds, with 1 error and 1 warning.');
-  assert.deepEqual(blocks.find(({ is }) => is === 'item'), { is: 'item', mark: 'Error', title: 'Too much', text: 'By far. The same for r1. First at 0.0512 s.', advice: 'Take 220.' });
-  assert.deepEqual(under(blocks, 'Run-through'), ['Press SW1: done', 'Check: failed (3 V)', 'Wait: not reached']);
-  assert.deepEqual(under(blocks, 'Changed here'), ['r1: 220 instead of 10']);
-  assert.deepEqual(under(blocks, 'Assumed'), ['A note.']);
-  assert.match(report({ ...base, describe: { parts: [] }, problem: 'no answer.' })[1].text, /^The simulation stopped after 2 seconds: no answer\.$/);
+  assert.equal(blocks[1].text, 'Simulated 2 s: 1 error, 1 warning.');
+  assert.deepEqual(blocks.find(({ is }) => is === 'item'), { is: 'item', mark: 'Error', title: 'Too much', text: 'By far. Also: r1. First at t = 0.0512 s.', advice: 'Take 220.' });
+  assert.deepEqual(under(blocks, 'Test script'), ['Press SW1: passed', 'Check: failed (3 V)', 'Wait: not reached']);
+  assert.deepEqual(under(blocks, 'Modified values'), ['r1: 220 instead of 10']);
+  assert.deepEqual(under(blocks, 'Assumptions'), ['A note.']);
+  assert.match(report({ ...base, describe: { parts: [] }, problem: 'no answer.' })[1].text, /^Simulation aborted at t = 2 s: no answer\.$/);
 });
 
 test('Limits in words', () => {
@@ -50,7 +50,7 @@ test('Limits in words', () => {
 test('The engine names the limits it watches in a real example', async () => {
   const board = await start('wokwi-fade');
   board.run(0.1);
-  const blocks = report({ ...base, describe: board.describe, names: names(board.describe) }), checked = under(blocks, 'Checked');
+  const blocks = report({ ...base, describe: board.describe, names: names(board.describe) }), checked = under(blocks, 'Checked limits');
   assert.ok(checked.some(line => /^led1, .*current at most \d+/.test(line)), checked.join('\n'));
   assert.ok(checked.some(line => /^esp, .*supply/.test(line)), checked.join('\n'));
 });

@@ -35,19 +35,19 @@ test('a part that is looked for stands in the middle', () => {
 
 test('one sentence says how it is going', () => {
   const now = { open: true, running: false, t: 0, errors: 0, warnings: 0 };
-  assert.equal(sentence({ ...now, open: false }), 'Choose a project.');
-  assert.equal(sentence({ ...now, opening: true, open: false }), 'Opening the circuit.');
-  assert.equal(sentence(now), 'Ready. Press Run.');
-  assert.equal(sentence({ ...now, running: true, t: 1 }), 'It runs. No mistakes so far.');
-  assert.equal(sentence({ ...now, running: true, t: 1, errors: 1, warnings: 2 }), 'It runs, with 1 error and 2 warnings.');
-  assert.equal(sentence({ ...now, t: 1, warnings: 1 }), 'Paused, with 1 warning.');
+  assert.equal(sentence({ ...now, open: false }), 'No project');
+  assert.equal(sentence({ ...now, opening: true, open: false }), 'Loading');
+  assert.equal(sentence(now), 'Ready');
+  assert.equal(sentence({ ...now, running: true, t: 1 }), 'Running: no violations');
+  assert.equal(sentence({ ...now, running: true, t: 1, errors: 1, warnings: 2 }), 'Running: 1 error, 2 warnings');
+  assert.equal(sentence({ ...now, t: 1, warnings: 1 }), 'Paused: 1 warning');
   assert.equal(sentence({ ...now, problem: 'This did not work.' }), 'This did not work.');
 });
 
 test('the other view is suggested for whole boards and many findings', () => {
   assert.equal(suggestion({ board: false, findings: 3 }), '');
-  assert.match(suggestion({ board: false, findings: 4 }), /4 findings/);
-  assert.match(suggestion({ board: true, findings: 0 }), /whole board/);
+  assert.match(suggestion({ board: false, findings: 4 }), /4 violations/);
+  assert.match(suggestion({ board: true, findings: 0 }), /PCB/);
 });
 
 test('the table says what a part is and does', () => {
@@ -57,7 +57,7 @@ test('the table says what a part is and does', () => {
   assert.equal(called({ value: '' }), '');
   assert.equal(doing({ kind: 'led', amps: 0.0291 }), '29.1 mA');
   assert.equal(doing({ kind: 'button', closed: true }), 'pressed');
-  assert.equal(doing({ kind: 'servo', angle: 90.02 }), '90 degrees');
+  assert.equal(doing({ kind: 'servo', angle: 90.02 }), '90 deg');
   assert.equal(doing({ kind: 'climate', controls: [{ do: 'temperature', value: 22.5, unit: '°C' }] }), '22.5 °C');
   assert.equal(doing(undefined), '');
 });
