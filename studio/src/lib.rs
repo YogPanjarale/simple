@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 mod abi;
 mod kicad;
 mod load;
+mod python;
 mod wokwi;
 
 pub struct Project {
@@ -38,6 +39,8 @@ pub struct Engine {
     played: Value,
     play: Option<Play>,
     stopped: Option<String>,
+    /// Python files on their way to a chip with MicroPython.
+    python: Option<python::Python>,
     /// For each speaker the number of the first sample the page does not have.
     heard: HashMap<String, u64>,
 }
@@ -54,6 +57,7 @@ impl Engine {
     pub fn open(mut project: Project) -> Result<Self, String> {
         // Before a diagram is translated: that leaves only the files of the board.
         let faults = faults(&mut project.files)?;
+        let python = load::python(&mut project.files);
         let imported = wokwi::translate(&mut project.files)?;
         let copper = kicad::read(&project.files)?;
         let rom = project.rom.as_deref().unwrap_or_default();
@@ -77,7 +81,16 @@ impl Engine {
             }
             pcb = kicad::look(&copper, &session, &project.files);
         }
-        load::prepare(&mut session, &project.files)?;
+        let chip = load::prepare(&mut session, &project.files)?;
+        let python =
+            match (python.is_empty(), chip) {
+                (true, _) => None,
+                (_, Some(part)) => Some(python::Python::new(part, &python)),
+                _ => return Err(
+                    "Python files need MicroPython on the chip: add its .uf2 file for this board"
+                        .into(),
+                ),
+            };
         let script = script(&project.files)?;
         let names = wokwi::Names::new(&imported);
         let played = match &names {
@@ -96,6 +109,7 @@ impl Engine {
             played,
             play: None,
             stopped: None,
+            python,
             heard: HashMap::new(),
         })
     }
@@ -115,15 +129,23 @@ impl Engine {
     }
 
     pub fn run(&mut self, seconds: f64) -> Result<(), String> {
+        if !(0.0..=1e6).contains(&seconds) {
+            return Err("run time must be a number of seconds from 0 to a million".into());
+        }
+        let until = self.session.board.t + (seconds * 1e12) as u64;
+        // A run-through waits until the Python files are there.
+        if let Some(python) = self.python.as_mut().filter(|python| python.busy()) {
+            python.run(&mut self.session, until)?;
+            if self.session.board.t >= until {
+                return Ok(());
+            }
+        }
         let Some(play) = self.play.as_mut().filter(|_| self.stopped.is_none()) else {
-            return self.session.run(seconds);
+            return self.session.board.run(until);
         };
-        let start = self.session.board.t;
-        let until = start + (seconds.clamp(0.0, 1e6) * 1e12) as u64;
         // A mistake in the script ends the script, not the board.
         self.stopped = play.run(&mut self.session, until).err();
-        let left = until.saturating_sub(self.session.board.t);
-        self.session.run(left as f64 * 1e-12)
+        self.session.board.run(until.max(self.session.board.t))
     }
 
     pub fn command(&mut self, command: &Value) -> Result<Value, String> {
@@ -138,7 +160,9 @@ impl Engine {
                 return Err("faults are of the kind missing, opens or shorts".into());
             }
             let list = board::faults::propose(&self.session.board, kind);
-            let told = list.iter().map(|fault| json!({"text": board::faults::describe(fault), "spec": fault}));
+            let told = list
+                .iter()
+                .map(|fault| json!({"text": board::faults::describe(fault), "spec": fault}));
             return Ok(told.collect());
         }
         self.session.command(command)
@@ -175,6 +199,12 @@ impl Engine {
                 }
             }
         }
+        if let (Some(python), Some(lines)) = (&self.python, snapshot["serial"].as_array_mut()) {
+            lines.retain(|line| {
+                let (part, t) = (line["part"].as_str(), line["t"].as_f64());
+                !python.hides(part.unwrap_or_default(), t.unwrap_or_default())
+            });
+        }
         for line in snapshot["serial"].as_array_mut().into_iter().flatten() {
             let text = line["text"].as_str().unwrap_or_default();
             if let Some((port, byte)) = uart_byte(text) {
@@ -184,6 +214,13 @@ impl Engine {
                 line["port"] = json!("console");
             }
         }
+        let ended = self
+            .python
+            .as_mut()
+            .and_then(|python| python.ended(&self.session));
+        if let (Some(ended), Some(findings)) = (ended, snapshot["findings"].as_array_mut()) {
+            findings.push(ended);
+        }
         for finding in snapshot["findings"].as_array_mut().into_iter().flatten() {
             finding["detail"] = finding["message"].clone();
         }
@@ -191,7 +228,9 @@ impl Engine {
             findings.retain(|finding| finding["code"] != "console");
             // A chip with several supply pins reports each of them in the same words.
             let mut seen = HashSet::new();
-            findings.retain(|finding| seen.insert(format!("{} {}", finding["part"], finding["message"])));
+            findings.retain(|finding| {
+                seen.insert(format!("{} {}", finding["part"], finding["message"]))
+            });
             for finding in findings {
                 finding["id"] = json!(self.next_finding);
                 self.next_finding += 1;

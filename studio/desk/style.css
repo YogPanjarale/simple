@@ -279,7 +279,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .beside { display: none; }
   .advanced #dock .pane { display: none; }
   .advanced[data-tab=serial] #p-serial, .advanced[data-tab=play] #p-play, .advanced[data-tab=notes] #p-notes { display: block; }
-  .advanced[data-tab=measure] #p-measure { display: flex; }
+  .advanced[data-tab=measure] #p-measure, .advanced[data-tab=program] #p-program { display: flex; }
   .advanced #tools { grid-column: 3; }
 }
 
@@ -304,7 +304,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple #openers { position: absolute; right: 16px; bottom: 18px; z-index: 3; display: flex; gap: 8px; }
 .simple #side { position: absolute; right: 16px; top: 14px; bottom: 74px; z-index: 6; width: 330px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; pointer-events: none; }
 .simple .pane { pointer-events: auto; background: var(--face); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 8px 26px #0003; overflow: auto; }
-.simple #p-findings, .simple #p-sensors, .simple #p-serial, .simple #p-measure { display: none; }
+.simple #p-findings, .simple #p-sensors, .simple #p-serial, .simple #p-measure, .simple #p-program { display: none; }
 .simple.with-measure #p-measure { display: flex; flex-direction: column; position: absolute; left: 16px; right: 16px; bottom: 84px; z-index: 5; height: min(330px, 45%); }
 .simple.with-measure #circuit { height: calc(100% - 170px - min(330px, 45%)); }
 .simple.with-measure #side { bottom: calc(96px + min(330px, 45%)); }
@@ -312,8 +312,14 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple.with-findings #p-findings, .simple.with-sensors #p-sensors { display: block; }
 .simple.with-serial #p-serial { display: block; position: absolute; right: 16px; bottom: 68px; z-index: 7; width: 330px; max-height: 40%; }
 .simple.with-serial #serial { max-height: 220px; }
+#p-program { flex-direction: column; }
+#python { flex: 1; min-height: 60px; width: 100%; padding: 8px 10px; resize: none; tab-size: 4; font: 13px/1.5 var(--mono); color: inherit; background: var(--face); border: 1px solid var(--line); border-radius: 6px; }
+.simple.with-program #p-program { display: flex; position: absolute; right: 16px; top: 14px; bottom: 74px; z-index: 6; width: 440px; }
+.simple.with-program.with-serial #p-program { bottom: calc(40% + 78px); }
+.simple.with-program.with-serial #p-serial { width: 440px; }
 .simple.with-serial #side { bottom: calc(40% + 78px); }
 .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit { width: calc(100% - 386px); }
+.simple.with-program #circuit { width: calc(100% - 496px); }
 .simple #suggest { position: absolute; left: 16px; bottom: 70px; z-index: 4; max-width: 330px; }
 @media (max-width: 1040px) and (min-width: 761px) { .simple #slow { display: none; } .advanced #hint { visibility: hidden; } }
 
@@ -376,7 +382,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #circuit.table .lead { cursor: pointer; pointer-events: auto; }
 #circuit.table .chosen .edge { stroke: var(--brass); stroke-width: 8; opacity: 1; }
 .carrying, .carrying * { cursor: grabbing !important; }
-.drawing #say, .drawing #hint, .drawing #tip, .drawing #changed, .drawing #placing, .drawing #count, .drawing #openers, .drawing #draw, .drawing #side, .drawing #trouble, .drawing #needs, .drawing #suggest, .drawing #p-measure, .drawing #p-serial, .drawing #restart, .drawing .times, .drawing #search { display: none !important; }
+.drawing #say, .drawing #hint, .drawing #tip, .drawing #changed, .drawing #placing, .drawing #count, .drawing #openers, .drawing #draw, .drawing #side, .drawing #trouble, .drawing #needs, .drawing #suggest, .drawing #p-measure, .drawing #p-serial, .drawing #p-program, .drawing #restart, .drawing .times, .drawing #search { display: none !important; }
 .drawing.simple #circuit { transition: none; inset: 84px 16px 90px 306px; width: calc(100% - 322px); height: calc(100% - 174px); }
 .drawing.simple.as-text #circuit { left: 442px; width: calc(100% - 458px); }
 .drawing.simple #tools { left: 306px; }
@@ -408,11 +414,14 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .simple #circuit { inset: 78px 8px 62px; width: calc(100% - 16px); height: calc(100% - 140px); }
   .simple #tools { left: 8px; bottom: 8px; }
   .simple #tools { flex-direction: column-reverse; align-items: flex-start; }
+  /* With a fourth button there is no room beside them. */
+  .simple:not(.drawing):has(#open-program:not([hidden])) #tools { bottom: 60px; }
   .simple #stage:has(#board-bar:not([hidden])) #circuit { height: calc(100% - 188px); }
   .simple #openers { right: 8px; bottom: 8px; }
   .simple #side { left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; max-height: 52%; }
   .simple.with-serial #p-serial { left: 8px; right: 8px; bottom: 60px; width: auto; max-height: 52%; }
-  .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit { width: calc(100% - 16px); height: calc(48% - 84px); }
+  .simple.with-program #p-program { left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; height: 52%; }
+  .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit, .simple.with-program #circuit { width: calc(100% - 16px); height: calc(48% - 84px); }
   #report-page { padding: 18px 16px 24px; }
   .drawer, .as-text .drawer { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 46%; }
   #table .bar, .as-text #table .bar { left: 8px; right: 8px; top: 8px; }
@@ -458,7 +467,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   #tabs button { flex: 1 0 auto; padding: 0 9px; }
   .advanced #side, .advanced #dock { border: 0; overflow: visible; display: contents; }
   .advanced .pane { display: none; background: var(--face); }
-  .advanced[data-tab=findings] .pane[data-tab=findings], .advanced[data-tab=parts] .pane[data-tab=parts]:not([hidden]), .advanced[data-tab=serial] .pane[data-tab=serial], .advanced[data-tab=play] .pane[data-tab=play], .advanced[data-tab=measure] .pane[data-tab=measure], .advanced[data-tab=notes] .pane[data-tab=notes] { display: block; flex: 1 0 auto; }
+  .advanced[data-tab=findings] .pane[data-tab=findings], .advanced[data-tab=parts] .pane[data-tab=parts]:not([hidden]), .advanced[data-tab=serial] .pane[data-tab=serial], .advanced[data-tab=program] .pane[data-tab=program], .advanced[data-tab=play] .pane[data-tab=play], .advanced[data-tab=measure] .pane[data-tab=measure], .advanced[data-tab=notes] .pane[data-tab=notes] { display: block; flex: 1 0 auto; }
   .advanced[data-tab] main { overflow: auto; }
   .advanced #trouble { top: 40px; }
   .advanced #stage { position: sticky; top: 0; z-index: 3; }

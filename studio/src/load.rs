@@ -1,5 +1,6 @@
 //! Chips, their programs and the first commands of a project.
 
+use crate::python;
 use board::Session;
 use serde_json::Value;
 use silicon::chip::Chip;
@@ -34,9 +35,57 @@ fn settings(files: &[(String, Vec<u8>)]) -> Value {
         .unwrap_or_default()
 }
 
-/// Loads `"firmware": {"U1": "program.elf"}` and gives the commands in `"start"`.
-pub fn prepare(session: &mut Session, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+/// Takes the Python files out, under their names on the chip: from the folder of `main.py`, or
+/// a single file as `main.py`. Files for the computer beside a compiled program are left alone.
+pub fn python(files: &mut Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    let is_python = |name: &str| name.to_lowercase().ends_with(".py");
+    let names: Vec<_> = files
+        .iter()
+        .map(|file| file.0.clone())
+        .filter(|name| is_python(name))
+        .collect();
+    let main = names
+        .iter()
+        .find(|name| name.rsplit('/').next() == Some("main.py"));
+    let main = main.or(match &names[..] {
+        [only] => Some(only),
+        _ => None,
+    });
+    let Some(main) = main else { return Vec::new() };
+    let ends = |name: &str| {
+        [".bin", ".elf", ".uf2"]
+            .iter()
+            .any(|end| name.to_lowercase().ends_with(end))
+    };
+    let mut programs = files.iter().filter(|file| ends(&file.0));
+    if programs.any(|file| !python::is_micropython(&file.1)) {
+        return Vec::new();
+    }
+    let folder = main[..main.len() - main.rsplit('/').next().unwrap_or(main).len()].to_string();
+    let taken = files.extract_if(.., |file| is_python(&file.0));
+    taken
+        .filter_map(|(name, bytes)| {
+            let inside = name.strip_prefix(&folder)?.to_string();
+            Some((
+                if name == *main {
+                    "main.py".into()
+                } else {
+                    inside
+                },
+                bytes,
+            ))
+        })
+        .collect()
+}
+
+/// Loads `"firmware": {"U1": "program.elf"}` and gives the commands in `"start"`. Answers the
+/// chip that has MicroPython on it.
+pub fn prepare(
+    session: &mut Session,
+    files: &[(String, Vec<u8>)],
+) -> Result<Option<String>, String> {
     let settings = settings(files);
+    let mut snake = None;
     for (part, name) in settings["firmware"].as_object().into_iter().flatten() {
         let name = name
             .as_str()
@@ -45,6 +94,9 @@ pub fn prepare(session: &mut Session, files: &[(String, Vec<u8>)]) -> Result<(),
             .iter()
             .find(|file| file.0 == name || file.0.ends_with(&format!("/{name}")))
             .ok_or_else(|| format!("project firmware {name} is missing"))?;
+        if python::is_micropython(bytes) {
+            snake = Some(part.clone());
+        }
         let image = image(name, bytes, flash_start(session, part))?;
         session
             .board
@@ -54,7 +106,7 @@ pub fn prepare(session: &mut Session, files: &[(String, Vec<u8>)]) -> Result<(),
     for command in settings["start"].as_array().into_iter().flatten() {
         session.command(command)?;
     }
-    Ok(())
+    Ok(snake)
 }
 
 /// Where the first byte of a plain image belongs: the RP2040 sees its flash at 0x10000000

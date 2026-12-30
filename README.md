@@ -33,6 +33,7 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 | Output | SSD1306, LCD1602 and LCD2004, ST7920, ILI9341 colour screen, MAX7219 and NeoPixel panels, 7-segment digits, LED bar, NeoPixel, buzzer, speaker, relay, servo, stepper motor with A4988 or TMC2209, fan |
 | Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, thermistor, light and motion modules, MPU-6050, DS1307, HX711, infrared, EEPROM, flash, SD card, 74HC595 |
 | Wires | UART, I2C, SPI, I2S, 1-Wire, CAN, and Wi-Fi to a simulated network |
+| Python | MicroPython on a Pico, with a small editor in the page |
 | Tools | scripted run-throughs of a board, trying out defects, debugging with GDB |
 
 ![A KiCad board and its run-through in the Studio](pictures/kicad.png)
@@ -97,7 +98,7 @@ These are 1172 tests. Those that need a file which may not be passed on say so a
 - **Sound.** A speaker plays its real sound when the board keeps up with real time. A slower board, such
   as one with an amplifier, is heard as one plain tone for each speaker.
 - **Changing a KiCad board.** Circuits can be drawn in the Studio; boards from KiCad are opened, and only their values change.
-- **Compiling.** Bring the compiled program along.
+- **Compiling.** Bring the compiled program along. Only Python on a Pico needs none.
 
 ## Looking for your opinion
 

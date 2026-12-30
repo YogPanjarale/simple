@@ -104,6 +104,7 @@
     <button type="button" role="tab" id="t-parts" data-tab="parts" class="beside">Parts</button>
     <button type="button" role="tab" id="t-serial" data-tab="serial">Serial</button>
     <button type="button" role="tab" id="t-measure" data-tab="measure">Measure</button>
+    <button type="button" role="tab" id="t-program" data-tab="program" hidden>Python</button>
     <button type="button" role="tab" id="t-play" data-tab="play">Run-through</button>
     <button type="button" role="tab" id="t-notes" data-tab="notes">Notes</button>
   </div>
@@ -128,6 +129,11 @@
     </section>
   </div>
   <div id="dock">
+    <section id="p-program" class="pane" data-tab="program" aria-labelledby="h-program">
+      <h2 id="h-program" tabindex="-1">main.py<button class="x" type="button" data-shut="program" aria-label="Close the program">✕</button></h2>
+      <textarea id="python" spellcheck="false" autocapitalize="off" wrap="off" aria-label="The Python program"></textarea>
+      <div class="row"><button id="python-run" class="b" type="button">Save and run</button> <button id="python-save" class="b" type="button">Download</button> <span id="python-says" class="soft">Ctrl+Enter runs it.</span></div>
+    </section>
     <section id="p-serial" class="pane" data-tab="serial" aria-labelledby="h-serial">
       <h2 id="h-serial" tabindex="-1">The program says<button class="x" type="button" data-shut="serial" aria-label="Close the text of the program">✕</button></h2>
       <div id="serial"></div>
@@ -187,6 +193,7 @@
     </section>
   </div>
   <div id="openers">
+    <button id="open-program" class="b" type="button" aria-expanded="false" aria-controls="p-program" hidden>Python</button>
     <button id="open-report" class="b" type="button" hidden>Report</button>
     <button id="open-sensors" class="b" type="button" aria-expanded="false" aria-controls="p-sensors" hidden><span class="wide">Set by hand</span><span class="short">Set</span></button>
     <button id="open-measure" class="b" type="button" aria-expanded="false" aria-controls="p-measure">Measure</button>
@@ -203,7 +210,7 @@
       <div class="drop">
         <h2 id="h-library" tabindex="-1">Open your own project</h2>
         <p>From KiCad or Wokwi, with your finished program. Drop its folder anywhere on this page, or:</p>
-        <p class="row"><label class="b file go">Choose a folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Choose files<input id="own" type="file" multiple accept=".simple,.kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
+        <p class="row"><label class="b file go">Choose a folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Choose files<input id="own" type="file" multiple accept=".simple,.py,.kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
         <p class="row"><button id="blank" class="b" type="button">Draw a new circuit</button></p>
         <p class="soft">Your files stay on this computer.</p>
         <p id="own-files" class="soft"></p>

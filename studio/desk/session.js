@@ -1,6 +1,7 @@
 // What is open and what it does, without a word about how it looks. The page listens through `on`.
 import { createEngine } from '../engine.js';
 import { ENDING, asDiagram, circuitFile } from './circuit-text.js';
+import { pythonFiles, withMain, withPython } from './python.js';
 import { withKnown, withType } from './missing.js';
 import { withBoardValue, withDiagramValue } from './findings.js';
 import { missing } from '../projects.js';
@@ -40,7 +41,7 @@ function withCircuitValue(files, circuit, id, value) {
  */
 export function createSession(worker, on, fetchFile = load) {
   const now = {
-    view: createView(), describe: { parts: [] }, project: null, diagram: null, circuit: null, rom: null, given: [],
+    view: createView(), describe: { parts: [] }, project: null, diagram: null, circuit: null, rom: null, python: null, program: null, given: [],
     opening: false, open: false, running: false, problem: '', fatal: false,
   };
   let loaded = null, next = '';
@@ -88,7 +89,7 @@ export function createSession(worker, on, fetchFile = load) {
 
   /** `after` is what happens as soon as it is open: 'run', 'play' or nothing. */
   async function choose(project, after = '') {
-    Object.assign(now, { project, diagram: null, circuit: null, opening: true });
+    Object.assign(now, { project, diagram: null, circuit: null, program: null, opening: true });
     loaded = null;
     next = after;
     engine.drop();
@@ -101,9 +102,10 @@ export function createSession(worker, on, fetchFile = load) {
       whole = files;
       if (project.wokwi) {
         const own = asDiagram(files);
-        files = own.files;
+        files = withPython(own.files, now.python, project.needsRom);
         now.circuit = own.circuit;
         const { diagram, drawing, program, problem } = pickFiles(files);
+        now.program = program;
         // The drawing is shown even when something is still missing.
         if (diagram) {
           now.diagram = diagram;
@@ -112,7 +114,7 @@ export function createSession(worker, on, fetchFile = load) {
         if (own.problems.length) return stop(`Line ${own.problems[0].line} of the circuit: ${own.problems[0].text} ${own.problems[0].advice}`.trim());
         if (problem) return stop(problem);
         // The script may also be one of the files on the card.
-        files = [...new Set([drawing, program, ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program)])];
+        files = [...new Set([drawing, program, ...pythonFiles(files, program), ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program)])];
       }
       if (project.kicad) {
         const board = pickBoard(files);
@@ -201,6 +203,12 @@ export function createSession(worker, on, fetchFile = load) {
       engine.drop();
       clear();
       on.changed();
+    },
+    /** Another text for main.py, and the chip starts again with it. */
+    write(text) {
+      const { project } = now, given = withMain(whole, text);
+      now.given = given;
+      return choose({ ...project, given }, 'run');
     },
     measure: command => engine.measure(command),
     run: () => engine.run(),

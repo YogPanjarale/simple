@@ -1,5 +1,6 @@
 // What a person who arrives needs: what is missing from their files, what they opened before,
 // whether a part is known, and a hint at the right moment. No browser objects.
+import { mainOf, withPython } from './python.js';
 import { asDiagram } from './circuit-text.js';
 import { base, pickBoard, pickFiles, programs, sources } from '../wokwi.js';
 
@@ -13,8 +14,8 @@ const BUILD = [
  * What the files of a person hold and what is still missing: `{ state, what, detail, ways, choose }` for each
  * thing, where `state` is 'found', 'missing' or 'extra'. `rom` tells whether the start file of the Pico is there.
  */
-export function checklist(given, { needsRom = false, rom = false } = {}) {
-  const { files, circuit: drawn, problems } = asDiagram(given), board = pickBoard(files), list = [];
+export function checklist(given, { needsRom = false, rom = false, python = null } = {}) {
+  const { files: read, circuit: drawn, problems } = asDiagram(given), files = withPython(read, python, needsRom), main = mainOf(files), board = pickBoard(files), list = [];
   const picked = board ? null : pickFiles(files), circuit = board ? board.files[0] : picked.drawing;
   if (board && board.files.filter(file => /\.kicad_pcb$/i.test(file.name)).length > 1) {
     const all = board.files.filter(file => /\.kicad_pcb$/i.test(file.name));
@@ -32,10 +33,13 @@ export function checklist(given, { needsRom = false, rom = false } = {}) {
   if (picked?.program) list.push({ state: 'found', what: 'The program', detail: base(picked.program.name) });
   else if (kinds.length > 1) list.push({ state: 'missing', what: 'The program', detail: 'There is more than one. Which one?', choose: kinds.map(kind => all.find(file => stem(file.name) === kind).name) });
   else if (all.length) list.push({ state: 'found', what: 'The program', detail: base(all[0].name) });
-  else {
+  else if (main && needsRom && !board) {
+    list.push({ state: 'found', what: 'The program', detail: base(main.name) });
+    list.push({ state: 'missing', what: 'MicroPython', detail: 'It runs Python on the Pico. Add its .uf2 file once; this browser keeps it.', python: true });
+  } else {
     const asked = picked?.asked ? `Your wokwi.toml asks for ${picked.asked}. ` : '';
     const detail = source ? `${asked}${base(source.name)} is the source. SIMPLE runs the finished program, so build it once and add that file.` : `${asked}Add the finished program: .bin, .elf or .uf2.`;
-    list.push({ state: 'missing', what: 'The program', detail, ways: BUILD });
+    list.push({ state: 'missing', what: 'The program', detail, ways: BUILD, write: needsRom && !board && !source });
   }
   if (needsRom) {
     list.push(rom

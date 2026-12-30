@@ -198,6 +198,22 @@ Buttons are pressed with the pointer, with Space or Enter, or with the key that
 the diagram gives them (`"key": "b"`). A potentiometer is turned with the
 pointer or the arrow keys.
 
+## Python on a Pico
+
+A Pico runs a `.py` file with MicroPython, as the real one does. Give the page the circuit
+and the Python file, and once the `.uf2` of MicroPython for the Pico
+(<https://micropython.org/download/RPI_PICO/>); this browser keeps it. Or draw a circuit
+with a Pico and press **Write it in Python**. The program is `main.py`, or the only
+Python file there is; other `.py` files beside it can be imported.
+
+The files are written over the USB serial port through the raw prompt of MicroPython, then
+a soft reset starts the program. That takes simulated time too, before the first line
+runs. **Python** opens the editor. An error that ends the program is a finding with its
+line; after it, the prompt can be typed into under **The program says**.
+
+On the command line, put the `.uf2` into the folder. The tests with MicroPython need
+`MICROPYTHON=/path/to/file.uf2 cargo test` and are skipped without it.
+
 ## What is shown
 
 The circuit view names every part, pin and wire. LED brightness follows
