@@ -73,3 +73,12 @@ export async function copied(text) {
   had?.focus();
   return done;
 }
+
+/** Gives a file to the person, through the browser's own download. */
+export function handOut({ name, bytes }, type = 'application/json') {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([bytes], { type }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}

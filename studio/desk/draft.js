@@ -2,6 +2,7 @@
 import { PITCH, hole, holes, lookOf, turned } from '../wokwi.js';
 import { entryOf, isBreadboard, startOf } from './catalog.js';
 import { arrange } from './circuit-text.js';
+import { movesOf } from './lay.js';
 
 const HISTORY = 200;
 /** Colours for new wires; a supply and ground have their own. */
@@ -66,14 +67,18 @@ export function createDraft(circuit) {
   }
 
   const plugs = id => now.wires.filter(({ from, to, path }) => path.includes('$bb') && [from, to].some(end => split(end)[0] === id));
+  const strip = name => name.split('.')[0];
+  /** The holes that pins of other parts are in. */
+  const takenBut = id => new Set(now.wires.filter(({ from, to, path }) => path.includes('$bb') && ![from, to].some(end => split(end)[0] === id)).flatMap(({ from, to }) => [from, to]));
   /** The holes for all pins of a part as it lies, or a hole or two beside it: `{ board, pairs, dx, dy }`, or null. */
-  function fit(own) {
+  function fit(own, beside = BESIDE) {
     const look = lookOf(own.type, own.attrs);
     if (!look || isBreadboard(own.type) || !Object.keys(look.pins).length) return null;
     const body = { ...place(own), size: sizeOf(own) }, pins = Object.entries(look.pins).map(([pin, at]) => [pin, ...turned(body, at)]);
+    const taken = takenBut(own.id);
     for (const board of now.parts.filter(({ type }) => isBreadboard(type))) {
-      const base = { ...place(board), size: sizeOf(board) }, free = holeNames(board.type).map(({ name, at }) => ({ name, at: turned(base, at) }));
-      for (const [sx, sy] of BESIDE) {
+      const base = { ...place(board), size: sizeOf(board) }, free = holeNames(board.type).filter(({ name }) => !taken.has(`${board.id}:${name}`)).map(({ name, at }) => ({ name, at: turned(base, at) }));
+      for (const [sx, sy] of beside) {
         const pairs = [];
         for (const [pin, x, y] of pins) {
           let best = null, least = PITCH * 0.75;
@@ -102,6 +107,43 @@ export function createDraft(circuit) {
     for (const [pin, name] of found.pairs) now.wires.push({ from: `${id}:${pin}`, to: `${found.board.id}:${name}`, color: '', path: ['$bb'] });
   }
   const quarter = own => { own.rotate = (own.rotate + 90) % 360; };
+  /** The nearest place on a breadboard where every pin has a hole on a strip of its own, as `{ left, top, rotate }`. */
+  function nearest(own) {
+    const pins = Object.values(lookOf(own.type, own.attrs)?.pins ?? {}), tries = [];
+    if (!pins.length || isBreadboard(own.type)) return null;
+    for (const board of now.parts.filter(({ type }) => isBreadboard(type))) {
+      const base = { ...place(board), size: sizeOf(board) };
+      for (const more of [0, 90]) {
+        const rotate = (own.rotate + more) % 360, [x, y] = turned({ ...place(own), rotate, size: sizeOf(own) }, pins[0]);
+        for (const { at } of holeNames(board.type)) {
+          const [hx, hy] = turned(base, at);
+          // A turn costs a little, so that a part that fits as it lies stays so.
+          tries.push({ rotate, left: own.left + hx - x, top: own.top + hy - y, far: Math.hypot(hx - x, hy - y) + (more ? 3 * PITCH : 0) });
+        }
+      }
+    }
+    for (const { rotate, left, top } of tries.sort((a, b) => a.far - b.far)) {
+      const found = fit({ ...own, rotate, left, top }, [[0, 0]]);
+      if (found && new Set(found.pairs.map(([, name]) => strip(name))).size === found.pairs.length) return { rotate, left, top };
+    }
+    return null;
+  }
+
+  function quarterTurn(own, last) {
+    const { id } = own;
+    quarter(own);
+    if (!isBreadboard(own.type)) { if (last) plug(id); return; }
+    // What is plugged in turns with the board, around its middle. Wires laid by hand find a new way.
+    const [w, h] = sizeOf(own), x = own.left + w / 2, y = own.top + h / 2, carried = new Set([id]);
+    for (const end of plugs(id).flatMap(({ from, to }) => [from, to])) carried.add(split(end)[0]);
+    for (const other of carried) {
+      if (other === id) continue;
+      const it = part(other), [wide, high] = sizeOf(it), dx = it.left + wide / 2 - x, dy = it.top + high / 2 - y;
+      Object.assign(it, { left: x - dy - wide / 2, top: y + dx - high / 2 });
+      quarter(it);
+    }
+    for (const wire of now.wires) if (!wire.path.includes('$bb') && [wire.from, wire.to].some(end => carried.has(split(end)[0]))) wire.path = [];
+  }
 
   function freeName(type) {
     const stem = NAMES[type] ?? (entryOf(type)?.group === 'Boards' ? 'esp' : (entryOf(type)?.word ?? 'part').toLowerCase().replace(/[^a-z0-9]+/g, '-'));
@@ -132,6 +174,48 @@ export function createDraft(circuit) {
         return id;
       });
     },
+    /** A part under the pointer, at `left` and `top`. With `snap` it jumps into the holes below; answers their places. */
+    carry(id, left, top, snap = true) {
+      const own = part(id);
+      if (!own) return [];
+      let at = [];
+      change(`move ${id}`, () => {
+        const old = plugs(id);
+        now.wires = now.wires.filter(wire => !old.includes(wire));
+        Object.assign(own, { left, top });
+        const found = snap ? fit(own, [[0, 0]]) : null;
+        if (!found) return;
+        own.left += found.dx;
+        own.top += found.dy;
+        const body = { ...place(own), size: sizeOf(own) }, { pins } = lookOf(own.type, own.attrs);
+        at = found.pairs.map(([pin]) => turned(body, pins[pin]));
+      });
+      return at;
+    },
+    /** Puts a part into the nearest free place on a breadboard. */
+    plugIn(id) {
+      const own = part(id), found = own && nearest(own);
+      if (!found) return false;
+      return change('', () => { Object.assign(own, found); plug(id); });
+    },
+    /** The pins of a part that a breadboard joins, as a text such as "A, C", or an empty one. */
+    shorted(id) {
+      const strips = new Map();
+      for (const { from, to } of plugs(id)) {
+        const [mine, other] = split(from)[0] === id ? [from, to] : [to, from], key = strip(split(other)[1]);
+        strips.set(key, [...strips.get(key) ?? [], split(mine)[1]]);
+      }
+      return [...strips.values()].find(pins => new Set(pins.map(pin => pin.replace(/\.(\d+|[lr])$/, ''))).size > 1)?.join(', ') ?? '';
+    },
+    copy(id) {
+      const own = part(id);
+      if (!own) return false;
+      return change('', () => {
+        const fresh = { ...structuredClone(own), id: freeName(own.type), left: own.left + 2 * PITCH, top: own.top + 2 * PITCH };
+        now.parts.push(fresh);
+        return fresh.id;
+      });
+    },
     move(id, dx, dy, dropped = true) {
       const own = part(id);
       if (!own) return false;
@@ -145,23 +229,11 @@ export function createDraft(circuit) {
         else now.wires = now.wires.filter(wire => !plugs(id).includes(wire));
       });
     },
-    turn(id) {
+    /** A quarter turn, or three of them for one back. */
+    turn(id, times = 1) {
       const own = part(id);
       if (!own) return false;
-      return change('', () => {
-        quarter(own);
-        if (!isBreadboard(own.type)) { plug(id); return; }
-        // What is plugged in turns with the board, around its middle. Wires laid by hand find a new way.
-        const [w, h] = sizeOf(own), x = own.left + w / 2, y = own.top + h / 2, carried = new Set([id]);
-        for (const end of plugs(id).flatMap(({ from, to }) => [from, to])) carried.add(split(end)[0]);
-        for (const other of carried) {
-          if (other === id) continue;
-          const it = part(other), [wide, high] = sizeOf(it), dx = it.left + wide / 2 - x, dy = it.top + high / 2 - y;
-          Object.assign(it, { left: x - dy - wide / 2, top: y + dx - high / 2 });
-          quarter(it);
-        }
-        for (const wire of now.wires) if (!wire.path.includes('$bb') && [wire.from, wire.to].some(end => carried.has(split(end)[0]))) wire.path = [];
-      });
+      return change('', () => { for (let i = 0; i < times; i++) quarterTurn(own, i === times - 1); });
     },
     /** Whether a part that is not plugged in would be after a quarter turn. */
     fitsTurned(id) {
@@ -198,13 +270,24 @@ export function createDraft(circuit) {
       return '';
     },
     /** A wire between two ends. Answers false if there is one, or if both are the same. */
-    connect(from, to, color) {
+    connect(from, to, color, points = null) {
       if (from === to || now.wires.some(wire => (wire.from === from && wire.to === to) || (wire.from === to && wire.to === from))) return false;
       return change('', () => {
         const pins = [from, to].map(end => split(end)[1]), used = now.wires.filter(({ path }) => !path.includes('$bb')).length;
         const own = pins.some(pin => /^(gnd|vss|[tb]n\b)/i.test(pin)) ? 'black' : pins.some(pin => /^(3v3|5v|vcc|vdd|vin|vbus|v\+|[tb]p\b)/i.test(pin)) ? 'red' : WIRES[used % 5];
-        now.wires.push({ from, to, color: color ?? own, path: [] });
+        now.wires.push({ from, to, color: color ?? own, path: points ? movesOf(points) : [] });
       });
+    },
+    /** Lays a wire along these points. */
+    lay(n, points) {
+      if (!now.wires[n] || points.length < 2) return false;
+      return change(`lay ${n}`, () => { now.wires[n].path = movesOf(points); });
+    },
+    /** Takes one end of a wire to another pin; the wire finds a new way. */
+    rewire(n, which, end) {
+      const own = now.wires[n], other = own?.[which === 'from' ? 'to' : 'from'];
+      if (!own || own[which] === end || other === end || now.wires.some(wire => [wire.from, wire.to].includes(end) && [wire.from, wire.to].includes(other))) return false;
+      return change('', () => { own[which] = end; own.path = []; });
     },
     cut(n) {
       if (!now.wires[n]) return false;

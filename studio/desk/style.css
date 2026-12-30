@@ -84,15 +84,19 @@ h1 { margin: 0 10px 0 2px; font-size: 13px; letter-spacing: .06em; }
 .rows b { overflow-wrap: anywhere; }
 .rows small { flex: none; max-width: 60%; font-size: 12px; color: var(--soft); text-align: right; }
 #library [aria-current=true] { box-shadow: inset 4px 0 var(--act); }
-#pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 16px; margin-bottom: 14px; }
-#pictures button { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; overflow: hidden; text-align: left; background: var(--face); border: 1px solid var(--edge); border-radius: 2px; }
-#pictures button:hover { border-color: var(--act); }
-#pictures .drawing { display: block; align-self: stretch; height: 136px; padding: 8px; color-scheme: dark; background: var(--desk); border-bottom: 1px solid var(--line); pointer-events: none; }
-#pictures .picture.bench { display: block; width: 100%; height: 100%; background: none; }
-#pictures .words { display: block; padding: 8px 12px 12px; }
-#pictures b, #pictures small { display: block; }
-#pictures b { font-size: 17px; }
-#pictures small { font-size: 12px; color: var(--soft); }
+#projects .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 16px; margin-bottom: 14px; }
+#projects button { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; overflow: hidden; text-align: left; background: var(--face); border: 1px solid var(--edge); border-radius: 2px; }
+#projects li:not(:has(.drawing)) { align-self: start; }
+#projects button:hover { border-color: var(--act); }
+#projects .drawing { display: block; align-self: stretch; height: 136px; padding: 8px; color-scheme: dark; background: var(--desk); border-bottom: 1px solid var(--line); pointer-events: none; }
+#projects .picture.bench { display: block; width: 100%; height: 100%; background: none; }
+#projects .words { display: block; padding: 8px 12px 12px; }
+#projects b, #projects small, #projects .words span { display: block; }
+#projects .words span { margin: 2px 0 6px; font-size: 13px; }
+#projects h3 { margin: 4px 0 6px; font-size: 13px; }
+#projects p { margin: -4px 0 6px; }
+#projects b { font-size: 17px; }
+#projects small { font-size: 12px; color: var(--soft); }
 #library .foot { grid-column: 1 / -1; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
 #library summary { padding: 6px 0; }
 
@@ -406,7 +410,17 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #d-pin { position: fixed; z-index: 30; max-width: 280px; padding: 3px 7px; font-size: 12px; color: var(--ink); background: var(--face); border: 1px solid var(--line); pointer-events: none; }
 #d-pin b, #d-pin span { display: block; }
 #d-pin span { color: var(--soft); }
-#circuit .rubber { fill: none; stroke: var(--brass); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
+#circuit .rubber { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+#circuit .rubber.edge { stroke: var(--brass); stroke-width: 5; opacity: .75; }
+#circuit .target { fill: none; stroke: var(--brass); stroke-width: 2.4; pointer-events: none; }
+#circuit .into { fill: none; stroke: #2fbf5b; stroke-width: 2; pointer-events: none; }
+#circuit .grip { fill: var(--brass); stroke: #1b1b1b; stroke-width: 1; pointer-events: none; }
+#d-keys { position: absolute; left: calc(var(--left) + 170px); right: calc(var(--right) + 10px); width: fit-content; margin-left: auto !important; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; margin: 0; padding: 4px 8px; font-size: 12px; color: var(--soft); background: color-mix(in srgb, var(--desk) 85%, transparent); border: 1px solid var(--line); pointer-events: none !important; }
+#d-keys kbd { margin-right: 5px; padding: 0 5px; font: inherit; color: var(--ink); background: var(--face); border: 1px solid var(--edge); border-radius: 2px; }
+body.simple:not(.drawing) #count:not([hidden]) ~ #switch { margin-left: 8px; }
+#switch { display: flex; flex: none; margin-left: auto; border: 1px solid var(--edge); border-radius: 2px; }
+#switch button { height: 28px; padding: 0 16px; font-weight: 700; color: var(--soft); background: none; border: 0; }
+#switch button[aria-pressed=true] { color: light-dark(#fff, #10181c); background: var(--act); }
 #circuit.table [data-part], #circuit.table [data-board] { cursor: move; }
 #circuit.table .lead { cursor: pointer; pointer-events: auto; }
 #circuit.table .chosen .edge { stroke: var(--brass); stroke-width: 8; opacity: 1; }
@@ -488,9 +502,9 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #library h2, #rom h2, #needs h2 { font-size: 14px; }
 #library .drop { padding: 10px 12px; border-width: 1px; }
 #library .inner { gap: 0 24px; padding: 14px 20px; }
-#pictures { gap: 8px; }
-#pictures .words { padding: 5px 8px 6px; }
-#pictures b { font-size: 13px; }
+#projects .cards { gap: 8px; }
+#projects .words { padding: 5px 8px 6px; }
+#projects b { font-size: 13px; }
 
 /* Drawing in the same frame: library or code, canvas, properties */
 .drawing { --left: 236px; --right: 236px; }
@@ -583,6 +597,9 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit, .simple.with-program #circuit { width: calc(100% - 16px); height: calc(48% - 84px); }
   #report-page { padding: 18px 16px 24px; }
   .drawing, .drawing.as-text { --left: 0px; --right: 0px; }
+  #d-keys { display: none; }
+  #switch { margin-left: 6px; }
+  #switch button { height: 44px; padding: 0 10px; }
   #d-props { display: none; left: 0; top: auto; width: auto; height: 46%; border-width: 1px 0 0; }
   .has-chosen:not(.as-text) #d-props { display: block; z-index: 2; }
   .has-chosen #d-none { display: block; }
@@ -616,10 +633,10 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   #library .inner { display: block; padding: 14px 12px 24px; }
   #library .examples { margin-top: 26px; }
   #library-shut { position: absolute; top: 8px; right: 6px; }
-  #library .drop h2 { padding-right: 76px; }
-  #pictures { grid-template-columns: 1fr 1fr; gap: 10px; }
-  #pictures .drawing { height: 108px; }
-  #pictures b { font-size: 16px; }
+  #library:has(#library-shut:not([hidden])) .inner { padding-top: 60px; }
+  #projects .cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  #projects .drawing { height: 108px; }
+  #projects b { font-size: 16px; }
   .rows li, .rows button { min-height: 44px; }
   .advanced #tools { flex-wrap: wrap; padding: 2px 8px; }
   .advanced #search { flex: 1; }
