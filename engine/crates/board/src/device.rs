@@ -8,6 +8,9 @@ use solver::{Bipolar, Diode, Mosfet};
 
 pub type ElId = usize;
 
+/// The timer of a device whose electrodes feel something new.
+pub const FELT: u32 = u32::MAX - 1;
+
 #[derive(Clone, Debug, Default)]
 pub struct Limit {
     pub amps: f64,
@@ -445,6 +448,15 @@ pub trait Device: Send {
         Vec::new()
     }
     fn passive(&self) -> bool {
+        false
+    }
+    /// Pins that measure capacitance, so that fingers on their copper are seen.
+    fn electrodes(&self) -> Vec<NodeId> {
+        Vec::new()
+    }
+    /// What fingers add at each of the electrodes, in farads. Answers whether that is news; the
+    /// part then gets the timer `FELT`.
+    fn felt(&mut self, farads: &[f64]) -> bool {
         false
     }
     fn sound(&self) -> Option<Sound<'_>> {

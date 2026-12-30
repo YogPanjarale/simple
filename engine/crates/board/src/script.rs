@@ -236,7 +236,7 @@ fn supply_nets(board: &Board) -> BTreeSet<NodeId> {
     nets.extend(rails.filter_map(|net| board.design.find(net)));
     for (part, placed) in board.design.parts.iter().zip(&board.placed) {
         let kind = placed.spec.as_ref().map_or("", |spec| spec.kind.as_str());
-        if matches!(kind, "source" | "ldo" | "battery" | "charger" | "protect") {
+        if matches!(kind, "source" | "ldo" | "battery" | "charger" | "protect" | "converter") {
             nets.extend(part.pins.iter().map(|pin| pin.node));
         }
     }
