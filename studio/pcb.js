@@ -57,7 +57,7 @@ export function drawPcb(svg, pcb, states, back, act) {
   for (const part of pcb.parts) {
     const pads = part.pads.filter(pad => (back ? pad.back : pad.front));
     if (!pads.length && part.back !== back) continue;
-    const group = draw('g', { class: 'item' }, parts);
+    const group = draw('g', { class: 'item', 'data-part': part.id }, parts);
     const touch = statesOf(part.id, states).find(({ state }) => state.kind === 'touchpads');
     for (const pad of pads) {
       const shape = draw('path', { class: 'land', d: pad.d, 'stroke-width': pad.width, ...(pad.filled ? {} : { fill: 'none' }) }, group);

@@ -1,0 +1,149 @@
+// What is open and what it does, without a word about how it looks. The page listens through `on`.
+import { createEngine } from '../engine.js';
+import { missing } from '../projects.js';
+import { supplyOf, withSupply } from '../pcb.js';
+import { applySnapshot, createView } from '../view.js';
+import { cardFiles, clockStarts, needsRom, pickBoard, pickFiles, scriptFiles } from '../wokwi.js';
+
+/** What an own project is called: its board file, or the folder of its diagram. */
+export function titleOf(files, ending, other) {
+  const path = files.find(file => file.name.endsWith(ending))?.name.split('/') ?? [];
+  return (ending.startsWith('.') ? path.at(-1)?.slice(0, -ending.length) : path.at(-2)) || other;
+}
+
+const load = name => fetch(name).then(async answer => {
+  if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status})`);
+  return { name, bytes: new Uint8Array(await answer.arrayBuffer()) };
+});
+
+/**
+ * `on.cleared()` when another board comes, `on.drawing()` when a diagram can be drawn before it runs,
+ * `on.opened(snapshot)`, `on.shown(message)` for each picture of the running board, and `on.changed()`
+ * when it runs, stops or fails. `fetchFile(name)` answers `{ name, bytes }`.
+ */
+export function createSession(worker, on, fetchFile = load) {
+  const now = {
+    view: createView(), describe: { parts: [] }, project: null, diagram: null, rom: null, given: [],
+    opening: false, open: false, running: false, problem: '', fatal: false,
+  };
+  let loaded = null, playNext = false;
+
+  function clear() {
+    Object.assign(now, { view: createView(), describe: { parts: [] }, open: false, running: false, problem: '', fatal: false });
+    on.cleared();
+  }
+  function stop(problem, fatal = false) {
+    Object.assign(now, { opening: false, running: false, problem, fatal });
+    on.changed();
+  }
+
+  const engine = createEngine(worker, {
+    opened(message) {
+      Object.assign(now, { describe: message.describe, open: true, opening: false });
+      applySnapshot(now.view, { parts: message.snapshot.parts });
+      on.opened(message.snapshot);
+      take(message);
+      for (const [id, time] of now.diagram ? clockStarts(now.diagram, new Date()) : []) act(id, 'time', time);
+      on.changed();
+      if (playNext) {
+        engine.command(undefined, 'play');
+        engine.run();
+      }
+      playNext = false;
+    },
+    snapshot: take,
+    state(message) {
+      now.running = message.running;
+      on.changed();
+    },
+    error(message) {
+      if (message.fatal) now.open = false;
+      stop(message.message, message.fatal === true);
+    },
+  });
+
+  function take(message) {
+    // Also without new text: what a USB port said a moment ago is compared by now.
+    const waiting = now.view.recent.size > 0;
+    applySnapshot(now.view, message.snapshot);
+    on.shown(message, waiting);
+  }
+
+  async function choose(project) {
+    Object.assign(now, { project, diagram: null, opening: true });
+    loaded = null;
+    playNext = false;
+    engine.drop();
+    clear();
+    on.changed();
+    try {
+      let files = project.given ?? await Promise.all(project.files.map(fetchFile));
+      // Another project may have been chosen while the files were on their way.
+      if (now.project !== project) return;
+      if (project.wokwi) {
+        const { diagram, drawing, program, problem } = pickFiles(files);
+        // The drawing is shown even when something is still missing.
+        if (diagram) {
+          now.diagram = diagram;
+          on.drawing();
+        }
+        if (problem) return stop(problem);
+        // The script may also be one of the files on the card.
+        files = [...new Set([drawing, program, ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program)])];
+      }
+      if (project.kicad) files = pickBoard(files).files;
+      const why = missing(project, now.rom);
+      if (why) return stop(why);
+      loaded = project;
+      engine.open({ id: project.id, files, rom: project.needsRom ? now.rom : null });
+    } catch (error) {
+      if (now.project === project) stop(error.message);
+    }
+  }
+
+  /** Opens what was chosen or dropped; files given before stay unless a new circuit came. */
+  function takeFiles(files) {
+    if (!files.length) return;
+    const fresh = files.some(file => file.name.split('/').pop() === 'diagram.json') || pickBoard(files);
+    now.given = fresh ? files : [...files, ...now.given.filter(old => !files.some(file => file.name === old.name))];
+    const given = now.given, board = pickBoard(given);
+    if (board) return choose({ id: 'own', name: titleOf(given, '.kicad_pcb', 'Your board'), given, kicad: true, needsRom: board.needsRom });
+    const { diagram } = pickFiles(given);
+    return choose({ id: 'own', name: titleOf(given, 'diagram.json', 'Your project'), given, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
+  }
+
+  /** A part of a diagram is operated under its name on the board. */
+  function act(id, action, value) {
+    if (now.open) engine.command(now.diagram ? now.describe.imported.names[id] : id, action, value);
+  }
+
+  function restart(play = false) {
+    if (!loaded) return;
+    playNext = play;
+    now.opening = true;
+    clear();
+    on.changed();
+    engine.reset();
+  }
+
+  return {
+    now, choose, takeFiles, act, restart,
+    run: () => engine.run(),
+    pause: () => engine.pause(),
+    canRestart: () => loaded !== null && loaded === now.project,
+    /** Text for a program; `part` has the board's own name. */
+    send(part, text) { if (now.open) engine.command(part, 'send', text); },
+    useRom(bytes) {
+      now.rom = bytes;
+      if (now.project) return choose(now.project);
+    },
+    supply: () => supplyOf(now.describe.pcb?.settings),
+    /** Opens the same board again with power at another place. */
+    power(net, volts) {
+      if (!now.open || !now.describe.pcb || !Number.isFinite(volts)) return;
+      const bytes = new TextEncoder().encode(JSON.stringify(withSupply(now.describe.pcb.settings, net, volts), null, 2));
+      now.given = [{ name: 'project.json', bytes }, ...now.project.given.filter(file => file.name.split('/').pop() !== 'project.json')];
+      return choose({ ...now.project, given: now.given });
+    },
+  };
+}

@@ -1,0 +1,90 @@
+/* How circuits look: boxes, imported drawings and KiCad boards. */
+#circuit text { fill: var(--ink); font: 11px system-ui, sans-serif; }
+#circuit .id { font-weight: 700; font-size: 13px; }
+#circuit .small { fill: var(--quiet); }
+#circuit .body { fill: var(--card); stroke: var(--ink); stroke-width: 1.2; }
+#circuit .chip .body { stroke-width: 2.5; }
+#circuit .skipped .body { stroke-dasharray: 4 3; }
+#circuit .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+#circuit .joint { fill: var(--wire); }
+#circuit .stub { stroke: var(--ink); stroke-width: 1.5; }
+#circuit .lamp { stroke: var(--ink); stroke-width: 1; fill: transparent; }
+#circuit .control { cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#circuit .control .body { stroke: var(--accent); stroke-width: 2.5; }
+#circuit .control.down .body { fill: color-mix(in srgb, var(--accent) 35%, var(--card)); }
+#circuit .control:focus { outline: none; }
+#circuit .control:focus-visible .body { stroke-width: 5; }
+
+/* An imported drawing: the bench stays light in both themes, as dark wires lie on it. */
+#circuit.bench { max-width: 100%; max-height: 74vh; border-radius: 8px; background: light-dark(#f5f3ec, #c9ccd1); }
+.bench .breadboard { fill: #fffdf7; stroke: #c9c3b4; }
+.bench .holes { stroke: #3d3b36; stroke-width: 2.6; stroke-linecap: square; fill: none; }
+.bench .holes.rim { stroke: #d3cdbd; stroke-width: 4.4; }
+#circuit.bench .mark { fill: #8f897a; }
+#circuit.bench .sign { stroke: none; font-weight: 700; }
+#circuit.bench .sign.plus { fill: #d94a43; }
+#circuit.bench .sign.minus { fill: #3f6fd1; }
+.bench .plus { stroke: #d94a43; stroke-width: 1; }
+.bench .minus { stroke: #3f6fd1; stroke-width: 1; }
+.bench .pcb { fill: #1d2125; stroke: #08090a; }
+.bench .pcb.pico { fill: #1d7a41; stroke: #0f4a26; }
+.bench .pcb.lcd { fill: #1d6b3a; stroke: #0f4022; }
+.bench .pcb.red { fill: #96271f; stroke: #5f1712; }
+.bench canvas { width: 100%; height: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; object-fit: contain; }
+.bench .pcb.blue { fill: #1b4a9c; stroke: #10306a; }
+.bench .pad { fill: #e3c26a; stroke: #7f6a2c; stroke-width: .6; }
+.bench .leg { fill: none; stroke: #a3a9af; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bench .leg.wide { stroke-width: 3.4; stroke-linecap: butt; }
+.bench .case { fill: #3a424b; stroke: #20262c; stroke-width: 1; }
+.bench .knob { fill: #2c3136; stroke: #0b0d0f; stroke-width: 1; }
+.bench .cap { stroke: #15181c; stroke-width: .8; }
+.bench .glow { filter: blur(5px); pointer-events: none; }
+.bench .absent { opacity: .4; }
+.bench .blank { fill: #ece8dc; stroke: #6d6a62; stroke-dasharray: 4 3; }
+#circuit.bench text { font-size: 6px; fill: #eef1f3; }
+#circuit.bench .pin { font-size: 4.8px; }
+#circuit.bench .tight { font-size: 4px; }
+#circuit.bench .print { font-weight: 600; fill: #4a5057; }
+#circuit.bench .dark { fill: #3d3b35; }
+#circuit.bench .name { font-size: 9px; fill: #1d2129; }
+#circuit.bench .label { font-size: 13px; fill: #1d2129; }
+#circuit.bench .key { font-size: 9px; font-weight: 700; fill: #fff; }
+#circuit.bench .sound { font-size: 8px; }
+/* Wires lie over the parts. While the board runs, a hand reaches through them. */
+.bench.running .lead { pointer-events: none; }
+.bench .lead path { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.bench .lead .edge { stroke: #fffdf7; stroke-width: 4.4; opacity: .85; }
+.bench .case.metal { fill: url(#metal); stroke: #757c83; }
+.bench .control.down .case { fill: #56616c; }
+.bench .case.keyface.digit { fill: #2f62b8; }
+.bench .case.keyface.letter { fill: #b8362f; }
+.bench .case.keyface.sign { fill: #5b6168; }
+.bench .control.down .case.keyface { fill: #15181c; transform: translateY(1px); }
+#circuit.bench .legend { font-size: 18px; font-weight: 700; fill: #fff; pointer-events: none; }
+.bench .control:hover .case { stroke: #0b62c4; stroke-width: 1.8; }
+#circuit.bench .control:focus-visible .case { stroke: #0b62c4; stroke-width: 3; }
+
+/* A KiCad board, in millimetres. */
+#circuit.kicad { max-width: 100%; max-height: 80vh; }
+.kicad .mask { fill: #14532d; }
+.kicad .plane { fill: #1a6338; stroke: none; }
+.kicad .track { fill: none; stroke: #2c8a50; stroke-linecap: round; stroke-linejoin: round; }
+.kicad .rim { fill: none; stroke: #d9c27a; stroke-width: .25; }
+.kicad .drills circle { fill: #10151a; pointer-events: none; }
+.kicad .land { fill: #d9b75c; stroke: #d9b75c; stroke-linecap: round; stroke-linejoin: round; }
+.kicad .skin { cursor: pointer; touch-action: none; }
+.kicad .skin:hover { fill: #f2d98a; }
+.kicad .skin.down { fill: #6fb4ff; stroke: #6fb4ff; }
+.kicad .skin:focus { outline: none; }
+.kicad .skin:focus-visible { stroke: #8fc7ff; }
+.kicad .outline { fill: #0c0f12; fill-opacity: .35; stroke: #e9efe9; stroke-width: .12; }
+.kicad .outline.glass { fill: #07090c; fill-opacity: .95; }
+.kicad .lit { fill: #beebff; pointer-events: none; }
+.kicad .shine { fill: transparent; filter: blur(.8px); pointer-events: none; }
+.kicad .lens { fill: #d9dcd6; stroke: #5d646b; stroke-width: .1; }
+.kicad .cap { fill: #c9d1d9; stroke: #15181c; stroke-width: .15; }
+.kicad .mark { stroke: #15181c; stroke-width: .3; stroke-linecap: round; }
+.kicad .control:hover .outline { stroke: #8fc7ff; stroke-width: .3; }
+.kicad .control.down .cap { fill: #6fb4ff; }
+#circuit.kicad .control:focus-visible .outline { stroke: #8fc7ff; stroke-width: .5; }
+#circuit.kicad text { font: inherit; fill: #f3f6f2; pointer-events: none; }
