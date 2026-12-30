@@ -1,6 +1,8 @@
 //! Rules that choose a part model, and the basic electrical models.
 
 mod a4988;
+mod acs712;
+mod adxl345;
 mod basic;
 mod bh1750;
 mod bipolar;
@@ -8,8 +10,11 @@ mod bmp280;
 mod breakout;
 mod buffers;
 mod charge;
+mod compass;
 mod contacts;
 mod converters;
+mod dac;
+mod dcs;
 mod dht;
 mod display;
 mod dpdt;
@@ -36,21 +41,27 @@ mod motor;
 mod mpu6050;
 mod onewire;
 mod pca9685;
+mod pcd8544;
 mod power;
+mod rail;
 mod rgb;
+mod rtc;
 mod sd;
 mod sensor;
 mod servo;
 mod sonar;
 pub mod sound;
 mod spi;
+mod st77xx;
 mod st7920;
 mod stepper;
 mod terminal;
+mod thermocouple;
 mod tm1637;
 mod tmc2209;
 mod transceiver;
 mod translators;
+mod wires;
 
 use crate::design::Part;
 use crate::device::Device;
@@ -352,7 +363,15 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| pca9685::make(spec, part))
         .or_else(|| motor::make(spec, part))
         .or_else(|| hbridge::make(spec, part))
+        .or_else(|| st77xx::make(spec, part))
+        .or_else(|| pcd8544::make(spec, part))
         .or_else(|| bipolar::make(spec, part))
+        .or_else(|| rtc::make(spec, part))
+        .or_else(|| dac::make(spec, part))
+        .or_else(|| acs712::make(spec, part))
+        .or_else(|| thermocouple::make(spec, part))
+        .or_else(|| compass::make(spec, part))
+        .or_else(|| adxl345::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }
