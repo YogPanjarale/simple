@@ -786,3 +786,49 @@ fn a_remote_without_wires_reaches_the_receiver_and_a_scale_has_its_range() {
     assert_eq!(states["eye"]["command"], 168);
     assert_eq!(states["scale"]["load"], 5.0);
 }
+
+/// The Studio's example "Colour display": an ESP-IDF program that sends its pixels with DMA at
+/// 40 MHz, studio/projects/colour/main.c.
+#[test]
+fn a_program_draws_on_the_colour_display() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../studio/projects/colour");
+    let diagram = std::fs::read_to_string(format!("{folder}/diagram.json")).unwrap();
+    let imported = to_board(&wokwi(&diagram).unwrap()).unwrap();
+    assert!(imported.missing.is_empty());
+    let mut session = open(&imported);
+    let program = std::fs::read(format!("{folder}/colour.bin")).unwrap();
+    session.board.load("esp", &elf::raw(&program, 0)).unwrap();
+    for _ in 0..30 {
+        session.run(0.05).unwrap();
+        if shown(&session).contains("drawn") {
+            break;
+        }
+    }
+    assert!(shown(&session).contains("drawn"), "{}", shown(&session));
+    // A point of the picture as the program counts it, landscape: on the upright glass of the
+    // model it is the module turned a quarter, with its pins at the left.
+    let at = |session: &Session, x: usize, y: usize| -> [u8; 3] {
+        let picture = session.picture(&imported.names["tft"]).unwrap();
+        let start = ((319 - x) * 240 + y) * 3;
+        picture.rgb[start..start + 3].try_into().unwrap()
+    };
+    assert_eq!(at(&session, 5, 5), [0, 0, 121], "the background");
+    assert_eq!(at(&session, 60, 45), [255, 0, 0]);
+    assert_eq!(at(&session, 160, 45), [0, 255, 0]);
+    assert_eq!(at(&session, 260, 45), [0, 0, 255]);
+    assert_eq!(at(&session, 20, 100), [0, 0, 255], "the gradient starts blue");
+    assert_eq!(at(&session, 299, 119), [255, 0, 0], "and ends red");
+    let middle = at(&session, 160, 100);
+    assert!(middle[0] > 100 && middle[1] == 0 && middle[2] > 100, "{middle:?}");
+    assert_eq!(at(&session, 20, 140), [255, 255, 255]);
+    // The ball is somewhere in its field, and a little later somewhere else.
+    let ball = |session: &Session| {
+        let mut field = (22..298).flat_map(|x| (142..218).map(move |y| (x, y)));
+        field.find(|&(x, y)| at(session, x, y) == [255, 255, 0])
+    };
+    session.run(0.02).unwrap();
+    let first = ball(&session).expect("a ball");
+    session.run(0.11).unwrap();
+    let later = ball(&session).expect("a ball");
+    assert_ne!(first, later);
+}
