@@ -154,6 +154,73 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
             &["AD0"],
             &["INT"],
         ],
+        "simple-tca9548a" => &[
+            &["VIN"],
+            &["GND"],
+            &["SDA"],
+            &["SCL"],
+            &["RST"],
+            &["A0"],
+            &["A1"],
+            &["A2"],
+            &["SD0"],
+            &["SC0"],
+            &["SD1"],
+            &["SC1"],
+            &["SD2"],
+            &["SC2"],
+            &["SD3"],
+            &["SC3"],
+            &["SD4"],
+            &["SC4"],
+            &["SD5"],
+            &["SC5"],
+            &["SD6"],
+            &["SC6"],
+            &["SD7"],
+            &["SC7"],
+        ],
+        "simple-vl53l0x" => &[&["VIN"], &["GND"], &["SCL"], &["SDA"], &["GPIO1"], &["XSHUT"]],
+        "simple-pcm5102" => &[
+            &["SCK"],
+            &["BCK"],
+            &["DIN"],
+            &["LCK"],
+            &["GND", "GND.2"],
+            &["VIN"],
+            &["LOUT"],
+            &["ROUT"],
+        ],
+        "simple-inmp441" => &[&["L/R"], &["WS"], &["SCK"], &["SD"], &["VDD"], &["GND"]],
+        "simple-dfplayer" => &[
+            &["VCC"],
+            &["RX"],
+            &["TX"],
+            &["DAC_R"],
+            &["DAC_L"],
+            &["SPK2"],
+            &["GND", "GND.2"],
+            &["SPK1"],
+            &["IO1"],
+            &["IO2"],
+            &["ADKEY1"],
+            &["ADKEY2"],
+            &["USB+"],
+            &["USB-"],
+            &["BUSY"],
+        ],
+        "simple-max98357a" => &[
+            &["LRC"],
+            &["BCLK"],
+            &["DIN"],
+            &["GAIN"],
+            &["SD"],
+            &["GND"],
+            &["VIN"],
+            &["OUT+"],
+            &["OUT-"],
+        ],
+        "simple-speaker" => &[&["1"], &["2"]],
         "wokwi-ds1307" => &[&["GND"], &["5V"], &["SDA"], &["SCL"], &["SQW"]],
         "wokwi-gas-sensor" | "wokwi-flame-sensor" | "wokwi-small-sound-sensor" | "wokwi-big-sound-sensor" => {
             &[&["VCC"], &["GND"], &["DOUT"], &["AOUT"]]
@@ -646,6 +713,47 @@ impl Translation<'_> {
                     }
                 }
                 self.write(&name, "74HC595", "74xx:74HC595", &pins, json!({"kind": "hc595"}));
+            }
+            // Parts of our own, as the small boards that are sold: the names of their pins are
+            // those of the models.
+            "simple-tca9548a" | "simple-vl53l0x" | "simple-pcm5102" | "simple-inmp441" | "simple-dfplayer"
+            | "simple-max98357a" | "simple-speaker" => {
+                let (value, settings) = match part.kind.trim_start_matches("simple-") {
+                    "tca9548a" => (
+                        "TCA9548A",
+                        json!({"kind": "i2cswitch", "ron": "7.7", "pullup": DISPLAY_PULL}),
+                    ),
+                    "vl53l0x" => (
+                        "VL53L0X",
+                        json!({"kind": "vl53l0x", "regulator": "3.3", "pullup": DISPLAY_PULL}),
+                    ),
+                    "pcm5102" => (
+                        "PCM5102A",
+                        json!({"kind": "pcm5102", "module": "1", "min": "3.3", "max": "5.5"}),
+                    ),
+                    "inmp441" => ("INMP441", json!({"kind": "inmp441"})),
+                    "dfplayer" => ("DFPlayer-Mini", json!({"kind": "dfplayer"})),
+                    "max98357a" => ("MAX98357A", json!({"kind": "max98357a", "pullup": "1M"})),
+                    _ => ("speaker", json!({"kind": "speaker", "ohm": "8", "w": "3"})),
+                };
+                let groups = self::pins(&part.kind).expect("listed above");
+                let pins: Vec<_> = groups
+                    .iter()
+                    .map(|group| (group[0], self.net(part, group[0])))
+                    .collect();
+                self.write(&name, value, &format!("Module:{value}"), &pins, settings);
+                match part.kind.as_str() {
+                    "simple-vl53l0x" => self.starts_at(part, "distance", "distance"),
+                    "simple-inmp441" => {
+                        self.starts_at(part, "spl", "spl");
+                        self.starts_at(part, "hz", "hz");
+                    }
+                    _ => {}
+                }
+                if ["simple-tca9548a", "simple-vl53l0x"].contains(&part.kind.as_str()) {
+                    let text = format!("with the {DISPLAY_PULL} pull-up resistors of the usual module");
+                    self.note(part, &text);
+                }
             }
             "wokwi-mpu6050" => {
                 let pins = ["VCC", "GND", "SCL", "SDA", "AD0", "INT"].map(|pin| (pin, self.net(part, pin)));

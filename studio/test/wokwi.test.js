@@ -474,3 +474,22 @@ test('more boards: pins on the board, drawn, and the Pico W needs the boot ROM t
   assert.equal(needsRom({ parts: [{ type: 'board-pi-pico-w' }] }), true);
   assert.equal(needsRom({ parts: [{ type: 'board-xiao-esp32-c3' }] }), false);
 }));
+
+test('the boards of our own list: pins inside the outline, sliders, and what they show', () => withDocument(() => {
+  const shows = {
+    'simple-tca9548a': [{ channels: 5 }, 'ch 0 2'], 'simple-vl53l0x': [{ awake: true, distance: 351.4 }, '351 mm'],
+    'simple-pcm5102': [{ on: true, rate: 44100 }, '44.1 kHz'], 'simple-inmp441': [{ mode: 'normal' }, 'on'],
+    'simple-dfplayer': [{ state: 'playing', hz: 440 }, '440 Hz'], 'simple-max98357a': [{ on: true, rate: 16000 }, '16.0 kHz'],
+    'simple-speaker': [{ hz: 440.2 }, '440 Hz'],
+  };
+  for (const part of lay(Object.keys(shows).map((type, i) => ({ id: `p${i}`, type })))) {
+    assert.ok(Object.values(part.pins).every(([x, y]) => x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1]), part.type);
+    const g = element('g'), update = SHAPES[part.shape](part, g), [state, text] = shows[part.type];
+    update({ state: {} });
+    assert.ok(!all(g).some(e => /undefined|NaN/.test(e.textContent)), part.type);
+    update({ state });
+    assert.ok(all(g).some(e => e.textContent === text), part.type);
+  }
+  const diagram = readDiagram(JSON.stringify({ connections: [], parts: [{ id: 'd', type: 'simple-vl53l0x', attrs: { distance: '350' } }, { id: 'm', type: 'simple-inmp441' }] }));
+  assert.deepEqual(drawBench(element('svg'), diagram, () => {}).sliders.map(s => `${s.do} ${s.value}`), ['distance 350', 'spl 60', 'hz 1000']);
+}));

@@ -247,6 +247,10 @@ impl Device for Max98357 {
         let resistor = |build: &mut Build, a, b, ohms| build.add(ElementDef::Resistor { a, b, ohms });
         // SD_MODE is pulled down inside.
         resistor(build, self.shutdown, ground, 100e3);
+        // The usual board pulls it up so far that both channels are mixed.
+        if let Some(ohms) = self.spec.opt("pullup") {
+            resistor(build, self.shutdown, supply, ohms);
+        }
         resistor(build, self.gain, ground, 2.0 * GAIN_HOLD);
         resistor(build, self.gain, supply, 2.0 * GAIN_HOLD);
         self.current = build.add(ElementDef::Current {

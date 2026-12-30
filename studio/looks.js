@@ -277,6 +277,30 @@ function pixel(g, x, y) {
 const SHORT = { ADC_VREF: 'VREF', '3V3_EN': 'EN' };
 const BANDS = ['#1b1b1b', '#7a4a21', '#d12f2f', '#ea8a1d', '#f1d32b', '#2f9e44', '#2f62d9', '#8a4fd3', '#8d8d8d', '#f4f4f4'];
 
+/** The pads of a small board with their names: below or above them, beside them towards the middle. */
+function pads(part, g, names) {
+  const [w, h] = part.size;
+  for (const [name, [x, y]] of Object.entries(part.pins)) {
+    draw('circle', { class: 'pad', cx: x, cy: y, r: 2.8 }, g);
+    draw('circle', { cx: x, cy: y, r: 1.3, fill: '#b9bfc4' }, g);
+    const text = name.replace(/\.\d$/, ''), light = { fill: '#e8ecf0' };
+    if (names === 'above') { if (y > h / 2) words(g, x, y - 4.6, text, text.length > 4 ? 2.6 : 3.2, light); }
+    else if (names === 'inside') words(g, x, y < h / 2 ? y + 7.2 : y - 4.6, text, 3.6, light);
+    else words(g, x < w / 2 ? x + 4.4 : x - 4.4, y + 1.4, text, names === 'small' ? 3.4 : 4.2, { ...light, 'text-anchor': x < w / 2 ? 'start' : 'end' });
+  }
+}
+function plate(part, g, fill, names) {
+  const [width, height] = part.size;
+  draw('rect', { width, height, rx: 3, fill, stroke: '#0c0e10', 'stroke-width': 0.6 }, g);
+  pads(part, g, names);
+}
+/** Small light text for what a part does now. */
+function reading(g, x, y) {
+  const text = words(g, x, y, '', 5);
+  text.style.fill = '#beebff';
+  return text;
+}
+
 /** Three colour rings of a resistor: two digits and the number of zeros. */
 export function bands(value) {
   const [, number, factor] = String(value ?? '1000').match(/^\s*([\d.]+)\s*([kM]?)/) ?? [];
@@ -1212,6 +1236,86 @@ export const SHAPES = {
     words(g, w / 2, h - 5, 'GY-521', 5.5, { fill: '#e8ecf0' });
     const note = draw('text', { class: 'sound', x: 34, y: 57, 'text-anchor': 'middle' }, g);
     return ({ state }) => { note.textContent = state.asleep ? 'asleep' : ''; };
+  },
+  mux(part, g) {
+    const [w, h] = part.size;
+    plate(part, g, '#2b1b4d');
+    chip(g, w / 2, 62, 18, 30, 'TCA9548A', 2);
+    small(g, [[8, 8, 'c'], [12.4, 8, 'r'], [8, 26, 'r'], [12.4, 26, 'r']]);
+    const note = reading(g, w / 2, 98);
+    return ({ state }) => {
+      const on = [0, 1, 2, 3, 4, 5, 6, 7].filter(n => (state.channels ?? 0) >> n & 1);
+      note.textContent = on.length ? `ch ${on.join(' ')}` : '';
+    };
+  },
+  laser(part, g) {
+    const [w] = part.size;
+    plate(part, g, '#3a1f56', 'above');
+    // The sensor: two windows, one for the light that goes out and one for what comes back.
+    box(g, w / 2 - 8.3, 6, 16.6, 9, { rx: 0.8, fill: '#17191c', stroke: '#3b4045', 'stroke-width': 0.5 });
+    for (const [x, r] of [[-4.6, 1.3], [4, 2]]) draw('circle', { cx: w / 2 + x, cy: 10.5, r, fill: '#3b2230', stroke: '#6b5560', 'stroke-width': 0.4 }, g);
+    for (const cx of [7, w - 7]) draw('circle', { cx, cy: 9, r: 3.8, fill: '#0d0f11', stroke: '#cdb06a', 'stroke-width': 1.2 }, g);
+    small(g, [[5.4, 2.4, 'c'], [19.6, 2.4, 'r']]);
+    const note = reading(g, w / 2, 22);
+    return ({ state }) => { note.textContent = state.awake === false ? 'off' : state.distance === undefined ? '' : `${Math.round(state.distance)} mm`; };
+  },
+  dac(part, g) {
+    const [w] = part.size;
+    plate(part, g, '#2b1b4d', 'inside');
+    chip(g, 66, 33, 17, 25, 'PCM5102', 2);
+    // The socket for headphones stands over the edge.
+    box(g, w - 22, 20, 24, 26, { rx: 1.5, fill: 'url(#round)', stroke: '#0c0e10', 'stroke-width': 0.6 });
+    box(g, w + 2, 26.5, 5, 13, { rx: 1, fill: '#101214' });
+    small(g, [[4, 6, 'c'], [4, 9, 'c'], [8.5, 6, 'r'], [8.5, 9, 'c']]);
+    const note = reading(g, 27, 45);
+    return ({ state }) => { note.textContent = state.on ? `${(state.rate / 1000).toFixed(1)} kHz` : ''; };
+  },
+  microphone(part, g) {
+    const [w, h] = part.size;
+    draw('circle', { cx: w / 2, cy: h / 2, r: w / 2, fill: '#2b1b4d' }, g);
+    pads(part, g, 'inside');
+    // The case with its hole.
+    box(g, w / 2 - 7, h / 2 - 9, 14, 18, { rx: 1, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 });
+    draw('circle', { cx: w / 2, cy: h / 2 - 4, r: 1.4, fill: '#0d0f11' }, g);
+    const note = reading(g, w / 2, h / 2 + 5);
+    return ({ state }) => { note.textContent = state.mode === 'normal' ? 'on' : ''; };
+  },
+  player(part, g) {
+    const [w, h] = part.size;
+    plate(part, g, '#17324f', 'small');
+    // The slot for the card, and the chip behind it.
+    box(g, 22, h - 45, 30, 43, { rx: 1.5, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.8 });
+    draw('path', { d: `M26 ${h - 6}h22`, stroke: '#7c838a', 'stroke-width': 1 }, g);
+    words(g, 37, h - 20, 'TF CARD', 5, { fill: '#3b4045' });
+    chip(g, w / 2, 17, 25, 15, 'MP3', 2);
+    const lamp = draw('circle', { cx: w / 2 + 19, cy: 5, r: 1.8, fill: '#39434d' }, g), note = words(g, 37, h - 30, '', 5, { fill: '#17324f' });
+    return ({ state }) => {
+      lamp.setAttribute('fill', state.state === 'playing' ? '#4aa3ff' : '#39434d');
+      note.textContent = state.state === 'playing' ? `${Math.round(state.hz)} Hz` : state.state ?? '';
+    };
+  },
+  amplifier(part, g) {
+    const [w] = part.size;
+    plate(part, g, '#20314a', 'above');
+    // The screw terminal for the speaker.
+    box(g, w / 2 - 14, 0, 28, 20, { rx: 1, fill: '#2f7a4f', stroke: '#1d4f33', 'stroke-width': 0.6 });
+    for (const x of [31.2, 40.8]) draw('circle', { cx: x, cy: 6, r: 3.4, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 }, g);
+    words(g, 31.2, 17, '+', 6, { fill: '#e8ecf0' });
+    words(g, 40.8, 17, '-', 6, { fill: '#e8ecf0' });
+    chip(g, w / 2, 35, 12, 12, 'MAX98357');
+    small(g, [[4, 8, 'c'], [15, 8, 'c'], [4, 11, 'r']]);
+    const note = reading(g, w / 2, 27);
+    return ({ state }) => { note.textContent = state.on ? `${(state.rate / 1000).toFixed(1)} kHz` : ''; };
+  },
+  speaker(part, g) {
+    draw('path', { class: 'leg', d: 'M55.2 112V128M64.8 112V128' }, g);
+    draw('circle', { cx: 60, cy: 58, r: 57, fill: 'url(#metal)', stroke: '#565d64', 'stroke-width': 1.2 }, g);
+    draw('circle', { cx: 60, cy: 58, r: 50, fill: '#24282c', stroke: '#0c0e10', 'stroke-width': 1.5 }, g);
+    draw('circle', { cx: 60, cy: 58, r: 42, fill: 'url(#round)', stroke: '#3b4045', 'stroke-width': 1 }, g);
+    draw('circle', { cx: 60, cy: 58, r: 17, fill: '#30353a', stroke: '#4a5057', 'stroke-width': 1 }, g);
+    box(g, 48, 108, 24, 8, { rx: 1, fill: '#8a6b3d' });
+    const note = draw('text', { class: 'sound', x: 60, y: 90, 'text-anchor': 'middle' }, g);
+    return ({ state }) => { note.textContent = state.hz > 0 ? `${Math.round(state.hz)} Hz` : ''; };
   },
   rtc(part, g) {
     const [w, h] = part.size;
