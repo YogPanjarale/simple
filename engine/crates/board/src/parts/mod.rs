@@ -64,6 +64,7 @@ mod st77xx;
 mod st7920;
 mod stepper;
 mod switching;
+mod tca9548a;
 mod terminal;
 mod thermocouple;
 mod timer555;
@@ -374,6 +375,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| bh1750::make(spec, part))
         .or_else(|| mcp3x0x::make(spec, part))
         .or_else(|| pca9685::make(spec, part))
+        .or_else(|| tca9548a::make(spec, part))
         .or_else(|| motor::make(spec, part))
         .or_else(|| hbridge::make(spec, part))
         .or_else(|| st77xx::make(spec, part))
