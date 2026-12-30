@@ -3,6 +3,7 @@
 mod a4988;
 mod basic;
 mod bh1750;
+mod bipolar;
 mod bmp280;
 mod breakout;
 mod charge;
@@ -16,6 +17,7 @@ mod encoder;
 mod expander;
 mod fan;
 mod fat;
+mod hbridge;
 mod hc165;
 mod heat;
 mod humidity;
@@ -29,6 +31,7 @@ mod lcd;
 mod logic;
 mod max7219;
 mod mcp3x0x;
+mod motor;
 mod mpu6050;
 mod onewire;
 mod pca9685;
@@ -343,6 +346,9 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| bh1750::make(spec, part))
         .or_else(|| mcp3x0x::make(spec, part))
         .or_else(|| pca9685::make(spec, part))
+        .or_else(|| motor::make(spec, part))
+        .or_else(|| hbridge::make(spec, part))
+        .or_else(|| bipolar::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

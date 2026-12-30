@@ -154,8 +154,10 @@ pub(crate) fn audit(board: &mut Board) {
             continue;
         }
         let volts = board.volts(input.node) - board.volts(input.gnd);
-        let Levels::Supply(low, high) = input.levels;
-        let (low, high) = (low * supply, high * supply);
+        let (low, high) = match input.levels {
+            Levels::Supply(low, high) => (low * supply, high * supply),
+            Levels::Volts(low, high) => (low, high),
+        };
         let wrong = (volts > low + 0.02 && volts < high - 0.02).then_some(volts);
         if board.audit.persists(format!("weak-level:{index}"), wrong, 3, now) {
             let part = &board.design.parts[input.part].id;

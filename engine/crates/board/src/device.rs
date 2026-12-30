@@ -37,6 +37,8 @@ pub struct SupplyLimit {
 #[derive(Clone, Copy, Debug)]
 pub enum Levels {
     Supply(f64, f64),
+    /// Highest voltage that reads low and lowest that reads high, whatever the supply.
+    Volts(f64, f64),
 }
 
 #[derive(Clone, Debug)]
