@@ -56,8 +56,9 @@ h1 { margin-right: 6px; font-size: 17px; letter-spacing: .02em; }
 #name { overflow: hidden; text-overflow: ellipsis; }
 .menu { position: absolute; top: 42px; left: 0; z-index: 12; width: min(350px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); overflow: auto; padding: 6px; background: var(--face); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 10px 30px #0005; }
 .view .menu { left: auto; right: 0; }
-.menu button { display: block; width: 100%; padding: 8px 10px; text-align: left; background: none; border: 0; border-radius: 5px; }
-.menu button:hover { background: var(--bg); }
+.menu button, .menu a { display: block; width: 100%; padding: 8px 10px; text-align: left; background: none; border: 0; border-radius: 5px; }
+.menu a { color: inherit; text-decoration: none; }
+.menu button:hover, .menu a:hover { background: var(--bg); }
 .menu b, .menu small { display: block; }
 .menu small { font-size: 14px; color: var(--soft); }
 .menu [aria-current=true], .menu [aria-checked=true] { box-shadow: inset 4px 0 var(--act); background: var(--bg); }
@@ -474,3 +475,17 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .advanced #dock .pane { height: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* The help page */
+.help { display: block; height: auto; font-size: 16px; line-height: 1.5; }
+.help main { display: block; max-width: 760px; margin: 0 auto; padding: 24px 24px 60px; }
+.help .top a { margin-left: auto; }
+.help h2 { margin: 34px 0 8px; font-size: 20px; }
+.help h2.first { margin-top: 0; font-size: 28px; }
+.help p, .help li { margin: 8px 0; }
+.help ul { padding-left: 22px; list-style: disc; }
+.help ol { padding-left: 22px; list-style: decimal; }
+.help nav { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 18px 0; }
+.help .scroll { overflow-x: auto; }
+.help th, .help td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.help kbd { padding: 1px 6px; font: 13px var(--mono); border: 1px solid var(--edge); border-radius: 4px; }

@@ -657,7 +657,7 @@ function setMode(mode) {
   body.classList.toggle('simple', mode === 'simple');
   body.classList.toggle('advanced', mode === 'advanced');
   $('mode').textContent = mode === 'simple' ? 'Simple' : 'Advanced';
-  for (const choice of $('views').children) choice.setAttribute('aria-checked', choice.dataset.mode === mode);
+  for (const choice of $('views').querySelectorAll('[data-mode]')) choice.setAttribute('aria-checked', choice.dataset.mode === mode);
   follow();
   words();
 }
@@ -716,7 +716,7 @@ $('blank').addEventListener('click', async () => {
   changed();
 });
 const start = createStart({ $, make, session, body, before: () => { back = false; edited = false; draw.close(); } });
-for (const choice of $('views').children) choice.addEventListener('click', () => { choose(choice.dataset.mode); viewMenu.shut(); });
+for (const choice of $('views').querySelectorAll('[data-mode]')) choice.addEventListener('click', () => { choose(choice.dataset.mode); viewMenu.shut(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });
 

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Help - SIMPLE</title>
+  <link rel="icon" href="../icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="help">
+<header class="top"><h1>SIMPLE</h1><a href="./">To the circuit</a></header>
+<main>
+  <h2 class="first">Help</h2>
+  <p>SIMPLE runs the finished program of your microcontroller on a simulated circuit and says what is wrong with it. All of it happens on your computer; your files are not sent anywhere.</p>
+  <nav aria-label="On this page"><a href="#begin">First steps</a> <a href="#own">Your own project</a> <a href="#pico">Pico and Python</a> <a href="#draw">Draw a circuit</a> <a href="#findings">Findings</a> <a href="#measure">Measure</a> <a href="#keys">Keys</a> <a href="#trust">What to trust</a></nav>
+
+  <h2 id="begin">First steps</h2>
+  <ol>
+    <li>Open an example: choose the project's name at the top left. "Find the mistake" is a good one.</li>
+    <li>Press <b class="ui">Run</b>. Press the buttons of the circuit and turn its knobs with the pointer.</li>
+    <li>If something is wrong, a mark appears on the part. Choose it to see why, and what to do.</li>
+    <li>Change a value there, and the circuit runs again from the start.</li>
+  </ol>
+  <p><b class="ui">Restart</b> begins again at zero. The menu at the top right changes between <b class="ui">Simple</b> and <b class="ui">Advanced</b>, which also lists all parts with their values.</p>
+
+  <h2 id="own">Your own project</h2>
+  <p>Drop its folder on the page. SIMPLE needs two things and tells you if one is missing:</p>
+  <ul>
+    <li><b>The circuit:</b> <code>.kicad_pcb</code> from KiCad, <code>diagram.json</code> from Wokwi, or one that you drew here.</li>
+    <li><b>The finished program:</b> <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>. SIMPLE does not compile. In the Arduino IDE it is Sketch, Export Compiled Binary.</li>
+  </ul>
+  <p>What you opened last stands in the start menu, in this browser only.</p>
+
+  <h2 id="pico">Pico and Python</h2>
+  <p>A Raspberry Pi Pico needs its start file once. It may not be passed on here, so the page shows where Raspberry Pi offers it. Your browser then keeps it.</p>
+  <p>A Pico also runs <code>.py</code> files. Bring MicroPython for the Pico once, as a <code>.uf2</code> file. <b class="ui">Python</b> opens the program; <b class="ui">Save and run</b> puts it on the Pico and starts it. Other boards need a compiled program.</p>
+
+  <h2 id="draw">Draw a circuit</h2>
+  <p><b class="ui">Draw a new circuit</b> is in the start menu; <b class="ui">Change the circuit</b> stands below an open one.</p>
+  <ul>
+    <li>Click a part in the list to place it, or drag it. On a breadboard it is plugged in.</li>
+    <li>Drag from pin to pin for a wire.</li>
+    <li><b class="ui">As text</b> shows the same circuit as short lines that you can write yourself.</li>
+    <li><b class="ui">Save as file</b> gives a <code>.simple</code> file to keep or to share. Drawings also stay in this browser, the last 30.</li>
+  </ul>
+  <p>Boards from KiCad are drawn in KiCad. Here only the values of their parts can be changed.</p>
+
+  <h2 id="findings">Findings</h2>
+  <div class="scroll"><table>
+    <tr><th>It says</th><th>What it often is</th></tr>
+    <tr><td>Too much current through a part</td><td>An LED without a resistor, or with one that is too small.</td></tr>
+    <tr><td>Too much voltage on a pin</td><td>A 5 V part speaks to a 3.3 V chip. A level shifter or two resistors go between them.</td></tr>
+    <tr><td>The supply is too low</td><td>It is too weak, for another voltage, or not connected.</td></tr>
+    <tr><td>Neither high nor low</td><td>Two outputs on one wire, or a pull-up that is too weak.</td></tr>
+    <tr><td>The I2C lines have no pull-ups</td><td>Each of the two lines needs a resistor to the supply, often 4.7 kohm.</td></tr>
+    <tr><td>A part is not known</td><td>Its pins are left open. If it works like a known part, choose that one.</td></tr>
+    <tr><td>The Python program stopped</td><td>An error in the line that is named.</td></tr>
+  </table></div>
+  <p><b class="ui">Report</b> puts a run on one page, with what was checked and what was not. You can save it as a PDF.</p>
+
+  <h2 id="measure">Measure</h2>
+  <p>Open <b class="ui">Measure</b> and put a probe on a pin or a wire. Probes only listen; they do not change the circuit.</p>
+  <ul>
+    <li><b class="ui">Oscilloscope</b>: the volts of up to four wires over time. "Steady at" holds the picture at an edge.</li>
+    <li><b class="ui">Logic</b>: up to eight wires as high and low. <b class="ui">Save as VCD</b> gives a file for other programs.</li>
+    <li><b class="ui">Bus</b>: what is said on I2C, SPI, 1-Wire, CAN or a serial line, message by message, and who does not answer. For CAN, listen on the wire from the transceiver to the chip.</li>
+  </ul>
+  <p><b class="ui">The program says</b> shows the serial text, and sends a line to the program.</p>
+
+  <h2 id="keys">Keys</h2>
+  <div class="scroll"><table>
+    <tr><th>Key</th><th>What it does</th></tr>
+    <tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></td><td>Larger, smaller, all of the circuit</td></tr>
+    <tr><td>Arrow keys</td><td>Move the circuit; in a drawing, the chosen part</td></tr>
+    <tr><td><kbd>Space</kbd> or <kbd>Enter</kbd></td><td>Press the chosen button of the circuit</td></tr>
+    <tr><td><kbd>R</kbd>, <kbd>Delete</kbd></td><td>Turn or remove a part of the drawing</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Take back, and do again</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Run the Python program</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Close, or let go of a wire</td></tr>
+  </table></div>
+
+  <h2 id="trust">What to trust</h2>
+  <ul>
+    <li>The program runs instruction by instruction, and voltages and currents are worked out from the circuit.</li>
+    <li>"No mistakes so far" means: none in what was checked, as far as it ran. The report lists what was not checked.</li>
+    <li>Real parts differ a little from their values. Wi-Fi is only simulated, and radio interference is not.</li>
+    <li>A large board runs slower than the real one. The seconds shown are those of the circuit.</li>
+  </ul>
+  <p>SIMPLE does not replace measuring the real board. If something here differs from yours, please <a href="https://github.com/YogPanjarale/simple/issues">tell us</a>.</p>
+</main>
+</body>
+</html>
