@@ -5,6 +5,8 @@ worker use plain HTML, CSS and JavaScript; the Rust library wraps
 `board::Session` for `wasm32-unknown-unknown`. There are no packages, network
 resources or remote services.
 
+To try it out, follow [TESTING.md](TESTING.md): ten things to do and what to write down.
+
 ## Build and open
 
 In this folder, with Rust and its `wasm32-unknown-unknown` target installed:
@@ -35,6 +37,10 @@ open and what was set stays. The browser remembers the choice.
 
 The circuit is moved by dragging or with the arrow keys, and made larger with the
 wheel, two fingers or `+` and `-`; `0` shows all of it again.
+
+**Guided tour**, in the Help menu and on the start page, is a strip above the circuit with seven
+steps that tick themselves off. It opens only by that command. `desk/tour.js` holds the steps and
+decides which are done, `desk/tour-view.js` shows them.
 
 **Manual**, in the Help menu, is `desk/help.html`: projects, editor, violations, waveforms
 and keys on one page.
@@ -202,6 +208,11 @@ controller, the 10 kohm resistors on its reset and boot pins, the LED on the
 board of the Pico and the DevKit V1 and at PC13 of the Blue Pill and Black Pill, 4.7 kohm pull-ups on a display module, a
 clock module (to 5 V) and a motion sensor module (to its own 3.3 V), and a
 listener on the serial output. The translation is shown as board text.
+
+A diagram without a controller board runs too, if it has a 5 V part (`wokwi-vcc`) and every part
+of it is known: no program, no serial monitor. Parts of our own for such circuits are
+`simple-capacitor` (`value` in farads, such as `33u`), `simple-ne555` and `simple-lm393`, both with
+the pins of the DIP-8 case. The examples **555 flasher** and **Light threshold switch** use them.
 
 The serial monitor listens to the board's first serial port. On an ESP32-C3, -S3 or
 -C6, what a program prints only over the chip's own USB port appears in a second box,

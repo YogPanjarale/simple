@@ -13,7 +13,10 @@
 <main>
   <h2 class="first">Manual</h2>
   <p>SIMPLE executes compiled firmware on a simulated microcontroller and solves the circuit around it. Limit violations are reported while it runs. Everything is computed in the browser; no file is uploaded.</p>
-  <nav aria-label="Contents"><a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
+  <nav aria-label="Contents"><a href="#tour">Guided tour</a> <a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#nomcu">No microcontroller</a> <a href="#spice">SPICE models</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
+
+  <h2 id="tour">Guided tour</h2>
+  <p>Help, <b class="ui">Guided tour</b>, or the button on the start page. Seven steps: run a simulation, operate a part, open Waveforms, probe a net, open Violations, edit a circuit and export the project. A step is ticked when you have done it. Close the tour at any time; it never opens by itself.</p>
 
   <h2 id="project">Projects</h2>
   <p>File, <b class="ui">Open...</b> or drop a project folder on the page.</p>
@@ -50,6 +53,50 @@
     <li><b class="ui">Save as file</b> writes a <code>.simple</code> file. The last 30 drawings also stay in this browser.</li>
   </ul>
   <p>KiCad boards are edited in KiCad; here only component values can be changed.</p>
+
+  <h2 id="nomcu">Circuits without a microcontroller</h2>
+  <p>A circuit with a <code>5V</code> part and no board runs without firmware. Add <code>GND</code> parts for the ground. The Library has <code>capacitor</code>, <code>NE555</code> (timer) and <code>LM393</code> (two comparators) besides the usual parts. The start page has four examples: 555 flasher, Light threshold switch, Decade counter and Transistor from a SPICE model.</p>
+  <pre>circuit Voltage above 2.5 V
+parts
+  v    5V
+  g    GND
+  u    LM393
+  ra   resistor 10k ohm
+  rb   resistor 10k ohm
+  knob knob
+  r    resistor 1k ohm
+  led  LED red
+wires
+  v.VCC - u.VCC
+  u.GND - g.GND
+  v.VCC - knob.VCC
+  knob.GND - g.GND
+  knob.SIG - u.1IN-
+  v.VCC - ra.1
+  ra.2 - u.1IN+
+  u.1IN+ - rb.1
+  rb.2 - g.GND
+  v.VCC - r.1
+  r.2 - led.A
+  led.C - u.1OUT
+  u.2IN+ - g.GND
+  u.2IN- - g.GND</pre>
+
+  <h2 id="spice">SPICE models</h2>
+  <p>Makers of parts give the data of a part as a SPICE file: <code>.lib</code>, <code>.mod</code>, <code>.sub</code> or <code>.spice</code>. Drop it on the page, open it with the project, or use <b class="ui">Import SPICE model</b> in the File menu. It stays in the exported project file.</p>
+  <p>The Log lists the names that are available. A part gets a model by its value: on a board of KiCad the value of the footprint, in the Circuit editor the field <code>Model</code> of the diode, transistor, MOSFET and Custom IC parts. A part name that the part rules know, such as <code>2N3904</code>, works too. If a name is not known, the part is reported under Violations and is not simulated.</p>
+  <p>Converted:</p>
+  <ul>
+    <li><code>.model</code> of a diode, an NPN or PNP transistor, and a MOSFET of level 1 or VDMOS.</li>
+    <li><code>.subckt</code> made of resistors, capacitors, inductors, voltage sources, diodes, transistors, MOSFETs and other subcircuits (<code>R C L V D Q M X</code>). Its pins are numbered 1, 2, 3 in the order of the <code>.subckt</code> line. For a diode, transistor or MOSFET part, name its nets <code>A K</code>, <code>C B E</code> or <code>D G S</code>.</li>
+  </ul>
+  <p>Not converted:</p>
+  <ul>
+    <li>Controlled sources <code>E F G H B</code>. A subcircuit with one of them is left out.</li>
+    <li>Charge and capacitance of junctions, so switching is faster than on the real part.</li>
+    <li>Temperature.</li>
+  </ul>
+  <p>Everything that is left out is named in the Log, with file and line. Use only model files that you are allowed to use: many makers limit what may be done with theirs.</p>
 
   <h2 id="code">Circuit code</h2>
   <p><b class="ui">Code</b> opens the circuit as text beside the canvas. Both sides follow each other: a change in the code redraws the circuit, and the selected line and part are the same. <b class="ui">Copy circuit code</b> is in the Edit menu.</p>

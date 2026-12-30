@@ -1,5 +1,6 @@
 // Files that the person gives: chosen, dropped, or kept by this browser.
 import { wanted } from '../wokwi.js';
+import { SPICE, holdsModels } from './spice.js';
 
 export const read = async (file, name) => ({ name, bytes: new Uint8Array(await file.arrayBuffer()) });
 
@@ -10,15 +11,18 @@ export function chosen(list) {
     const path = file.webkitRelativePath || file.name;
     return wanted(path) && !path.split('/').slice(0, -1).some(folder => LARGE.test(folder));
   });
-  return Promise.all(useful.map(file => read(file, file.webkitRelativePath || file.name)));
+  return Promise.all(useful.map(file => read(file, file.webkitRelativePath || file.name))).then(models);
 }
+
+/** Without the files that only end like a SPICE file, such as `go.mod` or an old library of KiCad. */
+const models = files => files.filter(file => !SPICE.test(file.name) || holdsModels(file));
 
 /** All useful files of dropped folders; build folders hold thousands of others. */
 export async function walk(entry, depth = 0) {
   if (entry.isFile) {
     const name = entry.fullPath.replace(/^\//, '');
     if (!wanted(name)) return [];
-    return [await read(await new Promise((done, fail) => entry.file(done, fail)), name)];
+    return models([await read(await new Promise((done, fail) => entry.file(done, fail)), name)]);
   }
   if (depth > 6 || LARGE.test(entry.name)) return [];
   const reader = entry.createReader(), found = [];

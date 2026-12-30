@@ -1,6 +1,7 @@
 //! Turns an opened Wokwi diagram into the board text and settings of a project.
 
-use board::parts::{self, Spec};
+use board::parts::{self, Spec, Table};
+use board::{session::is_spice, spice};
 use diagram::{Diagram, Imported};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -185,10 +186,14 @@ pub fn translate(files: &mut Files) -> Result<Value, String> {
     let mut imported = diagram::to_board(&diagram)
         .map_err(|problems| format!("This diagram cannot run: {}.", problems.join("; ")))?;
     let missing = leave_out(&mut imported, &diagram);
+    let unknown = unknown_models(&mut imported, &diagram, files);
     fill_cards(&mut imported, &diagram, files, (&name, text));
 
-    let program = program(files)?;
-    imported.settings["firmware"] = json!({ imported.controller.as_str(): program });
+    // A circuit without a controller runs without a program.
+    if !imported.controller.is_empty() {
+        let program = program(files)?;
+        imported.settings["firmware"] = json!({ imported.controller.as_str(): program });
+    }
     // A settings file of the diagram's own folder would be a second one. The test script stays.
     files.retain(|file| {
         !file.0.ends_with(".json") || file.0.rsplit('/').next() == Some("test.json")
@@ -203,9 +208,168 @@ pub fn translate(files: &mut Files) -> Result<Value, String> {
         "names": imported.names,
         "nets": imported.nets,
         "missing": missing,
+        "unknownModels": unknown,
         "notes": imported.notes,
         "board": imported.board,
     }))
+}
+
+/// What the SPICE files of the project hold: the text of their rules, the names that parts can
+/// have, and what was left out of which file.
+pub fn models(files: &Files) -> (String, Vec<String>, Vec<String>) {
+    let (mut rules, mut names, mut notes) = (String::new(), Vec::new(), Vec::new());
+    for (name, bytes) in files.iter().filter(|file| is_spice(&file.0)) {
+        let converted = spice::convert(&String::from_utf8_lossy(bytes));
+        rules += &converted.rules;
+        names.extend(converted.names);
+        let lines = converted.notes.iter();
+        notes.extend(lines.map(|(line, what)| format!("{name}, line {line}: {what}")));
+    }
+    (rules, names, notes)
+}
+
+/// The pads of each module in this text of rules, by its name: `1=C 2=B 3=E` gives C, B, E.
+fn module_pads(rules: &str) -> BTreeMap<String, Vec<String>> {
+    let mut pads = BTreeMap::new();
+    let mut module = None;
+    for line in rules.lines() {
+        if let Some(head) = line.strip_prefix("module ") {
+            module = head.split_whitespace().next().map(str::to_ascii_lowercase);
+        } else if let (Some(name), Some(list)) = (&module, line.trim().strip_prefix("pads ")) {
+            let nets = list
+                .split_whitespace()
+                .filter_map(|pad| pad.split_once('='));
+            pads.insert(name.clone(), nets.map(|(_, net)| net.to_owned()).collect());
+        }
+    }
+    pads
+}
+
+/// Parts whose model is not known, or is for another kind of part, are marked as not fitted and
+/// named with the reason. Nothing is guessed from the look of a part.
+fn unknown_models(imported: &mut Imported, diagram: &Diagram, files: &Files) -> Vec<Value> {
+    let (rules, _, notes) = models(files);
+    let pads = module_pads(&rules);
+    let lines = rules.lines();
+    let single: String = lines
+        .filter(|line| !line.starts_with("module ") && !line.starts_with(' '))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let mut table = Table::standard();
+    // A rule of a file that cannot be read is told by the engine when it opens the board.
+    let _ = table.add(&single, true);
+    let mut unknown = Vec::new();
+    for part in &diagram.parts {
+        let needed: &[&str] = match part.kind.as_str() {
+            "simple-diode" => &["A", "K"],
+            "simple-npn" | "simple-pnp" => &["C", "B", "E"],
+            "simple-nmos" => &["D", "G", "S"],
+            "simple-dip8" => &["1", "2", "3", "4", "5", "6", "7", "8"],
+            _ => continue,
+        };
+        let name = &imported.names[&part.id];
+        let Some(settings) = imported.settings["parts"].get_mut(name) else {
+            continue;
+        };
+        let model = settings["model"].as_str().unwrap_or_default().to_owned();
+        let wired: Vec<&str> = needed
+            .iter()
+            .copied()
+            .filter(|pin| imported.nets.contains_key(&format!("{}:{pin}", part.id)))
+            .collect();
+        let why = if model.is_empty() {
+            (!wired.is_empty()).then(|| "it has no model".to_owned())
+        } else {
+            fault(&part.kind, &model, needed, &wired, &pads, &table, &notes)
+        };
+        if why.is_some() || model.is_empty() {
+            settings["dnp"] = json!("1");
+        }
+        if let Some(why) = why {
+            unknown.push(json!({"id": part.id, "model": model, "why": why}));
+        }
+    }
+    unknown
+}
+
+/// Why this model does not do for a part of this kind, or nothing.
+fn fault(
+    kind: &str,
+    model: &str,
+    needed: &[&str],
+    wired: &[&str],
+    pads: &BTreeMap<String, Vec<String>>,
+    table: &Table,
+    notes: &[String],
+) -> Option<String> {
+    let dip = kind == "simple-dip8";
+    if let Some(nets) = pads.get(&model.to_ascii_lowercase()) {
+        if dip {
+            let beyond = wired.iter().find(|pin| {
+                pin.parse()
+                    .map_or(true, |number: usize| number > nets.len())
+            });
+            return beyond
+                .map(|pin| format!("{model} has {} pins, but pin {pin} is wired", nets.len()));
+        }
+        let fits = needed
+            .iter()
+            .all(|pin| nets.iter().any(|net| net.eq_ignore_ascii_case(pin)));
+        return (!fits).then(|| {
+            format!(
+                "the .subckt {model} needs nets named {}; it has {}",
+                needed.join(", "),
+                nets.join(", ")
+            )
+        });
+    }
+    let pin = |name: &&str| board::Pin {
+        number: (*name).to_owned(),
+        function: (*name).to_owned(),
+        given: (*name).to_owned(),
+        ..board::Pin::default()
+    };
+    let mut part = board::Part {
+        id: "model".into(),
+        value: model.into(),
+        symbol: "Model:part".into(),
+        pins: needed.iter().map(pin).collect(),
+        ..board::Part::default()
+    };
+    let Some(spec) = table.find(&mut part) else {
+        let named = |note: &&String| {
+            note.to_ascii_lowercase()
+                .contains(&format!(": {}:", model.to_ascii_lowercase()))
+        };
+        let told: String = notes
+            .iter()
+            .filter(named)
+            .map(|note| format!(" ({note})"))
+            .collect();
+        return Some(format!(
+            "no model called {model} in the part rules or in an imported SPICE file{told}"
+        ));
+    };
+    let p = spec
+        .params
+        .get("type")
+        .is_some_and(|value| value == "p" || value == "pnp");
+    let fits = match kind {
+        "simple-diode" => spec.kind == "diode",
+        "simple-npn" => spec.kind == "bjt" && !p,
+        "simple-pnp" => spec.kind == "bjt" && p,
+        "simple-nmos" => spec.kind == "mos" && !p,
+        // The rule must say which pin is which.
+        _ => part.pins.iter().any(|pin| pin.function != pin.number),
+    };
+    let wanted = match kind {
+        "simple-diode" => "a diode",
+        "simple-npn" => "an NPN transistor",
+        "simple-pnp" => "a PNP transistor",
+        "simple-nmos" => "an N-channel MOSFET",
+        _ => "a part with known pins",
+    };
+    (!fits).then(|| format!("{model} is not {wanted}"))
 }
 
 /// Puts the files of the project on the memory cards, and takes them out of what follows.
@@ -286,7 +450,10 @@ fn leave_out(imported: &mut Imported, diagram: &Diagram) -> Vec<String> {
     let mut missing = imported.missing.clone();
     let settings = imported.settings["parts"].as_object_mut();
     for (name, settings) in settings.into_iter().flatten() {
-        let kind = settings["kind"].as_str().unwrap_or_default().to_string();
+        // Without a kind the engine's rules choose the model by the part's value.
+        let Some(kind) = settings["kind"].as_str().map(str::to_owned) else {
+            continue;
+        };
         let spec = Spec {
             kind: kind.clone(),
             ..Spec::default()

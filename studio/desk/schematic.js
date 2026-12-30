@@ -6,7 +6,9 @@ import { hole, lookOf } from '../wokwi.js';
 import { entryOf, isBoard, isBreadboard } from './catalog.js';
 
 /** Parts with two pins that have a symbol of their own. */
-const TWO = { 'wokwi-resistor': ['resistor', '1', '2'], 'wokwi-led': ['led', 'A', 'C'], 'wokwi-pushbutton': ['button', '1', '2'], 'wokwi-pushbutton-6mm': ['button', '1', '2'], 'wokwi-buzzer': ['buzzer', '1', '2'], 'simple-speaker': ['speaker', '1', '2'] };
+const TWO = { 'wokwi-resistor': ['resistor', '1', '2'], 'wokwi-led': ['led', 'A', 'C'], 'wokwi-pushbutton': ['button', '1', '2'], 'wokwi-pushbutton-6mm': ['button', '1', '2'], 'wokwi-buzzer': ['buzzer', '1', '2'], 'simple-speaker': ['speaker', '1', '2'], 'simple-capacitor': ['capacitor', '1', '2'], 'simple-diode': ['diode', 'A', 'K'] };
+/** Parts with three pins: a box that carries the symbol. */
+const THREE = { 'simple-npn': 'npn', 'simple-pnp': 'pnp', 'simple-nmos': 'nmos' };
 const NOTHING = new Set(['wokwi-text', 'wokwi-junction', 'wokwi-gnd', 'wokwi-vcc']);
 const ROW = 20, LONG = 60, STUB = 20, WIDE = 6.2;
 /** With more pins than this, only those in use are drawn. */
@@ -80,7 +82,7 @@ export function schematic(diagram) {
   const dot = (net, x, y) => items.push({ kind: 'dot', net: net.name, x, y });
   /** One place where a net is drawn; it gets the name if there are more. */
   const place = (net, x, y, way, end) => { if (!places.has(net)) places.set(net, []); places.get(net).push({ x, y, way, end }); };
-  const value = part => (part.type === 'wokwi-resistor' ? `${part.attrs.value ?? '1000'} Ω` : part.type === 'wokwi-led' ? part.attrs.color ?? 'red' : '');
+  const value = part => (part.type === 'wokwi-resistor' ? `${part.attrs.value ?? '1000'} Ω` : part.type === 'simple-capacitor' ? `${part.attrs.value ?? '100n'}F` : part.type === 'simple-diode' ? part.attrs.model ?? '1N4148' : part.type === 'wokwi-led' ? part.attrs.color ?? 'red' : '');
   /** A small part from `(x, y)`, where pin `from` is; `way` is 1 to the right, -1 to the left, 0 down. */
   function two(part, from, x, y, way) {
     const [symbol, a, b] = TWO[part.type], to = from === a ? b : a, far = [x + way * LONG, way ? y : y + LONG];
@@ -135,7 +137,7 @@ export function schematic(diagram) {
       const here = across(pin), twin = here && pins.find(other => other !== pin && !outer.includes(other) && across(other)?.id === here.id);
       if (twin) { outer.push(twin); bridges.set(pin, { twin, part: small.get(here.id), from: here.pin }); }
     }
-    const width = Math.max(90, 34 + WIDE * (Math.max(0, ...inner.map(pin => pin.length)) + Math.max(0, ...outer.map(pin => pin.length))));
+    const symbol = THREE[part.type], width = Math.max(symbol ? 110 : 90, 34 + WIDE * (Math.max(0, ...inner.map(pin => pin.length)) + Math.max(0, ...outer.map(pin => pin.length))));
     const legs = [], spot = (pin, on, row) => { const edge = on > 0 ? x + width : x; legs.push({ pin, x: edge, y: row, way: on }); return [edge + on * 10, row]; };
     let left = y + ROW, right = y + ROW;
     const channel = inner.map(pin => { const [px, py] = spot(pin, side, left); left += ROW; return { pin, net: net(pin), x: px, y: py }; });
@@ -149,8 +151,8 @@ export function schematic(diagram) {
       right += LONG + 2 * ROW;
       i++;
     }
-    const high = Math.max(left, right, y + 2 * ROW) - y, h = Math.max(y, ...legs.map(leg => leg.y)) + ROW - y;
-    items.push({ kind: 'block', id: part.id, name: entryOf(part.type)?.name ?? part.type, x, y, w: width, h, legs, unused, pins: legs.map(leg => [`${part.id}:${leg.pin}`, leg.x + leg.way * 10, leg.y]) });
+    const least = symbol ? 56 : 0, high = Math.max(left, right, y + 2 * ROW, y + least) - y, h = Math.max(least, Math.max(y, ...legs.map(leg => leg.y)) + ROW - y);
+    items.push({ kind: 'block', id: part.id, name: `${entryOf(part.type)?.name ?? part.type}${part.attrs.model ? `, ${part.attrs.model}` : ''}`, x, y, w: width, h, legs, unused, symbol, pins: legs.map(leg => [`${part.id}:${leg.pin}`, leg.x + leg.way * 10, leg.y]) });
     return { channel, width, high };
   }
 

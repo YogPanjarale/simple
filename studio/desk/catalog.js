@@ -4,6 +4,7 @@
 const COLOURS = ['red', 'green', 'blue', 'yellow', 'orange', 'white', 'purple'];
 const colour = { key: 'color', name: 'Colour', main: true, choose: COLOURS, start: 'red' };
 /** Words, type, name, group, settings. */
+const model = start => ({ key: 'model', name: 'Model', main: true, start });
 const LIST = [
   ['ESP32-C3', 'board-esp32-c3-devkitm-1', 'ESP32-C3 board', 'Boards'],
   ['ESP32-S3', 'board-esp32-s3-devkitc-1', 'ESP32-S3 board', 'Boards'],
@@ -21,6 +22,11 @@ const LIST = [
   ['breadboard-full', 'wokwi-breadboard', 'Breadboard, full', 'Basics'],
   ['breadboard-mini', 'wokwi-breadboard-mini', 'Breadboard, mini', 'Basics'],
   ['resistor', 'wokwi-resistor', 'Resistor', 'Basics', [{ key: 'value', name: 'Resistance', main: true, start: '220' }]],
+  ['capacitor', 'simple-capacitor', 'Capacitor', 'Basics', [{ key: 'value', name: 'Capacitance', main: true, start: '100n' }]],
+  ['diode', 'simple-diode', 'Diode', 'Discrete', [model('1N4148')]],
+  ['NPN', 'simple-npn', 'NPN transistor', 'Discrete', [model('2N3904')]],
+  ['PNP', 'simple-pnp', 'PNP transistor', 'Discrete', [model('2N3906')]],
+  ['NMOS', 'simple-nmos', 'N-channel MOSFET', 'Discrete', [model('IRLZ44N')]],
   ['LED', 'wokwi-led', 'LED', 'LEDs', [colour]],
   ['RGB-LED', 'wokwi-rgb-led', 'RGB LED', 'LEDs', [{ key: 'common', name: 'Common pin', main: true, choose: ['cathode', 'anode'], start: 'cathode' }]],
   ['NeoPixel', 'wokwi-neopixel', 'NeoPixel', 'LEDs'],
@@ -70,6 +76,10 @@ const LIST = [
   ['A4988', 'wokwi-a4988', 'A4988 stepper driver', 'Actuators'],
   ['relay', 'wokwi-relay-module', 'Relay', 'Actuators'],
   ['relay-double', 'wokwi-ks2e-m-dc5', 'Relay DPDT', 'Actuators'],
+  ['custom-IC', 'simple-dip8', 'Custom IC, DIP-8', 'ICs', [model('')]],
+  ['CD4017', 'simple-cd4017', 'CD4017 decade counter, DIP-16', 'ICs'],
+  ['NE555', 'simple-ne555', 'NE555 timer, DIP-8', 'ICs'],
+  ['LM393', 'simple-lm393', 'LM393 dual comparator, DIP-8', 'ICs'],
   ['74HC595', 'wokwi-74hc595', '74HC595 shift register', 'ICs'],
   ['TCA9548A', 'simple-tca9548a', 'TCA9548A I2C switch', 'ICs'],
   ['DS1307', 'wokwi-ds1307', 'DS1307 RTC', 'ICs'],

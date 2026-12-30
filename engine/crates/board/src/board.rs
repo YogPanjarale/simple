@@ -287,9 +287,25 @@ impl Board {
             .ok_or("the board has no ground net (no net name contains GND)")?;
         let mut notes = Vec::new();
         let kind = |id: &str| side.parts.get(id)?.get("kind").cloned();
-        let modules = crate::modules::expand(&mut design, &kind, &mut notes);
+        // The project's own rules may hold modules as well. Every line keeps its number.
+        let split = |modules: bool| -> String {
+            let lines = side.rules.lines();
+            lines
+                .flat_map(|line| {
+                    [
+                        if crate::modules::Modules::owns(line) == modules {
+                            line
+                        } else {
+                            ""
+                        },
+                        "\n",
+                    ]
+                })
+                .collect()
+        };
+        let modules = crate::modules::expand(&mut design, &kind, &split(true), &mut notes)?;
         let mut table = Table::standard();
-        table.add(&side.rules, true)?;
+        table.add(&split(false), true)?;
         let mut elements = Vec::new();
         let mut devices = Vec::new();
         let mut chips = Vec::new();

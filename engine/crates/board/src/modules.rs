@@ -79,14 +79,26 @@ impl Inner {
 
 impl Modules {
     pub(crate) fn standard() -> Modules {
-        Modules::parse(include_str!("parts/modules.txt")).expect("built-in modules")
-    }
-
-    fn parse(text: &str) -> Result<Modules, String> {
         let mut modules = Modules {
             list: Vec::new(),
             table: Table::default(),
         };
+        modules
+            .add(include_str!("parts/modules.txt"), false)
+            .expect("built-in modules");
+        modules
+    }
+
+    /// Whether a line of a project's rules belongs to a module.
+    pub(crate) fn owns(line: &str) -> bool {
+        let (word, rest) = line.trim().split_once(' ').unwrap_or((line, ""));
+        matches!(word, "module" | "net" | "pads" | "part") && !rest.trim_start().starts_with('|')
+    }
+
+    /// Takes in more modules; with `first` they win over those that are there.
+    fn add(&mut self, text: &str, first: bool) -> Result<(), String> {
+        let modules = self;
+        let mut rules = String::new();
         for (index, line) in text.lines().enumerate() {
             let bad = |what: &str| format!("modules, line {}: {what}", index + 1);
             let line = line.trim();
@@ -100,7 +112,8 @@ impl Modules {
                     return Err(bad("expected `module name | patterns | source`"));
                 };
                 let rule = format!("{} | {name} {patterns}", modules.list.len());
-                modules.table.add(&rule, false)?;
+                rules += &rule;
+                rules.push('\n');
                 modules.list.push(Module {
                     name: name.into(),
                     source: source.into(),
@@ -128,7 +141,7 @@ impl Modules {
                 _ => return Err(bad("unknown word")),
             }
         }
-        Ok(modules)
+        modules.table.add(&rules, first)
     }
 
     /// The module that a part is, or that the project file says it is.
@@ -262,9 +275,11 @@ impl Module {
 pub(crate) fn expand(
     design: &mut Design,
     kind: &dyn Fn(&str) -> Option<String>,
+    own: &str,
     notes: &mut Vec<String>,
-) -> BTreeMap<usize, Module> {
-    let modules = Modules::standard();
+) -> Result<BTreeMap<usize, Module>, String> {
+    let mut modules = Modules::standard();
+    modules.add(own, true)?;
     let mut expanded = BTreeMap::new();
     for part in 0..design.parts.len() {
         if design.parts[part].dnp {
@@ -276,7 +291,7 @@ pub(crate) fn expand(
             expanded.insert(part, module.clone());
         }
     }
-    expanded
+    Ok(expanded)
 }
 
 #[cfg(test)]

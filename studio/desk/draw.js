@@ -16,7 +16,7 @@ const HELP = 'Select a part to place it. Click a pin to start a wire.';
 
 /** `keep(project)` stores what is drawn; `done(run)` is called when drawing ends. */
 export function createDraw({ $, make, shape, session, svg, body, pointOf, whole, keepView, keep, free, done }) {
-  let draft = null, chosen = null, held = null, wire = null, spots = [], colour = null, over = null, saving = 0, changedOnce = false, first = '', opened = '', stored = '';
+  let draft = null, chosen = null, held = null, wire = null, spots = [], colour = null, over = null, saving = 0, changedOnce = false, modelled = false, first = '', opened = '', stored = '';
   const active = () => draft !== null;
   const says = text => { if ($('d-says').textContent !== text) $('d-says').textContent = text; };
 
@@ -36,7 +36,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     draft = createDraft(circuit);
     first = writeCircuit(draft.circuit);
     opened = stored = draft.circuit.name;
-    changedOnce = false;
+    changedOnce = modelled = false;
     chosen = held = wire = null;
     body.classList.add('drawing');
     $('say').textContent = 'Editing';
@@ -53,7 +53,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     if (!draft) return;
     clearTimeout(saving);
     label(null);
-    const circuit = draft.circuit, changed = changedOnce && writeCircuit(circuit) !== first;
+    const circuit = draft.circuit, changed = modelled || (changedOnce && writeCircuit(circuit) !== first);
     draft = null;
     body.classList.remove('drawing');
     $('table').hidden = true;
@@ -199,7 +199,15 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
       changed(`Renamed to ${name.trim()}`);
       one();
     });
-    for (const { key, name, choose: choices } of entry?.settings ?? []) field(name, String(own.attrs[key] ?? ''), value => { draft.set(own.id, key, value.trim()); changed(); }, choices);
+    for (const { key, name, choose: choices } of entry?.settings ?? []) {
+      const input = field(name, String(own.attrs[key] ?? ''), value => { draft.set(own.id, key, value.trim()); changed(); }, choices);
+      // A model is typed, or taken from the names of the imported files.
+      if (key !== 'model') continue;
+      const names = $('d-models') ?? make('datalist', '', body);
+      names.id = 'd-models';
+      names.replaceChildren(...session.models().map(name => new Option(name)));
+      input.setAttribute('list', 'd-models');
+    }
     // Wires without a mouse: from a pin of this part to any other.
     const pins = Object.keys(lookOf(own.type, own.attrs)?.pins ?? {});
     if (!pins.length) return;
@@ -597,5 +605,12 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     $('table').hidden = true;
     svg.classList.remove('table');
   }
-  return { active, open, finish, close, circuit: () => draft?.circuit ?? null, project: () => (draft ? session.withCircuit(draft.circuit) : null) };
+  /** A model file came while drawing: it is kept with the circuit. */
+  function modelsAdded() {
+    modelled = true;
+    one();
+    store();
+    says(`SPICE models: ${session.models().join(', ')}`);
+  }
+  return { active, open, finish, close, modelsAdded, circuit: () => draft?.circuit ?? null, project: () => (draft ? session.withCircuit(draft.circuit) : null) };
 }

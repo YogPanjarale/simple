@@ -14,8 +14,10 @@ import { checklist, hint, only } from './arrive.js';
 import { createDraw } from './draw.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
-import { chosen, handOut, keepPython, keepRom, keptPython, keptRom, remember, remembered, walk } from './files.js';
+import { chosen, handOut, keepPython, keepRom, keptPython, keptRom, read, remember, remembered, walk } from './files.js';
+import { SPICE, holdsModels } from './spice.js';
 import { createMeasure } from './measure.js';
+import { createTour } from './tour-view.js';
 import { createSession } from './session.js';
 import { unknownParts } from './missing.js';
 import { BEGIN, isMicroPython, mainOf } from './python.js';
@@ -127,6 +129,8 @@ function opened() {
   $('draw').hidden = !now.diagram;
   const { describe, view, project } = now;
   $('sound').hidden = !tones(view.parts).length;
+  // What was left out of a file comes with the engine's own notes.
+  if (describe.spice?.names.length) note(`SPICE models available: ${describe.spice.names.join(', ')}`);
   if (project.needsRom) keepRom(now.rom);
   if (project.needsRom && now.program && isMicroPython(now.program)) { now.python = now.program.bytes; keepPython(now.python); }
   if (describe.script) {
@@ -138,9 +142,11 @@ function opened() {
   }
   if (now.diagram) {
     drawing();
+    $('no-serial').textContent = describe.imported.controller ? 'No output.' : 'No microcontroller: this circuit has no console output.';
     $('board-text').textContent = describe.imported.board;
     $('text-box').hidden = false;
     for (const words of describe.imported.notes) note(words);
+    for (const { id, model, why } of describe.imported.unknownModels) add({ key: `model-${id}`, severity: 'Warning', title: model ? `Unusable model: ${model}` : `No model: ${id}`, text: `${id}: ${why}. The part is not simulated; its pins are open.`, advice: 'Set the model of the part, or File > Import SPICE model.' });
   } else {
     controls();
     if (describe.pcb) {
@@ -739,12 +745,46 @@ $('blank').addEventListener('click', async () => {
   changed();
 });
 const start = createStart({ $, make, session, body, before: () => { back = false; edited = false; draw.close(); } });
+let exports = 0;
 $('export').addEventListener('click', () => {
   const file = session.pack(draw.active() ? draw.project() : undefined);
   if (!file) return;
   handOut(file);
+  exports += 1;
   say('hint', `Exported as ${file.name}.${file.left.length ? ' The boot ROM is not included.' : ''}`);
 });
+/* The guided tour, opened only by its command */
+
+// What was so before the tour does not count.
+const before = { acted: 0, exports: 0, drawing: null };
+const placed = () => JSON.stringify(draw.circuit().parts.map(({ id, left, top, rotate }) => [id, left, top, rotate]));
+let redrawn = false;
+function seen() {
+  if (!draw.active()) before.drawing = null;
+  else if (before.drawing === null) before.drawing = placed();
+  else if (placed() !== before.drawing) redrawn = true;
+  const inView = id => !$(id).closest('[hidden]') && $(id).getClientRects().length > 0;
+  return {
+    time: now.open ? now.view.t : 0,
+    operated: now.acted > before.acted,
+    waveforms: inView('p-measure'),
+    probes: inView('p-measure') ? $('probes').childElementCount : 0,
+    example: now.project?.id,
+    violations: inView('p-findings'),
+    found: $('findings').childElementCount,
+    changed: redrawn,
+    exported: exports > before.exports,
+  };
+}
+const tour = createTour({ $, make, look: seen, opener: document.querySelector('#menubar .hold:last-child .head') });
+function startTour() {
+  if (!tour.isOpen()) { Object.assign(before, { acted: now.acted, exports, drawing: null }); redrawn = false; }
+  if (!$('library').hidden) start.shut(true);
+  // The first steps need a circuit.
+  if (!now.project) session.choose(PROJECTS[0]);
+  tour.open();
+}
+for (const id of ['open-tour', 'tour-start']) $(id).addEventListener('click', startTour);
 for (const choice of $('switch').children) choice.addEventListener('click', () => choose(choice.dataset.mode));
 for (const choice of $('views').querySelectorAll('[data-mode]')) choice.addEventListener('click', () => { choose(choice.dataset.mode); $('views').hidden = true; $('view').setAttribute('aria-expanded', false); $('view').focus(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
@@ -878,8 +918,31 @@ $('turn').addEventListener('click', () => {
 });
 for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change', () => session.power($('supply-net').value, Number($('supply-volts').value)));
 
+/** Models for what is open: the circuit stays, and runs again with them. */
+async function addModels(files) {
+  if (draw.active()) {
+    session.addModels(files, '', false);
+    draw.modelsAdded();
+    return;
+  }
+  const { project } = now;
+  session.addModels(files, project.id === 'own' ? project.name : await start.free(`${project.name}, mine`));
+}
+$('import-spice').addEventListener('click', () => $('spice-file').click());
+$('spice-file').addEventListener('change', async event => {
+  const files = await Promise.all([...event.target.files].map(file => read(file, file.name)));
+  event.target.value = '';
+  const without = files.find(file => !holdsModels(file));
+  if (without) return trouble(`${without.name}: no .model or .subckt line in it.`);
+  if (!files.length) return;
+  start.shut();
+  if (!draw.active() && !now.project) return trouble('Open or draw a circuit first, then import the SPICE model.');
+  return addModels(files);
+});
+
 function takeFiles(files) {
   if (!files.length) return;
+  if (files.every(file => SPICE.test(file.name)) && (draw.active() || now.project)) return addModels(files);
   edited = false;
   draw.close();
   back = false;

@@ -1,6 +1,7 @@
 //! Board sessions for the local Studio page and its web worker.
 
 use board::script::Play;
+use board::session::is_spice;
 use board::Session;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -32,6 +33,8 @@ pub struct Engine {
     imported: Value,
     /// For the page: how a KiCad board looks.
     pcb: Value,
+    /// The names of models in the SPICE files among the project's files.
+    spice: Value,
     /// The project's test script, and how far it is played.
     script: Value,
     /// For a diagram: its names for the parts, and the script in the board's names.
@@ -73,6 +76,12 @@ impl Engine {
             // The board only knows that a chip is missing; the reason matters more.
             trouble.take().map_or(session, Err)
         };
+        let (_, names, _) = wokwi::models(&project.files);
+        let spice = if project.files.iter().any(|file| is_spice(&file.0)) {
+            json!({ "names": names })
+        } else {
+            Value::Null
+        };
         let mut session = open(&project.files)?;
         let mut pcb = Value::Null;
         if let Some(copper) = copper {
@@ -103,6 +112,7 @@ impl Engine {
             session,
             next_finding: 0,
             imported,
+            spice,
             pcb,
             script,
             names,
@@ -118,6 +128,9 @@ impl Engine {
         let mut describe = self.session.describe();
         if !self.imported.is_null() {
             describe["imported"] = self.imported.clone();
+        }
+        if !self.spice.is_null() {
+            describe["spice"] = self.spice.clone();
         }
         if !self.pcb.is_null() {
             describe["pcb"] = self.pcb.clone();

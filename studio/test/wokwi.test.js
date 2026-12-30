@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { SLIDERS, cardFiles, clockStarts, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted, pixelPlace, scriptFiles } from '../wokwi.js';
+import { SLIDERS, cardFiles, clockStarts, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted, pixelPlace, scriptFiles, standsAlone } from '../wokwi.js';
 import { SHAPES, bands, lcdRows } from '../looks.js';
 import { drawBench } from '../bench.js';
 import { PROJECTS } from '../projects.js';
@@ -103,7 +103,8 @@ test('the examples: every wire is drawn, plugged parts meet their holes', () => 
     const files = project.files.map(name => ({ name, bytes: fs.readFileSync(new URL(`../${name}`, import.meta.url)) }));
     const { diagram, program, problem } = pickFiles(files);
     assert.equal(problem, null, project.id);
-    assert.ok(project.files.includes(program.name));
+    // Only a circuit without a controller has no program.
+    assert.ok(program ? project.files.includes(program.name) : standsAlone(diagram), project.id);
     assert.equal(needsRom(diagram), project.needsRom);
     const before = new Map(diagram.parts.map(p => [p.id, p]));
     const { parts, wires } = plan(diagram);

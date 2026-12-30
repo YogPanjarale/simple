@@ -15,6 +15,7 @@ pub mod protocol;
 pub mod record;
 pub mod script;
 pub mod session;
+pub mod spice;
 mod stray;
 
 pub use board::{Board, Registry, Sidecar, Status};

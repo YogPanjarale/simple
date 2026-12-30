@@ -1,7 +1,7 @@
 //! Parts of a diagram that are several parts on a board, and the small modules.
 
 use crate::Part;
-use crate::board::{DISPLAY_PULL, Translation};
+use crate::board::{DISPLAY_PULL, Translation, plain};
 use serde_json::json;
 
 const SEGMENTS: [&str; 8] = ["A", "B", "C", "D", "E", "F", "G", "DP"];
@@ -246,6 +246,52 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
         "wokwi-flip-flop-dsr" => &[&["D"], &["CLK"], &["S"], &["R"], &["Q"], &["NOTQ"]],
         "wokwi-clock-generator" => &[&["CLK"]],
         "wokwi-relay-module" => &[&["VCC"], &["GND"], &["IN"], &["NC"], &["COM"], &["NO"]],
+        "simple-capacitor" => &[&["1"], &["2"]],
+        // Both in the DIP-8 case, pins 1 to 8.
+        "simple-ne555" => &[
+            &["GND"],
+            &["TRIG"],
+            &["OUT"],
+            &["RESET"],
+            &["CONT"],
+            &["THRES"],
+            &["DISCH"],
+            &["VCC"],
+        ],
+        "simple-lm393" => &[
+            &["1OUT"],
+            &["1IN-"],
+            &["1IN+"],
+            &["GND"],
+            &["2IN+"],
+            &["2IN-"],
+            &["2OUT"],
+            &["VCC"],
+        ],
+        // Parts whose value is a model: a name of the part rules or of a SPICE file.
+        "simple-diode" => &[&["A"], &["K"]],
+        "simple-npn" | "simple-pnp" => &[&["C"], &["B"], &["E"]],
+        "simple-nmos" => &[&["D"], &["G"], &["S"]],
+        "simple-dip8" => &[&["1"], &["2"], &["3"], &["4"], &["5"], &["6"], &["7"], &["8"]],
+        // In the DIP-16 case, pins 1 to 16.
+        "simple-cd4017" => &[
+            &["Q5"],
+            &["Q1"],
+            &["Q0"],
+            &["Q2"],
+            &["Q6"],
+            &["Q7"],
+            &["Q3"],
+            &["VSS"],
+            &["Q8"],
+            &["Q4"],
+            &["Q9"],
+            &["COUT"],
+            &["INH"],
+            &["CLK"],
+            &["RST"],
+            &["VDD"],
+        ],
         "wokwi-74hc595" => &[
             &["DS"],
             &["SHCP"],
@@ -266,6 +312,17 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
         ],
         _ => return None,
     })
+}
+
+/// `100n`, `33u` or `470pF`, in farads.
+fn farads(text: &str) -> Option<f64> {
+    let text = text.trim().trim_end_matches('F');
+    let (number, factor) = [('p', 1e-12), ('n', 1e-9), ('u', 1e-6), ('µ', 1e-6), ('m', 1e-3)]
+        .into_iter()
+        .find_map(|(letter, factor)| Some((text.strip_suffix(letter)?, factor)))
+        .unwrap_or((text, 1.0));
+    let farads = number.trim().parse::<f64>().ok()? * factor;
+    (farads > 0.0 && farads < 1.0).then_some(farads)
 }
 
 impl Translation<'_> {
@@ -713,6 +770,63 @@ impl Translation<'_> {
                     }
                 }
                 self.write(&name, "74HC595", "74xx:74HC595", &pins, json!({"kind": "hc595"}));
+            }
+            // `value` in farads, with `p`, `n`, `u` or `m`; 100n if not said.
+            "simple-capacitor" => {
+                let text = attribute("value").unwrap_or("100n");
+                let Some(farads) = farads(text) else {
+                    self.problem(part, "has a capacitance such as 100n or 33u");
+                    return true;
+                };
+                let settings = json!({"kind": "capacitor", "value": farads.to_string()});
+                let pins = [("1", self.net(part, "1")), ("2", self.net(part, "2"))];
+                self.write(&name, &plain(text), "Device:C", &pins, settings);
+            }
+            // No settings: the rule of the chip's name gives its values from the data sheet.
+            "simple-ne555" | "simple-lm393" => {
+                let (value, symbol) = if part.kind == "simple-ne555" {
+                    ("NE555", "Timer:NE555P")
+                } else {
+                    ("LM393", "Comparator:LM393")
+                };
+                let groups = self::pins(&part.kind).expect("listed above");
+                let pins: Vec<_> = groups
+                    .iter()
+                    .map(|group| (group[0], self.net(part, group[0])))
+                    .filter(|(_, net)| net != "-")
+                    .collect();
+                self.write(&name, value, symbol, &pins, json!({}));
+            }
+            // The name of the model is the part's value; the page checks that it is known. The
+            // part is called `model-ID`, so that no rule for a kind of name takes it for another.
+            "simple-diode" | "simple-npn" | "simple-pnp" | "simple-nmos" | "simple-dip8" => {
+                let (usual, symbol) = match part.kind.as_str() {
+                    "simple-diode" => ("1N4148", "Model:diode"),
+                    "simple-npn" => ("2N3904", "Model:npn"),
+                    "simple-pnp" => ("2N3906", "Model:pnp"),
+                    "simple-nmos" => ("IRLZ44N", "Model:nmos"),
+                    _ => ("", "Model:dip8"),
+                };
+                let model = plain(attribute("model").unwrap_or(usual));
+                let own = self.free(format!("model-{name}"));
+                self.names.insert(part.id.clone(), own.clone());
+                let groups = self::pins(&part.kind).expect("listed above");
+                let pins: Vec<_> = groups
+                    .iter()
+                    .map(|group| (group[0], self.net(part, group[0])))
+                    .filter(|(_, net)| net != "-")
+                    .collect();
+                let value = if model.is_empty() { "none" } else { &model };
+                self.write(&own, value, symbol, &pins, json!({"model": model}));
+            }
+            "simple-cd4017" => {
+                let groups = self::pins(&part.kind).expect("listed above");
+                let pins: Vec<_> = groups
+                    .iter()
+                    .map(|group| (group[0], self.net(part, group[0])))
+                    .filter(|(_, net)| net != "-")
+                    .collect();
+                self.write(&name, "CD4017", "4xxx:4017", &pins, json!({}));
             }
             // Parts of our own, as the small boards that are sold: the names of their pins are
             // those of the models.

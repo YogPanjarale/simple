@@ -2,6 +2,7 @@
 // No browser objects. Sizes are CSS pixels as in the diagram: 0.1 inch is 9.6.
 
 import { crosses, layWires } from './routes.js';
+import { SPICE } from './desk/spice.js';
 
 export const PITCH = 9.6;
 const MM = 96 / 25.4;
@@ -46,7 +47,7 @@ export function scriptFiles(files, drawing) {
 }
 
 /** Files worth keeping when a whole folder is dropped. */
-export const wanted = name => /\.project\.json$/i.test(name) || PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || /\.simple$/i.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
+export const wanted = name => SPICE.test(name) || /\.project\.json$/i.test(name) || PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || /\.simple$/i.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
 
 /** The program named in wokwi.toml: `firmware = 'build/app.bin'`, or null. */
 export function tomlFirmware(toml) {
@@ -88,6 +89,7 @@ export function pickFiles(files) {
   }
   const named = asked && find(files, asked);
   if (named && PROGRAM.test(named.name)) return give(named);
+  if (!found.length && !asked && standsAlone(diagram)) return give(null);
 
   if (!found.length) {
     const source = files.find(f => SOURCE.test(f.name));
@@ -119,6 +121,8 @@ export function pickBoard(files) {
   return { files: [board, ...others, settings, script, ...found].filter(Boolean), settings, programs: found, several: others.length > 0, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
 }
 
+/** A circuit with a supply of its own and no controller board: it runs without a program. */
+export const standsAlone = diagram => diagram.parts.some(part => part.type === 'wokwi-vcc') && !diagram.parts.some(part => /^(board-(?!ds18b20|ssd1306)|wokwi-pi-pico|wokwi-arduino|wokwi-attiny|wokwi-esp32|wokwi-franzininho|wokwi-nano|seeed-|stm32-)/.test(part.type));
 export const needsRom = diagram => diagram.parts.some(part => /^(wokwi|board)-pi-pico(-w)?$/.test(part.type));
 
 /** The diagram with everything the drawing uses checked. */
@@ -202,6 +206,16 @@ const RTC = { size: [116, 84], pins: Object.fromEntries('GND 5V SDA SCL SQW'.spl
 /** A chip on its side: pins 1 to 8 below from the left, 9 to 16 above from the right. */
 const HC595 = { size: [82, 42], pins: { ...line('Q1 Q2 Q3 Q4 Q5 Q6 Q7 GND', 7.4, 40), ...line('VCC Q0 DS OE STCP SHCP MR Q7S', 7.4, 2) }, shape: 'dip' };
 const DIP = { size: [84, 54], pins: { ...line('1a 2a 3a 4a 5a 6a 7a 8a', 8.4, 52), ...line('1b 2b 3b 4b 5b 6b 7b 8b', 8.4, 2) }, shape: 'switches' };
+// DIP-8: pins 2.54 mm apart in two rows 7.62 mm apart, pin 1 at the lower left, counted anticlockwise.
+const dip8 = (below, above) => ({ size: [38.4, 36], pins: { ...line(below, 4.8, 32.4), ...line(above, 4.8, 3.6) }, shape: 'dip8' });
+// Two legs 5.08 mm apart.
+const CAPACITOR = { size: [28.8, 40], pins: { 1: [4.8, 38], 2: [24, 38] }, shape: 'capacitor' };
+// DO-35: 0.4 inch between the legs. TO-92 and TO-220: three legs 2.54 mm apart, in the order of
+// the usual part: E B C (2N3904, data sheet) and G D S (IRLZ44N).
+const DIODE = { size: [59, 11.4], pins: { A: [0, 5.7], K: [58.8, 5.7] }, shape: 'diode' };
+const transistor = names => ({ size: [28.8, 40], pins: line(names, 4.8, 38), shape: 'transistor' });
+const TO220 = { size: [38.4, 68], pins: line('G D S', 9.6, 66), shape: 'to220' };
+const dip16 = (below, above) => ({ size: [76.8, 36], pins: { ...line(below, 4.8, 32.4), ...line(above, 4.8, 3.6) }, shape: 'dip8' });
 const BAR = { size: [40, 98], pins: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`A${i + 1}`, [3, 6 + i * PITCH]], [`C${i + 1}`, [37, 6 + i * PITCH]]]).flat()), shape: 'bar' };
 // Sizes and pin places of these three as in the diagrams' own drawings.
 const SDCARD = { size: [21.6 * MM, 20.4 * MM], pins: Object.fromEntries('CD DO GND SCK VCC DI CS'.split(' ').map((name, i) => [name, [76.7, 9.4 + i * PITCH]])), shape: 'sdcard' };
@@ -322,6 +336,15 @@ const KINDS = {
   'simple-dfplayer': PLAYER,
   'simple-max98357a': AMPLIFIER,
   'simple-speaker': SPEAKER,
+  'simple-capacitor': CAPACITOR,
+  'simple-diode': DIODE,
+  'simple-npn': transistor('E B C'),
+  'simple-pnp': transistor('E B C'),
+  'simple-nmos': TO220,
+  'simple-dip8': dip8('1 2 3 4', '8 7 6 5'),
+  'simple-cd4017': dip16('Q5 Q1 Q0 Q2 Q6 Q7 Q3 VSS', 'VDD RST CLK INH COUT Q9 Q4 Q8'),
+  'simple-ne555': dip8('GND TRIG OUT RESET', 'VCC DISCH THRES CONT'),
+  'simple-lm393': dip8('1OUT 1IN- 1IN+ GND', 'VCC 2OUT 2IN- 2IN+'),
   'wokwi-ili9341': TFT,
   'wokwi-max7219-matrix': modules(1),
   'wokwi-led-matrix': panel({}),
