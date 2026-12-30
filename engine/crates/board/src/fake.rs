@@ -58,6 +58,8 @@ enum Micro {
     BusCheck(u8, u8),
     Ack(u8),
     ReadBit(u8, bool),
+    /// A target may hold SCL low until it is ready.
+    Stretch(u8),
     StopI2c(u8, u8, Ps),
     FinishI2c,
     FinishSpi,
@@ -390,6 +392,9 @@ impl Scripted {
             queue.push_back(Micro::Delay(bit / 4));
             queue.push_back(Micro::Pad(scl, PadKind::Drive(None)));
             queue.push_back(Micro::Delay(bit / 2));
+            if index == 0 {
+                queue.push_back(Micro::Stretch(scl));
+            }
             queue.push_back(Micro::ReadBit(sda, index == 7));
             queue.push_back(Micro::Pad(scl, PadKind::Drive(Some(false))));
             queue.push_back(Micro::Delay(bit / 4));
@@ -510,6 +515,13 @@ impl Scripted {
                     self.bits = 0;
                 }
                 self.next = self.next.saturating_add(10_000);
+            }
+            Micro::Stretch(scl) => {
+                if !self.level(scl) {
+                    // Go on when SCL is high, and give the clock its time then.
+                    self.waiting = Some((scl, true));
+                    self.queue.push_front(Micro::Delay(US));
+                }
             }
             Micro::StopI2c(scl, sda, bit) => {
                 self.abort_i2c = false;

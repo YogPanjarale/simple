@@ -109,3 +109,13 @@ bmp280 | *BMP280* | | | BMP280 data sheet BST-BMP280-DS001
 # Shift register, parallel in and serial out.
 hc165 | *74HCT165* | ttl=1 | 1=PL 2=CP 3=D4 4=D5 5=D6 6=D7 7=~Q7 8=GND 9=Q7 10=DS 11=D0 12=D1 13=D2 14=D3 15=CE 16=VCC | 74HC165 data sheet (Nexperia 74HC165, 74HCT165)
 hc165 | *74HC165* *74AHC165* | | 1=PL 2=CP 3=D4 4=D5 5=D6 6=D7 7=~Q7 8=GND 9=Q7 10=DS 11=D0 12=D1 13=D2 14=D3 15=CE 16=VCC | 74HC165 data sheet (Nexperia 74HC165, 74HCT165)
+# Humidity and temperature sensors; the DFN case of the SHT3x.
+sht3x | *SHT30* *SHT31* *SHT35* | | 1=SDA 2=ADDR 3=ALERT 4=SCL 5=VDD 6=~{RESET} 7=R 8=VSS | SHT3x-DIS data sheet (Sensirion)
+aht20 | *AHT20* | | 2=VDD 3=SCL 4=SDA 5=GND | AHT20 data sheet (Aosong) version 1.1
+# Ambient light in lux.
+bh1750 | *BH1750* | | 1=VCC 2=ADDR 3=GND 4=SDA 5=DVI 6=SCL | BH1750FVI data sheet (ROHM)
+# Eight channel converters on SPI.
+mcp3x0x | *MCP3008* | bits=10 | 1=CH0 2=CH1 3=CH2 4=CH3 5=CH4 6=CH5 7=CH6 8=CH7 9=DGND 10=~{CS} 11=DIN 12=DOUT 13=CLK 14=AGND 15=VREF 16=VDD | MCP3008 data sheet DS21295
+mcp3x0x | *MCP3208* | bits=12 | 1=CH0 2=CH1 3=CH2 4=CH3 5=CH4 6=CH5 7=CH6 8=CH7 9=DGND 10=~{CS} 11=DIN 12=DOUT 13=CLK 14=AGND 15=VREF 16=VDD | MCP3208 data sheet DS21298
+# Sixteen PWM outputs on I2C.
+pca9685 | *PCA9685* | | 1=A0 2=A1 3=A2 4=A3 5=A4 6=LED0 7=LED1 8=LED2 9=LED3 10=LED4 11=LED5 12=LED6 13=LED7 14=VSS 15=LED8 16=LED9 17=LED10 18=LED11 19=LED12 20=LED13 21=LED14 22=LED15 23=~{OE} 24=A5 25=EXTCLK 26=SCL 27=SDA 28=VDD | PCA9685 data sheet (NXP)
