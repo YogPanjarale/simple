@@ -1411,6 +1411,21 @@ export const SHAPES = {
     const note = reading(g, w / 2, 27);
     return ({ state }) => { note.textContent = state.on ? `${(state.rate / 1000).toFixed(1)} kHz` : ''; };
   },
+  can(part, g) {
+    plate(part, g, '#1d4a86', 'small');
+    // The chip in its SO-8 case, a capacitor at its supply, and the terminator by the bus pins.
+    chip(g, 41, 30, 15, 19, 'VP230', 2);
+    small(g, [[10.8, 2.2, 'c']]);
+    const terminator = draw('g', { transform: 'translate(59 28)' }, g);
+    box(terminator, -3.5, -7, 7, 14, { rx: 0.5, fill: '#d5d9dc' });
+    if (part.attrs.termination !== 'off') {
+      box(terminator, -3.5, -4.5, 7, 9, { fill: '#1d2023' });
+      words(terminator, 0, 1.4, '121', 3.8, { fill: '#e8ecf0', transform: 'rotate(90)' });
+    }
+    words(g, 59, 46, '120R', 4, { fill: '#e8ecf0' });
+    const note = reading(g, 41, 9);
+    return ({ state }) => { note.textContent = state.up === false ? 'off' : ''; };
+  },
   speaker(part, g) {
     draw('path', { class: 'leg', d: 'M55.2 112V128M64.8 112V128' }, g);
     draw('circle', { cx: 60, cy: 58, r: 57, fill: 'url(#metal)', stroke: '#565d64', 'stroke-width': 1.2 }, g);

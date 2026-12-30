@@ -190,10 +190,17 @@ pub fn translate(files: &mut Files) -> Result<Value, String> {
     fill_cards(&mut imported, &diagram, files, (&name, text));
 
     // A circuit without a controller runs without a program.
-    if !imported.controller.is_empty() {
+    if imported.controllers.len() > 1 {
+        imported.settings["firmware"] = programs(files, &imported.controllers)?;
+    } else if !imported.controller.is_empty() {
         let program = program(files)?;
         imported.settings["firmware"] = json!({ imported.controller.as_str(): program });
     }
+    let boards: Vec<_> = imported
+        .controllers
+        .iter()
+        .map(|board| json!({"id": board.id, "name": board.name, "chip": board.chip, "monitor": board.monitor}))
+        .collect();
     // A settings file of the diagram's own folder would be a second one. The test script stays.
     files.retain(|file| {
         !file.0.ends_with(".json") || file.0.rsplit('/').next() == Some("test.json")
@@ -205,6 +212,7 @@ pub fn translate(files: &mut Files) -> Result<Value, String> {
     ));
     Ok(json!({
         "controller": imported.controller,
+        "controllers": boards,
         "names": imported.names,
         "nets": imported.nets,
         "missing": missing,
@@ -477,17 +485,121 @@ fn leave_out(imported: &mut Imported, diagram: &Diagram) -> Vec<String> {
     missing
 }
 
+fn is_program(name: &str) -> bool {
+    [".bin", ".elf", ".uf2"]
+        .iter()
+        .any(|end| name.to_lowercase().ends_with(end))
+}
+
+/// A program's file name without its ending: `build/esp2.merged.bin` is `esp2`.
+fn stem(name: &str) -> &str {
+    let file = name.rsplit('/').next().unwrap_or(name);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    stem.strip_suffix(".merged").unwrap_or(stem)
+}
+
+/// The chips that a program can be for, by what stands in its head; true where that says nothing.
+fn fits(bytes: &[u8], chip: &str) -> bool {
+    let half = |at: usize| {
+        bytes
+            .get(at..at + 2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+    };
+    let word = |at: usize| Some(u32::from(half(at)?) | u32::from(half(at + 2)?) << 16);
+    let esp = chip.starts_with("esp32");
+    if bytes.starts_with(b"\x7fELF") {
+        // The machine of the ELF header: Arm, Xtensa, RISC-V.
+        return match half(18) {
+            Some(40) => !esp,
+            Some(94) => chip == "esp32" || chip == "esp32s3",
+            Some(243) => chip == "esp32c3" || chip == "esp32c6",
+            _ => true,
+        };
+    }
+    if bytes.starts_with(b"UF2\n") {
+        // The family of the RP2040.
+        return word(28) != Some(0xe48b_ff56) || chip == "pico";
+    }
+    // An ESP image names its chip; a whole flash of the ESP32 begins with 4 KiB of nothing.
+    let head = match bytes.first() {
+        Some(0xe9) => Some(0),
+        Some(0xff) if bytes.get(0x1000) == Some(&0xe9) => Some(0x1000),
+        _ => None,
+    };
+    if let Some(id) = head.and_then(|head| half(head + 12)) {
+        return match id {
+            0 => chip == "esp32",
+            5 => chip == "esp32c3",
+            9 => chip == "esp32s3",
+            13 => chip == "esp32c6",
+            _ => true,
+        };
+    }
+    // A plain Arm image begins with its stack, which is in RAM.
+    !(esp && word(0).is_some_and(|stack| (0x2000_0000..0x2010_0000).contains(&stack)))
+}
+
+/// Which program each of several boards runs: the one named after its id in the diagram, else
+/// the one that is named after none.
+fn programs(files: &Files, boards: &[diagram::Board]) -> Result<Value, String> {
+    let all: Vec<_> = files.iter().filter(|file| is_program(&file.0)).collect();
+    let (named, common): (Vec<_>, Vec<_>) = all
+        .into_iter()
+        .partition(|file| boards.iter().any(|board| board.id == stem(&file.0)));
+    let names = |list: &[&(String, Vec<u8>)]| {
+        let names: Vec<_> = list.iter().map(|file| file.0.as_str()).collect();
+        names.join(", ")
+    };
+    let mut chosen = serde_json::Map::new();
+    for board in boards {
+        let id = &board.id;
+        let expected = format!("{id}.bin, {id}.elf or {id}.uf2");
+        let own: Vec<_> = named
+            .iter()
+            .copied()
+            .filter(|file| stem(&file.0) == id)
+            .collect();
+        let file = match (&own[..], &common[..]) {
+            ([one], _) => one,
+            ([], [one]) if fits(&one.1, &board.chip) => one,
+            ([], [one]) => {
+                return Err(format!(
+                    "{id} has no program: {} is not one for its {}; add {expected}",
+                    one.0, board.chip
+                ))
+            }
+            ([], []) => {
+                return Err(format!(
+                    "{id} has no program: add {expected}, or one program for all boards"
+                ))
+            }
+            ([], several) => {
+                return Err(format!(
+                    "{id} has no program of its own and there is more than one for all ({}): add {expected}, or keep only one of them",
+                    names(several)
+                ))
+            }
+            (several, _) => {
+                return Err(format!(
+                    "{id} has more than one program ({}): keep only one of them",
+                    names(several)
+                ))
+            }
+        };
+        if crate::python::is_micropython(&file.1) {
+            return Err("MicroPython is not supported with several controller boards".into());
+        }
+        chosen.insert(board.name.clone(), json!(file.0));
+    }
+    Ok(Value::Object(chosen))
+}
+
 /// The page sends one program; more than one would be a guess.
 fn program(files: &Files) -> Result<String, String> {
-    let ends = |name: &str| {
-        [".bin", ".elf", ".uf2"]
-            .iter()
-            .any(|end| name.to_lowercase().ends_with(end))
-    };
     let programs: Vec<_> = files
         .iter()
         .map(|file| &file.0)
-        .filter(|name| ends(name))
+        .filter(|name| is_program(name))
         .collect();
     match programs[..] {
         [only] => Ok(only.clone()),

@@ -494,3 +494,14 @@ test('the boards of our own list: pins inside the outline, sliders, and what the
   const diagram = readDiagram(JSON.stringify({ connections: [], parts: [{ id: 'd', type: 'simple-vl53l0x', attrs: { distance: '350' } }, { id: 'm', type: 'simple-inmp441' }] }));
   assert.deepEqual(drawBench(element('svg'), diagram, () => {}).sliders.map(s => `${s.do} ${s.value}`), ['distance 350', 'spl 60', 'hz 1000']);
 }));
+
+test('several boards: a program for each by its name, or one for all', () => {
+  const drawing = file('diagram.json', JSON.stringify({ connections: [], parts: [{ id: 'esp', type: 'board-esp32-c3-devkitm-1' }, { id: 'esp2', type: 'board-esp32-c3-devkitm-1' }] }));
+  const pick = (...names) => pickFiles([drawing, ...names.map(name => file(name, ''))]);
+  const chosen = (...names) => pick(...names).programs.map(({ name }) => name).sort();
+  assert.deepEqual(chosen('app.bin', 'app.elf'), ['app.bin']);
+  assert.deepEqual(chosen('esp.bin', 'esp2.bin', 'esp2.elf'), ['esp.bin', 'esp2.bin']);
+  assert.deepEqual(chosen('esp2.merged.bin', 'app.bin'), ['app.bin', 'esp2.merged.bin']);
+  assert.match(pick('esp.bin').problem, /esp2 has no program\. Add esp2\.bin, esp2\.elf or esp2\.uf2/);
+  assert.match(pick('a.bin', 'b.bin').problem, /more than one program for all boards: a, b/);
+});

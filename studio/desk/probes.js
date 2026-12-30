@@ -38,7 +38,8 @@ export function endNets(diagram, nets) {
   return end => found.get(key(end)) ?? null;
 }
 
-const RAIL = /^(gnd|vss|vcc|vdd|vbus|\+.*|\d+v\d*)$/i;
+// Another board of several has its own, as `esp2.3V3`.
+const RAIL = /^(?:[\w-]+\.(?=\d+v|\d+V))?(gnd|vss|vcc|vdd|vbus|\+.*|\d+v\d*)$/i;
 /**
  * The nets of an open board with names that a person knows: `{ net, name, pins }`. `names` are those of the
  * parts; `nets` belongs to a diagram, whose wires are called after a pin of the chip.

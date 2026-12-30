@@ -3,7 +3,7 @@
 import { mainOf, withPython } from './python.js';
 import { asDiagram } from './circuit-text.js';
 import { SPICE } from './spice.js';
-import { base, pickBoard, pickFiles, programs, sources, standsAlone } from '../wokwi.js';
+import { base, boardsOf, pickBoard, pickFiles, programs, sources, standsAlone } from '../wokwi.js';
 
 const BUILD = [
   ['Arduino IDE', 'Sketch > Export Compiled Binary. Output: build/ in the sketch folder.'],
@@ -32,7 +32,8 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
 
   const all = programs(files), kinds = [...new Set(all.map(file => stem(file.name)))], source = sources(files)[0];
   if (picked?.diagram && standsAlone(picked.diagram)) { /* No controller: no firmware. */ }
-  else if (picked?.program) list.push({ state: 'found', what: 'Firmware', detail: base(picked.program.name) });
+  else if (picked?.program) list.push({ state: 'found', what: 'Firmware', detail: picked.programs.map(file => base(file.name)).join(', ') });
+  else if (all.length && picked?.diagram && boardsOf(picked.diagram).length > 1) list.push({ state: 'missing', what: 'Firmware', detail: picked.problem, ways: BUILD });
   else if (kinds.length > 1) list.push({ state: 'missing', what: 'Firmware', detail: 'Several firmware files found. Select one.', choose: kinds.map(kind => all.find(file => stem(file.name) === kind).name) });
   else if (all.length) list.push({ state: 'found', what: 'Firmware', detail: base(all[0].name) });
   else if (main && needsRom && !board) {

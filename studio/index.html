@@ -161,6 +161,12 @@
       <p>Not included for licence reasons. Download it from Raspberry Pi: <a href="https://github.com/raspberrypi/pico-bootrom-rp2040/releases/download/b2/b2.elf">b2.elf</a>. Then load it here. It is stored in this browser only.</p>
       <label class="b file go">Load file<input id="rom-file" type="file"></label>
     </div>
+    <dialog id="which" aria-labelledby="h-which">
+      <h2 id="h-which">Select board</h2>
+      <p><code id="which-file"></code> is not named after a board.</p>
+      <div id="which-boards" class="row"></div>
+      <div class="row"><button type="button" id="which-no" class="b">Cancel</button></div>
+    </dialog>
     <section id="needs" class="card" aria-labelledby="h-needs" hidden>
       <h2 id="h-needs" tabindex="-1">Missing files</h2>
       <ul id="checklist"></ul>

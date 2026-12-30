@@ -388,14 +388,6 @@ fn what_cannot_run_is_an_error_with_every_reason() {
             "not known: uno (wokwi-arduino-uno)"
         ]
     );
-    let two = format!(r#"{ESP},{{"id":"pico","type":"wokwi-pi-pico"}}"#);
-    assert_eq!(
-        errors(&two, ""),
-        [
-            "more than one controller: esp (board-esp32-c3-devkitm-1)",
-            "more than one controller: pico (wokwi-pi-pico)"
-        ]
-    );
     let led = format!(r#"{ESP},{{"id":"led1","type":"wokwi-led"}}"#);
     assert_eq!(
         errors(&led, r#"["led1:B","esp:77","",[]],["esp:3V3.1","esp:GND.1","",[]]"#),
@@ -405,6 +397,89 @@ fn what_cannot_run_is_an_error_with_every_reason() {
             "a short circuit: GND and 3V3 are wired together"
         ]
     );
+}
+
+const ESP2: &str = r#"{"id":"esp2","type":"board-esp32-c3-devkitm-1"}"#;
+
+#[test]
+fn every_controller_has_its_own_supplies_pads_and_monitor() {
+    let parts = format!(r#"{ESP},{ESP2},{{"id":"led1","type":"wokwi-led"}},{{"id":"r1","type":"wokwi-resistor"}}"#);
+    let imported = import(
+        &parts,
+        r#"["esp:4","r1:1","",[]],["r1:2","led1:A","",[]],["led1:C","esp2:GND.1","",[]],
+           ["esp2:4","esp:5","",[]],["esp:TX","$serialMonitor:RX","",[]]"#,
+    )
+    .unwrap();
+    // The first board keeps the names that a single one has; the other's begin with its id.
+    assert_eq!(
+        (imported.controller.as_str(), imported.chip.as_str()),
+        ("esp", "esp32c3")
+    );
+    let boards: Vec<_> = imported
+        .controllers
+        .iter()
+        .map(|b| (b.name.as_str(), b.monitor.as_str()))
+        .collect();
+    assert_eq!(boards, [("esp", "monitor"), ("esp2", "monitor-esp2")]);
+    let esp = line(&imported, "esp");
+    assert!(esp.contains(" 3V3=3V3 GND=GND EN=EN "), "{esp}");
+    let esp2 = line(&imported, "esp2");
+    assert!(esp2.contains(" 3V3=esp2.3V3 GND=GND EN=esp2.EN "), "{esp2}");
+    assert!(esp2.contains("GPIO9=esp2.GPIO9"), "{esp2}");
+    assert_eq!(imported.nets["esp2:4"], imported.nets["esp:5"]);
+    assert_eq!(
+        line(&imported, "supply-3V3"),
+        "supply-3V3 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND"
+    );
+    assert_eq!(
+        line(&imported, "supply-esp2.3V3"),
+        "supply-esp2.3V3 3.3V Symbol=Simulation_SPICE:VDC: 1=esp2.3V3 2=GND"
+    );
+    assert_eq!(
+        line(&imported, "esp2-BOOT"),
+        "esp2-BOOT 10k Symbol=Device:R: 1=esp2.3V3 2=esp2.GPIO9"
+    );
+    let mut session = open(&imported);
+    session.run(0.001).unwrap();
+    for net in ["3V3", "esp2.3V3", "esp2.EN"] {
+        close(volts(&session, net), 3.3, 0.05);
+    }
+}
+
+#[test]
+fn supplies_of_two_boards_are_joined_only_by_a_wire() {
+    let parts = format!("{ESP},{ESP2}");
+    let apart = import(&parts, "").unwrap();
+    assert!(apart.board.contains("supply-esp2.3V3 "));
+    let joined = import(
+        &parts,
+        r#"["esp:3V3.1","esp2:3V3.1","",[]],["esp:5V.1","esp2:5V.1","",[]]"#,
+    )
+    .unwrap();
+    assert!(line(&joined, "esp2").contains(" 3V3=3V3 "));
+    assert_eq!(
+        joined.board.matches("Simulation_SPICE:VDC").count(),
+        2,
+        "{}",
+        joined.board
+    );
+    open(&joined).run(0.001).unwrap();
+    assert_eq!(
+        import(&parts, r#"["esp:3V3.1","esp2:5V.1","",[]]"#).unwrap_err(),
+        ["a short circuit: 3V3 and esp2.5V are wired together"]
+    );
+}
+
+#[test]
+fn a_wired_monitor_stays_with_its_board() {
+    let parts = format!("{ESP},{ESP2}");
+    let imported = import(
+        &parts,
+        r#"["esp2:TX","$serialMonitor:RX","",[]],["esp2:RX","$serialMonitor:TX","",[]]"#,
+    )
+    .unwrap();
+    assert!(line(&imported, "monitor-esp2").contains("RXD=esp2.GPIO21 TXD=esp2.GPIO20"));
+    assert!(line(&imported, "monitor").contains("RXD=GPIO21 TXD=GPIO20"));
 }
 
 #[test]

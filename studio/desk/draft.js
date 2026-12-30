@@ -9,7 +9,7 @@ const HISTORY = 200;
 export const WIRES = ['green', 'gold', 'blue', 'orange', 'purple', 'white', 'gray', 'red', 'black'];
 const split = end => { const at = end.indexOf(':'); return [end.slice(0, at), end.slice(at + 1)]; };
 const sizeOf = part => lookOf(part.type, part.attrs)?.size ?? [80, 60];
-const NAMES = { 'wokwi-led': 'led', 'wokwi-resistor': 'r', 'simple-capacitor': 'c', 'simple-ne555': 'u', 'simple-diode': 'd', 'simple-npn': 'q', 'simple-pnp': 'q', 'simple-nmos': 'q', 'simple-dip8': 'u', 'simple-cd4017': 'u', 'simple-lm393': 'u', 'wokwi-pushbutton': 'btn', 'wokwi-pushbutton-6mm': 'btn' };
+const NAMES = { 'wokwi-led': 'led', 'wokwi-resistor': 'r', 'simple-capacitor': 'c', 'simple-ne555': 'u', 'simple-diode': 'd', 'simple-npn': 'q', 'simple-pnp': 'q', 'simple-nmos': 'q', 'simple-dip8': 'u', 'simple-cd4017': 'u', 'simple-lm393': 'u', 'wokwi-pushbutton': 'btn', 'wokwi-pushbutton-6mm': 'btn', 'simple-sn65hvd230': 'can' };
 
 /** Where else a part is tried, in holes: a board that is a row off still goes in. */
 const BESIDE = [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2]];
@@ -148,7 +148,8 @@ export function createDraft(circuit) {
   function freeName(type) {
     const stem = NAMES[type] ?? (entryOf(type)?.group === 'Boards' ? 'esp' : (entryOf(type)?.word ?? 'part').toLowerCase().replace(/[^a-z0-9]+/g, '-'));
     if (stem === 'esp' && !part('esp')) return /pico/.test(type) ? 'pico' : 'esp';
-    let n = 1;
+    // A second board is esp2.
+    let n = stem === 'esp' && part('esp') ? 2 : 1;
     while (part(`${stem}${n}`)) n += 1;
     return `${stem}${n}`;
   }

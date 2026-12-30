@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type":"board-esp32-c3-devkitm-1","id":"esp","top":20,"left":0,"attrs":{}},
+    {"type":"wokwi-pushbutton","id":"btn1","top":40,"left":-130,"attrs":{"color":"green","key":"1"}},
+    {"type":"wokwi-resistor","id":"r1","top":62,"left":140,"attrs":{"value":"330"}},
+    {"type":"wokwi-led","id":"led1","top":20,"left":230,"attrs":{"color":"green"}},
+    {"type":"simple-sn65hvd230","id":"can1","top":110,"left":190,"attrs":{}},
+    {"type":"board-esp32-c3-devkitm-1","id":"esp2","top":260,"left":0,"attrs":{}},
+    {"type":"wokwi-pushbutton","id":"btn2","top":280,"left":-130,"attrs":{"color":"green","key":"2"}},
+    {"type":"wokwi-resistor","id":"r2","top":302,"left":140,"attrs":{"value":"330"}},
+    {"type":"wokwi-led","id":"led2","top":260,"left":230,"attrs":{"color":"yellow"}},
+    {"type":"simple-sn65hvd230","id":"can2","top":350,"left":190,"attrs":{}}
+  ],
+  "connections": [
+    ["btn1:2.r","esp:3","green",[]],
+    ["btn1:1.r","esp:GND.1","black",[]],
+    ["esp:6","r1:1","orange",[]],
+    ["r1:2","led1:A","orange",[]],
+    ["led1:C","esp:GND.7","black",[]],
+    ["esp:3V3.1","can1:3V3","red",[]],
+    ["esp:GND.9","can1:GND","black",[]],
+    ["esp:4","can1:CTX","blue",[]],
+    ["esp:5","can1:CRX","gold",[]],
+    ["btn2:2.r","esp2:3","green",[]],
+    ["btn2:1.r","esp2:GND.1","black",[]],
+    ["esp2:6","r2:1","orange",[]],
+    ["r2:2","led2:A","orange",[]],
+    ["led2:C","esp2:GND.7","black",[]],
+    ["esp2:3V3.1","can2:3V3","red",[]],
+    ["esp2:GND.9","can2:GND","black",[]],
+    ["esp2:4","can2:CTX","blue",[]],
+    ["esp2:5","can2:CRX","gold",[]],
+    ["can1:CANH","can2:CANH","green",["h40"]],
+    ["can1:CANL","can2:CANL","white",["h24"]]
+  ]
+}
