@@ -58,6 +58,16 @@ a breadboard it is plugged in. Drag from pin to pin for a wire. R turns, Delete 
 the arrow keys move, Tab goes from part to part, Ctrl+Z takes back. Drawings stay in this
 browser, the last 30 of them; **Save as file** gives one to keep or to share.
 
+A part that SIMPLE does not know is left open and named. If it works like a known one, it
+can be treated as that (`desk/missing.js`): on a board by the name of the known part, in a
+circuit by one of the parts with the same pins.
+
+**Report** gathers a run on one page: how it went, the picture, what was found, the steps of
+a run-through, which limits of which parts were watched, and what was not checked.
+**Download as PDF** makes the file in the browser (`desk/pdf.js`); nothing is sent.
+`desk/report.js` holds the words. The engine names the watched limits of each part as
+`checks` in its description.
+
 A finding says what is wrong, why, and what to do. Findings with one cause are shown
 as one, with a tag on each part. The value of a resistor or capacitor can be changed
 there or in the list of parts; the circuit then runs again from the start. The files

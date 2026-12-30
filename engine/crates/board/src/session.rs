@@ -177,6 +177,29 @@ impl Session {
             .collect()
     }
 
+    /// The limits of a part that are watched while the board runs.
+    fn checks(&self, part: usize) -> Vec<Value> {
+        let rated = self.board.limits.iter().filter(|rated| rated.part == part);
+        let mut checks = rated
+            .flat_map(|rated| {
+                let limit = &rated.limit;
+                [(limit.amps, "A"), (limit.volts, "V")]
+                    .into_iter()
+                    // Zero stands for a limit that nobody has given.
+                    .filter(|(most, _)| *most > 0.0 && most.is_finite())
+                    .map(|(most, unit)| {
+                        let reverse = unit == "V" && limit.reverse;
+                        json!({"what": rated.what, "most": most, "unit": unit, "reverse": reverse, "source": limit.source})
+                    })
+            })
+            .collect::<Vec<_>>();
+        let supplied = self.board.supplies.iter().filter(|supply| supply.part == part);
+        checks.extend(supplied.map(|supply| {
+            json!({"what": "supply", "least": supply.min, "most": supply.max, "unit": "V", "source": supply.source})
+        }));
+        checks
+    }
+
     pub fn describe(&self) -> Value {
         let parts = self
             .board
@@ -184,7 +207,8 @@ impl Session {
             .parts
             .iter()
             .zip(&self.board.placed)
-            .map(|(part, placed)| {
+            .enumerate()
+            .map(|(index, (part, placed))| {
                 let (status, why) = match &placed.status {
                     Status::Simulated => ("simulated", ""),
                     Status::Chip => ("chip", ""),
@@ -206,6 +230,10 @@ impl Session {
                 });
                 if !why.is_empty() {
                     value["why"] = json!(why);
+                }
+                let checks = self.checks(index);
+                if !checks.is_empty() {
+                    value["checks"] = json!(checks);
                 }
                 value
             })

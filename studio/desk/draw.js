@@ -4,6 +4,7 @@ import { drawBench } from '../bench.js';
 import { PITCH, lookOf } from '../wokwi.js';
 import { CATALOG, entryOf, isBreadboard, search, startOf } from './catalog.js';
 import { circuitFile, readCircuit, writeCircuit } from './circuit-text.js';
+import { looseEnds } from './missing.js';
 import { WIRES, createDraft } from './draft.js';
 
 const HELP = 'Choose a part to place it. Drag from pin to pin for a wire.';
@@ -84,6 +85,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     changedOnce = true;
     show();
     if (what) says(what);
+    if (!chosen && document.activeElement !== $('d-one').querySelector('input')) one();
     if (!$('d-write').hidden && document.activeElement !== $('d-area')) $('d-area').value = writeCircuit(draft.circuit);
     clearTimeout(saving);
     saving = setTimeout(store, 800);
@@ -141,6 +143,8 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
         input.value = name;
         changed(`The circuit is called ${name} now.`);
       });
+      const loose = looseEnds(draft.circuit);
+      if (loose.length) make('p', `Not connected yet: ${loose.slice(0, 6).join(', ')}${loose.length > 6 ? ` and ${loose.length - 6} more` : ''}.`, box).className = 'soft';
       return;
     }
     const entry = entryOf(own.type);

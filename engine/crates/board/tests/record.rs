@@ -216,3 +216,38 @@ fn it_can_be_saved_and_probes_can_move() {
         assert!(board.command(&command).unwrap_err().contains(says));
     }
 }
+
+#[test]
+fn a_part_says_which_of_its_limits_are_watched() {
+    let session = session(
+        "V1 5V Symbol=Simulation_SPICE:VDC: 1=5V 2=GND\n\
+         D1 1N4148: K=GND A=A\n\
+         R1 1k: 1=5V 2=A\n\
+         J1 Conn_01x02: 1=A 2=GND\n",
+        "",
+    );
+    let describe = session.describe();
+    let checks = |id: &str| {
+        let part = describe["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|part| part["id"] == id);
+        part.unwrap()["checks"].clone()
+    };
+    let diode = checks("D1");
+    let diode = diode.as_array().unwrap();
+    assert!(diode.iter().any(|check| check["unit"] == "A"), "{diode:?}");
+    assert!(
+        diode
+            .iter()
+            .any(|check| check["unit"] == "V" && check["reverse"] == true),
+        "{diode:?}"
+    );
+    for check in diode {
+        assert!(check["most"].as_f64().unwrap() > 0.0, "{check}");
+        assert!(!check["source"].as_str().unwrap().is_empty(), "{check}");
+    }
+    // A socket has no limits here, and that is said by saying nothing.
+    assert_eq!(checks("J1"), Value::Null);
+}

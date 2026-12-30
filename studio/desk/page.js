@@ -14,6 +14,9 @@ import { changeable, gather, valueOf, valueText } from './findings.js';
 import { chosen, keepRom, keptRom, remember, remembered, walk } from './files.js';
 import { createMeasure } from './measure.js';
 import { createSession } from './session.js';
+import { unknownParts } from './missing.js';
+import { report } from './report.js';
+import { createReporting } from './reporting.js';
 import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
 import { around, moved, zoomed } from './zoom.js';
@@ -50,9 +53,10 @@ const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => 
 
 function cleared() {
   sound.clear();
+  lastPlay = null;
   for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
   for (const id of ['findings', 'notes', 'parts', 'names', 'sensors', 'displays', 'serial', 'steps']) $(id).replaceChildren();
-  for (const id of ['draw', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow']) $(id).hidden = true;
+  for (const id of ['draw', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
   for (const id of ['no-serial', 'no-play', 'no-notes', 'no-findings']) $(id).hidden = false;
   if (!now.diagram) blank();
   update = () => {};
@@ -129,7 +133,6 @@ function opened() {
     drawing();
     $('board-text').textContent = describe.imported.board;
     $('text-box').hidden = false;
-    for (const words of describe.imported.missing) add({ key: words, severity: 'Warning', title: `${words} is not known`, text: 'It cannot be simulated yet and does nothing here.' });
     for (const words of describe.imported.notes) note(words);
   } else {
     controls();
@@ -150,6 +153,14 @@ function opened() {
       whole();
     }
     for (const words of gaps(describe)) note(words);
+  }
+  const ids = new Map([...given()].map(([engine, mine]) => [mine, engine]));
+  for (const { what, ids: strange, choices } of unknownParts(describe, now.diagram)) {
+    add({
+      key: `unknown ${what}`, severity: 'Warning', title: `${what} is not known`, parts: strange.map(id => ids.get(id) ?? id),
+      text: `${strange[0]} does nothing here: its pins are left open.`, unknown: { what, ids: strange, choices },
+      advice: choices && !choices.length ? 'No known part has the same pins.' : 'If it works like a part that SIMPLE knows, choose that one.',
+    });
   }
   table();
   measure.opened(given(), now.circuit?.tools);
@@ -212,6 +223,7 @@ function show(entry) {
   make('span', entry.text, item);
   if (called.length > 1) make('span', ` The same for ${called.slice(1).join(', ')}.`, item);
   if (entry.advice) make('p', entry.advice, item);
+  if (entry.unknown) treatForm(entry.unknown, item);
   const part = entry.fix && now.describe.parts.find(({ id }) => id === entry.fix.part);
   if (part) valueForm(part, names.get(part.id) ?? part.id, entry.fix.value, item);
   const foot = make('small', '', item);
@@ -223,6 +235,32 @@ function show(entry) {
   }
   if (entry.t) make('span', `first at ${entry.t.toFixed(3)} s`, foot);
   $('no-findings').hidden = true;
+}
+
+/** The choice of a known part in place of an unknown one. */
+function treatForm({ what, ids, choices }, parent) {
+  if (choices && !choices.length) return;
+  const form = make('form', '', parent), label = make('label', 'Treat it as ', form), input = make(choices ? 'select' : 'input', '', label);
+  form.className = 'value';
+  if (choices) input.replaceChildren(...choices.map(({ type, name }) => new Option(name, type)));
+  else {
+    input.size = 14;
+    input.autocomplete = 'off';
+    input.setAttribute('list', 'known-parts');
+    if (!$('known-parts')) {
+      const list = make('datalist', '', body);
+      list.id = 'known-parts';
+      fetch('desk/known.json').then(answer => answer.json()).then(known => list.replaceChildren(...known.filter(([, kind]) => !kind.includes('Wokwi')).map(([name]) => new Option(name))), () => {});
+    }
+  }
+  const button = make('button', 'Set and run again', form);
+  button.className = 'b';
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!input.value.trim()) { input.focus(); return; }
+    session.treat(ids, what, input.value.trim());
+    $('go').focus();
+  });
 }
 
 /** Another value for a part, and the circuit runs again with it. */
@@ -357,7 +395,9 @@ function follow() {
   for (const box of serials.values()) if (!left.has(box)) box.scrollTop = box.scrollHeight;
 }
 
+let lastPlay = null;
 function played(play) {
+  lastPlay = play;
   const words = coverageText(play.coverage);
   if (words && $('coverage').hidden) {
     $('coverage-summary').textContent = words.summary;
@@ -442,6 +482,7 @@ function words() {
   $('count').classList.toggle('bad', errors > 0);
   say('found', all ? String(all) : '');
   $('slow').hidden = !(now.running && factor < 0.9);
+  $('open-report').hidden = $('report-beside').hidden = !(now.view.t && now.describe.parts);
   tip();
   const advice = suggestion({ board: Boolean(now.describe.pcb), findings: all });
   if (advice) say('suggest-text', advice);
@@ -663,6 +704,22 @@ const start = createStart({ $, make, session, body, before: () => { back = false
 for (const choice of $('views').children) choice.addEventListener('click', () => { choose(choice.dataset.mode); viewMenu.shut(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });
+
+createReporting({
+  $, make, session, svg, body, piece: () => boards.base, buttons: [$('open-report'), $('report-beside')],
+  gather() {
+    const { describe, view, project } = now, script = describe.script;
+    const states = script && lastPlay ? stepStates(script, lastPlay) : [];
+    return {
+      name: project.name,
+      blocks: report({
+        name: project.name, when: new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date()), seconds: view.t,
+        findings: [...findings.values()], describe, names: given(), notes: [...notes], changes: project.changes, problem: now.fatal ? now.problem : '',
+        steps: states.map(({ mark, why }, i) => ({ text: stepText(script.steps[i]), mark, why })),
+      }),
+    };
+  },
+});
 
 const openers = { findings: $('count'), sensors: $('open-sensors'), measure: $('open-measure'), serial: $('open-serial') };
 function card(name, open) {
