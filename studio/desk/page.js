@@ -8,6 +8,7 @@ import { createSound, tones } from '../sound.js';
 import { coverageText, playText, stepStates, stepText } from '../steps.js';
 import { findingText, gaps, rgbToRgba, serialShown, timeText } from '../view.js';
 import { checklist, hint, only } from './arrive.js';
+import { createDraw } from './draw.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
 import { chosen, keepRom, keptRom, remember, remembered, walk } from './files.js';
@@ -51,7 +52,7 @@ function cleared() {
   sound.clear();
   for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
   for (const id of ['findings', 'notes', 'parts', 'names', 'sensors', 'displays', 'serial', 'steps']) $(id).replaceChildren();
-  for (const id of ['sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow']) $(id).hidden = true;
+  for (const id of ['draw', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow']) $(id).hidden = true;
   for (const id of ['no-serial', 'no-play', 'no-notes', 'no-findings']) $(id).hidden = false;
   if (!now.diagram) blank();
   update = () => {};
@@ -113,6 +114,7 @@ function controls() {
 }
 
 function opened() {
+  $('draw').hidden = !now.diagram;
   const { describe, view, project } = now;
   $('sound').hidden = !tones(view.parts).length;
   if (project.needsRom) keepRom(now.rom);
@@ -150,7 +152,7 @@ function opened() {
     for (const words of gaps(describe)) note(words);
   }
   table();
-  measure.opened(given());
+  measure.opened(given(), now.circuit?.tools);
   start.opened(project);
 }
 
@@ -412,7 +414,9 @@ function changed() {
     say('changed-text', `${id} is now ${valueText({ kind, value: change.value })}, it was ${valueText({ kind, value: change.was })}. Your file stays as it is.`);
   }
   $('go').textContent = now.running ? 'Pause' : 'Run';
-  $('go').disabled = !now.open;
+  $('go').disabled = !now.open && !draw.active();
+  // Also a circuit without its program can be changed.
+  if (now.diagram && !now.opening) $('draw').hidden = false;
   $('restart').disabled = !session.canRestart();
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
@@ -625,7 +629,37 @@ function menu(button, panel) {
   return { shut: () => { set(false); button.focus(); } };
 }
 const viewMenu = menu($('view'), $('views'));
-const start = createStart({ $, make, session, body, before: () => { back = false; } });
+const draw = createDraw({
+  $, make, shape, session, svg, body, pointOf, whole,
+  keepView: view => { const [x, y, w, h] = view.split(' ').map(Number), size = svg.getAttribute('viewBox').split(' ').map(Number); boards.base = { x: Math.min(x, size[0]), y: Math.min(y, size[1]), w: Math.max(w, size[2]), h: Math.max(h, size[3]) }; look({ x, y, w, h }); },
+  free: name => start.free(name),
+  keep: (project, was) => start.opened(project, was),
+  /** What was drawn is opened as a project of the person; without a change the old one goes on. */
+  done(project, run) {
+    if (project) session.again(project, run ? 'run' : '');
+    else if (now.project) session.choose(now.project, run ? 'run' : '');
+    else start.open();
+    if (run) { sound.allow(); remember('simple-used', 'yes'); }
+    $('go').focus();
+  },
+});
+$('draw').addEventListener('click', async () => {
+  const circuit = session.drawn(), own = now.project?.id === 'own';
+  if (!circuit) return;
+  if (now.open) circuit.tools = measure.tools();
+  if (!own) circuit.name = await start.free(circuit.name);
+  draw.open(circuit);
+});
+$('blank').addEventListener('click', async () => {
+  const name = await start.free('My circuit');
+  back = false;
+  draw.close();
+  session.leave();
+  start.shut();
+  draw.open({ name, parts: [], wires: [], tools: [] });
+  changed();
+});
+const start = createStart({ $, make, session, body, before: () => { back = false; draw.close(); } });
 for (const choice of $('views').children) choice.addEventListener('click', () => { choose(choice.dataset.mode); viewMenu.shut(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });
@@ -680,7 +714,7 @@ phone.addEventListener('change', fold);
 
 /* Buttons, files and keys */
 
-$('go').addEventListener('click', () => { if (now.running) session.pause(); else { sound.allow(); session.run(); remember('simple-used', 'yes'); } });
+$('go').addEventListener('click', () => { if (draw.active()) draw.finish(true); else if (now.running) session.pause(); else { sound.allow(); session.run(); remember('simple-used', 'yes'); } });
 $('restart').addEventListener('click', () => session.restart());
 $('undo').addEventListener('click', () => {
   const [id, { was }] = [...now.project.changes].at(-1);
@@ -706,6 +740,7 @@ for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change'
 
 function takeFiles(files) {
   if (!files.length) return;
+  draw.close();
   back = false;
   session.takeFiles(files);
   say('own-files', now.given.map(file => file.name.split('/').pop()).join(', '));

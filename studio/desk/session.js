@@ -1,5 +1,6 @@
 // What is open and what it does, without a word about how it looks. The page listens through `on`.
 import { createEngine } from '../engine.js';
+import { ENDING, asDiagram, circuitFile } from './circuit-text.js';
 import { withBoardValue, withDiagramValue } from './findings.js';
 import { missing } from '../projects.js';
 import { supplyOf, withSupply } from '../pcb.js';
@@ -17,6 +18,13 @@ const load = name => fetch(name).then(async answer => {
   return { name, bytes: new Uint8Array(await answer.arrayBuffer()) };
 });
 
+/** The files with another value for this part of a drawn circuit. */
+function withCircuitValue(files, circuit, id, value) {
+  const other = structuredClone(circuit), part = other.parts.find(part => part.id === id);
+  if (part) part.attrs.value = value;
+  return files.map(file => (file.name.toLowerCase().endsWith(ENDING) ? { ...file, bytes: circuitFile(other).bytes } : file));
+}
+
 /**
  * `on.cleared()` when another board comes, `on.drawing()` when a diagram can be drawn before it runs,
  * `on.opened(snapshot)`, `on.shown(message)` for each picture of the running board, and `on.changed()`
@@ -24,7 +32,7 @@ const load = name => fetch(name).then(async answer => {
  */
 export function createSession(worker, on, fetchFile = load) {
   const now = {
-    view: createView(), describe: { parts: [] }, project: null, diagram: null, rom: null, given: [],
+    view: createView(), describe: { parts: [] }, project: null, diagram: null, circuit: null, rom: null, given: [],
     opening: false, open: false, running: false, problem: '', fatal: false,
   };
   let loaded = null, next = '';
@@ -72,7 +80,7 @@ export function createSession(worker, on, fetchFile = load) {
 
   /** `after` is what happens as soon as it is open: 'run', 'play' or nothing. */
   async function choose(project, after = '') {
-    Object.assign(now, { project, diagram: null, opening: true });
+    Object.assign(now, { project, diagram: null, circuit: null, opening: true });
     loaded = null;
     next = after;
     engine.drop();
@@ -84,12 +92,16 @@ export function createSession(worker, on, fetchFile = load) {
       if (now.project !== project) return;
       whole = files;
       if (project.wokwi) {
+        const own = asDiagram(files);
+        files = own.files;
+        now.circuit = own.circuit;
         const { diagram, drawing, program, problem } = pickFiles(files);
         // The drawing is shown even when something is still missing.
         if (diagram) {
           now.diagram = diagram;
           on.drawing();
         }
+        if (own.problems.length) return stop(`Line ${own.problems[0].line} of the circuit: ${own.problems[0].text} ${own.problems[0].advice}`.trim());
         if (problem) return stop(problem);
         // The script may also be one of the files on the card.
         files = [...new Set([drawing, program, ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program)])];
@@ -111,18 +123,18 @@ export function createSession(worker, on, fetchFile = load) {
   /** Opens what was chosen or dropped; files given before stay unless a new circuit came, or these are `all`. */
   function takeFiles(files, all = false) {
     if (!files.length) return;
-    const fresh = all || files.some(file => file.name.split('/').pop() === 'diagram.json') || pickBoard(files);
+    const fresh = all || files.some(file => file.name.split('/').pop() === 'diagram.json' || file.name.toLowerCase().endsWith(ENDING)) || pickBoard(files);
     now.given = fresh ? files : [...files, ...now.given.filter(old => !files.some(file => file.name === old.name))];
     const given = now.given, board = pickBoard(given), changes = fresh ? undefined : now.project?.changes;
     if (board) return choose({ id: 'own', name: titleOf(given, '.kicad_pcb', 'Your board'), given, changes, kicad: true, needsRom: board.needsRom });
-    const { diagram } = pickFiles(given);
-    return choose({ id: 'own', name: titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
+    const own = asDiagram(given), { diagram } = pickFiles(own.files);
+    return choose({ id: 'own', name: own.circuit?.name || titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
   }
 
   /** Opens a project of the person as it was kept. */
-  function again(project) {
+  function again(project, after = '') {
     now.given = project.given;
-    return choose(project);
+    return choose(project, after);
   }
 
   /** A part of a diagram is operated under its name on the board. */
@@ -149,12 +161,28 @@ export function createSession(worker, on, fetchFile = load) {
       const { project } = now;
       if (!now.open) return;
       const was = now.describe.parts.find(part => part.id === (now.diagram ? now.describe.imported.names[id] : id))?.value;
-      const given = project.wokwi ? withDiagramValue(whole, id, value) : withBoardValue(whole, now.describe.pcb?.settings, id, value);
+      const given = now.circuit ? withCircuitValue(whole, now.circuit, id, value) : project.wokwi ? withDiagramValue(whole, id, value) : withBoardValue(whole, now.describe.pcb?.settings, id, value);
       const changes = new Map(project.changes), first = changes.get(id)?.was ?? was;
       changes.delete(id);
       if (first !== value) changes.set(id, { was: first, value });
       if (project.id === 'own') now.given = given;
       return choose({ ...project, given, changes }, 'run');
+    },
+    /** The circuit as it can be drawn, or null for a board from KiCad. */
+    drawn: () => (now.circuit ? structuredClone(now.circuit) : now.diagram ? { name: now.project.id === 'own' ? now.project.name : `${now.project.name}, mine`, parts: structuredClone(now.diagram.parts), wires: structuredClone(now.diagram.wires.filter(({ from, to }) => !`${from}${to}`.includes('$'))), tools: [] } : null),
+    /** The project with this circuit in place of its own. The program and the other files stay. */
+    withCircuit(circuit) {
+      const given = [circuitFile(circuit), ...(now.project ? whole : []).filter(({ name }) => !/(^|\/)(diagram\.json|wokwi\.toml)$|\.simple$|\.kicad_pcb$/i.test(name))];
+      return { id: 'own', name: circuit.name || 'My circuit', given, wokwi: true, needsRom: needsRom(circuit) };
+    },
+    /** Forgets what is open, for an empty table. */
+    leave() {
+      Object.assign(now, { project: null, diagram: null, circuit: null, opening: false, given: [] });
+      loaded = null;
+      whole = [];
+      engine.drop();
+      clear();
+      on.changed();
     },
     measure: command => engine.measure(command),
     run: () => engine.run(),

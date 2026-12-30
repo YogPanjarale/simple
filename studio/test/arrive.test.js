@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { KEPT, LARGEST, checklist, hint, lookUp, only, withRecent } from '../desk/arrive.js';
+import { DRAWN, KEPT, LARGEST, checklist, freeName, hint, lookUp, only, withRecent } from '../desk/arrive.js';
 import { LIST, known, written } from './known.js';
 
 const file = (name, content = '') => ({ name, bytes: new TextEncoder().encode(content) });
@@ -45,6 +45,24 @@ test('the last projects: newest first, each once, large ones not', () => {
   assert.equal(list.length, KEPT);
   assert.ok(list[1].given && list[1].wokwi && !list[0].given);
   assert.deepEqual(withRecent(list, own('fader', LARGEST + 1), 6).map(({ name }) => name), ['Tilt', 'lamp']);
+});
+
+test('drawings stay: neither other projects nor their own number push them out soon', () => {
+  const drawn = (name, size = 1) => ({ id: 'own', name, given: [{ name: `${name}.simple`, bytes: new Uint8Array(1) }, { name: 'app.bin', bytes: new Uint8Array(size) }] });
+  let list = [];
+  for (let i = 1; i <= 5; i++) list = withRecent(list, drawn(`d${i}`), i);
+  for (const id of ['a', 'b', 'c', 'd']) list = withRecent(list, { id, name: id }, 9);
+  assert.deepEqual(list.map(({ name }) => name), ['d', 'c', 'b', 'd5', 'd4', 'd3', 'd2', 'd1']);
+  // One with a large program keeps its circuit.
+  assert.deepEqual(withRecent(list, drawn('d3', LARGEST + 1), 10)[0].given.map(({ name }) => name), ['d3.simple']);
+  for (let i = 0; i < DRAWN + 5; i++) list = withRecent(list, drawn(`more ${i}`), 11);
+  assert.equal(list.length, DRAWN + KEPT);
+  assert.deepEqual([freeName(list, 'New'), freeName(list, 'more 9'), freeName([{ id: 'own', name: 'A' }, { id: 'own', name: 'A 2' }], 'A')], ['New', 'more 9 2', 'A 3']);
+});
+
+test('a circuit file counts as the circuit, and its mistakes are listed', () => {
+  assert.deepEqual(states([file('lamp.simple', 'circuit Lamp\nparts\n  a LED'), app]), ['found: The circuit', 'found: The program']);
+  assert.match(checklist([file('lamp.simple', 'parts\n  a LEDD')])[0].detail, /Line 2: "LEDD" is not a known part/);
 });
 
 test('a part is found by its name, a variant of it, or what it is', () => {

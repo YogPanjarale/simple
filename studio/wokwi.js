@@ -44,7 +44,7 @@ export function scriptFiles(files, drawing) {
 }
 
 /** Files worth keeping when a whole folder is dropped. */
-export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
+export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || /\.simple$/i.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
 
 /** The program named in wokwi.toml: `firmware = 'build/app.bin'`, or null. */
 export function tomlFirmware(toml) {
@@ -447,6 +447,25 @@ function unknown(pins, type) {
   return { size: [width, 44], pins: Object.fromEntries(pins.map((name, i) => [name, [(width * (i + 0.5)) / pins.length, 44]])), shape: 'unknown' };
 }
 
+/** Size, pins and shape of a part of this type, or null if there is no drawing of it. A breadboard has no pins here. */
+export function lookOf(type, attrs = {}) {
+  if (Object.hasOwn(BREADBOARDS, type)) return { ...BREADBOARDS[type], pins: {}, shape: 'breadboard' };
+  if (Object.hasOwn(LCDS, type)) return LCDS[type][attrs.pins === 'i2c' ? 'i2c' : 'full'];
+  if (type === 'wokwi-7segment') return digits(attrs.digits);
+  if (type === 'wokwi-led-ring') return ring(attrs.pixels);
+  if (type === 'wokwi-slide-potentiometer') return slider(attrs.travelLength);
+  if (type === 'wokwi-max7219-matrix') return modules(attrs.chain);
+  if (type === 'wokwi-led-matrix') return panel(attrs);
+  if (type === 'wokwi-stepper-motor') return stepper(attrs.size);
+  if (type === 'wokwi-hx711') return scale(attrs.type);
+  if (type === 'wokwi-membrane-keypad' && String(attrs.columns) === '3') return KEYPAD3;
+  const known = Object.hasOwn(KINDS, type) ? KINDS[type] : null;
+  if (type === 'wokwi-led' && String(attrs.flip ?? '') === '1') return { ...known, pins: { A: [15, 42], C: [25, 42] } };
+  return known;
+}
+/** Every type that has a drawing. */
+export const drawable = () => [...new Set([...Object.keys(BREADBOARDS), ...Object.keys(LCDS), ...Object.keys(KINDS)])];
+
 /**
  * Everything with its place. `parts` have `x y size rotate pins shape`, `wires` have `points`
  * and `color`, `box` is what the drawing covers.
@@ -471,18 +490,7 @@ export function plan(diagram) {
       parts.set(part.id, { ...at, shape: 'text', lines, pins: {}, size: [Math.max(...lines.map(l => l.length)) * 7.5, lines.length * 17] });
       continue;
     }
-    let known = Object.hasOwn(KINDS, part.type) ? KINDS[part.type] : unknown([...(used.get(part.id) ?? [])], part.type);
-    if (Object.hasOwn(LCDS, part.type)) known = LCDS[part.type][part.attrs.pins === 'i2c' ? 'i2c' : 'full'];
-    if (part.type === 'wokwi-7segment') known = digits(part.attrs.digits);
-    if (part.type === 'wokwi-led-ring') known = ring(part.attrs.pixels);
-    if (part.type === 'wokwi-slide-potentiometer') known = slider(part.attrs.travelLength);
-    if (part.type === 'wokwi-max7219-matrix') known = modules(part.attrs.chain);
-    if (part.type === 'wokwi-led-matrix') known = panel(part.attrs);
-    if (part.type === 'wokwi-stepper-motor') known = stepper(part.attrs.size);
-    if (part.type === 'wokwi-hx711') known = scale(part.attrs.type);
-    if (known === KEYPAD && String(part.attrs.columns) === '3') known = KEYPAD3;
-    let pins = { ...known.pins };
-    if (part.type === 'wokwi-led' && String(part.attrs.flip ?? '') === '1') pins = { A: [15, 42], C: [25, 42] };
+    const known = lookOf(part.type, part.attrs) ?? unknown([...(used.get(part.id) ?? [])], part.type), pins = { ...known.pins };
     // A name that our list lacks still gets a place, so its wire is seen.
     const strange = [...(used.get(part.id) ?? [])].filter(name => !Object.hasOwn(pins, name));
     strange.forEach((name, i) => { pins[name] = [known.size[0] / 2 + i * PITCH, known.size[1]]; });
@@ -521,7 +529,7 @@ export function plan(diagram) {
     const from = place(wire.from), to = place(wire.to);
     // The serial monitor is not on the drawing.
     if (!from || !to) continue;
-    wires.push({ points: route(from, to, wire.path), color: wireColor(wire.color), end: wire.from, title: `${wire.from} to ${wire.to}` });
+    wires.push({ n: diagram.wires.indexOf(wire), points: route(from, to, wire.path), color: wireColor(wire.color), end: wire.from, title: `${wire.from} to ${wire.to}` });
   }
 
   const corners = [...boards.values(), ...parts.values()].flatMap(p => [[0, 0], [p.size[0], 0], [0, p.size[1]], p.size].map(c => turned(p, c)));
