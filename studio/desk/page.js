@@ -60,7 +60,7 @@ function cleared() {
   lastPlay = null;
   for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
   for (const id of ['findings', 'notes', 'parts', 'names', 'sensors', 'displays', 'serial', 'steps']) $(id).replaceChildren();
-  for (const id of ['draw', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
+  for (const id of ['draw', 'code', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
   for (const id of ['no-serial', 'no-play', 'no-notes', 'no-findings']) $(id).hidden = false;
   if (!now.diagram) blank();
   update = () => {};

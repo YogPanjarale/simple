@@ -8,11 +8,15 @@ the browser, on your own computer.
 
 ![An ESP32-C3 on a breadboard measures two knobs](pictures/studio.png)
 
-*Version 0.1, an early preview. The engine is well tested, the look of the Studio is still a draft.*
+*Version 0.1, an early preview. The engine is well tested, the Studio is new and still changes.*
 
 ![A code lock: keypad, text display and servo on an ESP32-S3](pictures/lock.png)
 
 *The code lock, one of the examples: type 1 2 3 4 # and the servo opens.*
+
+![The same circuit as code, beside its drawing](pictures/code.png)
+
+*Circuits are drawn or written as code. Each changes the other.*
 
 ## What is different
 
@@ -34,15 +38,16 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 | Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, thermistor, light and motion modules, MPU-6050, DS1307, HX711, infrared, EEPROM, flash, SD card, 74HC595 |
 | Wires | UART, I2C, SPI, I2S, 1-Wire, CAN, and Wi-Fi to a simulated network |
 | Python | MicroPython on a Pico, with a small editor in the page |
-| Tools | scripted run-throughs of a board, trying out defects, debugging with GDB |
+| Tools | circuit editor with code, oscilloscope, logic and protocol analyzer, comparing two runs, report as PDF, scripted run-throughs of a board, trying out defects, debugging with GDB |
 
-![A KiCad board and its run-through in the Studio](pictures/kicad.png)
+![A KiCad board runs in the Studio, with one violation](pictures/kicad.png)
 
-*A KiCad board, drawn from its copper, with its own program: the Touch Music Kit.*
+*A KiCad board, drawn from its copper, with its own program: the Touch Music Kit. The supply of its
+LEDs is too low, and the Studio says so.*
 
 ## Try it
 
-**[Open the Studio in your browser](https://yogpanjarale.github.io/simple/)**,
+**[Open the Studio in your browser](https://yogpanjarale.github.io/simple/desk/)**,
 press **Run** and turn a knob. Everything runs on your own computer; your
 files are not sent anywhere.
 
@@ -57,7 +62,7 @@ cp target/wasm32-unknown-unknown/release/studio.wasm .
 python start.py
 ```
 
-Then open the address it prints.
+Then open the address it prints, with `desk/` at its end.
 
 The ESP32 projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
 be passed on here; `engine/scripts/rp2040-rom.sh` fetches it from Raspberry Pi. More about the
