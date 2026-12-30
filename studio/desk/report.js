@@ -26,7 +26,7 @@ export function report({ name, when, seconds, findings, describe, names, notes =
 
   put('title', { text: name });
   put('say', { text: problem ? `Simulation aborted at t = ${ran}: ${problem}` : `Simulated ${ran}: ${found || 'no violations of the checked limits'}.` });
-  put('soft', { text: `SIMPLE, ${when}. Times are simulated time.` });
+  put('soft', { text: `SIMPLE, ${when}. All times are simulated time.` });
   put('picture', {});
 
   if (findings.length) {

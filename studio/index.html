@@ -89,29 +89,30 @@
     <p id="placing" hidden><span role="status">Select a pin or net.</span> <button id="placing-stop" class="link" type="button">Cancel</button></p>
     <p id="changed" hidden><span id="changed-text"></span> <button id="undo" class="link" type="button">Undo</button></p>
     <div id="tools">
-      <div class="zoom" role="group" aria-label="Size of the circuit">
-        <button id="nearer" class="b" type="button" aria-label="Larger">+</button>
-        <button id="farther" class="b" type="button" aria-label="Smaller">−</button>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="nearer" class="b" type="button" aria-label="Zoom in">+</button>
+        <button id="farther" class="b" type="button" aria-label="Zoom out">−</button>
         <button id="fit" class="b" type="button">Fit</button>
       </div>
       <button id="draw" class="b" type="button" hidden>Edit circuit</button>
-      <button id="code" class="b" type="button" title="Edit the circuit as code" hidden>Code</button>
-      <button id="schema" class="b" type="button" title="Show the circuit as a schematic" hidden>Schematic</button>
+      <button id="code" class="b" type="button" title="Edit circuit as code" hidden>Code</button>
+      <button id="schema" class="b" type="button" title="Show schematic" hidden>Schematic</button>
       <form id="search" role="search"><input id="find" list="names" aria-label="Find instance" placeholder="Find instance" autocomplete="off"><datalist id="names"></datalist></form>
       <div id="board-bar" hidden>
         <button id="turn" class="b" type="button">Flip to back</button>
         <label>Supply net <select id="supply-net"></select></label>
-        <label><input id="supply-volts" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Volts of the supply"> V</label>
+        <label><input id="supply-volts" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Supply voltage"> V</label>
       </div>
       <p id="lost" role="status"></p>
     </div>
     <svg id="circuit" tabindex="0" role="group" aria-label="Circuit. Arrow keys move it, plus and minus change its size." viewBox="0 0 516 60"></svg>
     <div id="trouble" role="alert" hidden></div>
-    <section id="table" aria-label="Draw the circuit" hidden>
+    <div id="d-pin" aria-hidden="true" hidden></div>
+    <section id="table" aria-label="Circuit editor" hidden>
       <div class="bar" role="toolbar" aria-label="Drawing">
         <button id="d-undo" class="b" type="button">Undo</button>
         <button id="d-redo" class="b" type="button">Redo</button>
-        <button id="d-turn" class="b" type="button">Turn</button>
+        <button id="d-turn" class="b" type="button">Rotate</button>
         <button id="d-remove" class="b" type="button">Delete</button>
         <button id="d-save" class="b" type="button" aria-label="Save as file">Save<span class="wide"> as file</span></button>
         <button id="d-done" class="b go" type="button">Done</button>
@@ -149,7 +150,7 @@
     <section id="needs" class="card" aria-labelledby="h-needs" hidden>
       <h2 id="h-needs" tabindex="-1">Missing files</h2>
       <ul id="checklist"></ul>
-      <p class="row"><label class="b file go">Add files<input id="more" type="file" multiple></label> <span class="soft">or drop them here.</span></p>
+      <p class="row"><label class="b file go">Add files<input id="more" type="file" multiple></label> <span class="soft">or drop them on this page.</span></p>
     </section>
     <div id="suggest" class="card" hidden>
       <p id="suggest-text"></p>
@@ -188,12 +189,12 @@
   </div>
   <div id="dock">
     <section id="p-program" class="pane" data-tab="program" aria-labelledby="h-program">
-      <h2 id="h-program" tabindex="-1">main.py<button class="x" type="button" data-shut="program" aria-label="Close the program">✕</button></h2>
-      <textarea id="python" spellcheck="false" autocapitalize="off" wrap="off" aria-label="The Python program"></textarea>
+      <h2 id="h-program" tabindex="-1">main.py<button class="x" type="button" data-shut="program" aria-label="Close Python editor">✕</button></h2>
+      <textarea id="python" spellcheck="false" autocapitalize="off" wrap="off" aria-label="Python program"></textarea>
       <div class="row"><button id="python-run" class="b" type="button">Save and run</button> <button id="python-save" class="b" type="button">Download</button> <span id="python-says" class="soft">Ctrl+Enter: run</span></div>
     </section>
     <section id="p-serial" class="pane" data-tab="serial" aria-labelledby="h-serial">
-      <h2 id="h-serial" tabindex="-1">Console<button class="x" type="button" data-shut="serial" aria-label="Close the console">✕</button></h2>
+      <h2 id="h-serial" tabindex="-1">Console<button class="x" type="button" data-shut="serial" aria-label="Close console">✕</button></h2>
       <div id="serial"></div>
       <p id="no-serial" class="soft">No output.</p>
     </section>
@@ -201,15 +202,15 @@
       <h2 id="h-measure" tabindex="-1">Waveforms<button class="x" type="button" data-shut="measure" aria-label="Close waveforms">✕</button></h2>
       <div class="kit">
         <div class="kinds" role="group" aria-label="Tool">
-          <button type="button" class="b" data-kit="scope" aria-pressed="true" title="Volts over time">Oscilloscope</button>
-          <button type="button" class="b" data-kit="logic" aria-pressed="false" title="High and low over time">Logic</button>
+          <button type="button" class="b" data-kit="scope" aria-pressed="true" title="Voltage vs. time">Oscilloscope</button>
+          <button type="button" class="b" data-kit="logic" aria-pressed="false" title="Logic level vs. time">Logic</button>
           <button type="button" class="b" data-kit="bus" aria-pressed="false" title="Decode I2C, SPI, 1-Wire, CAN, UART">Protocol</button>
         </div>
         <div class="feed" id="timing">
           <label>Span <select id="span"></select></label>
           <label id="trigger-box">Trigger <select id="trigger"></select></label>
           <span id="walk"><button id="earlier" class="b" type="button" aria-label="Earlier">◂</button><button id="later" class="b" type="button" aria-label="Later">▸</button></span>
-          <button id="reference" class="b" type="button" title="Keep this run and compare the next one with it" disabled>Set reference</button>
+          <button id="reference" class="b" type="button" title="Store this run as the reference for comparison" disabled>Set reference</button>
           <button id="save-vcd" class="b" type="button">Export VCD</button>
         </div>
         <div class="feed" id="bus-form" hidden>
@@ -224,7 +225,7 @@
           <select id="put-at" aria-label="Add probe at net"></select>
         </div>
         <div id="plot-box">
-          <svg id="plot" tabindex="0" role="img" aria-label="Voltages over time"></svg>
+          <svg id="plot" tabindex="0" role="img" aria-label="Voltage vs. time"></svg>
           <p id="reading" class="soft" role="status"></p>
           <p id="reference-says" class="soft" hidden></p>
         </div>
@@ -242,7 +243,7 @@
         <details id="coverage" hidden>
           <summary id="coverage-summary"></summary>
           <ul id="coverage-lines"></ul>
-          <p class="soft">Parts not listed are covered only through their effect on an expected value. Limit checks do not verify function.</p>
+          <p class="soft">Parts not listed are covered only indirectly. Limit checks do not verify function.</p>
         </details>
       </div>
     </section>
@@ -278,8 +279,8 @@
     <button id="s-shut" class="b" type="button">Back</button>
     <h2 id="h-schematic" tabindex="-1">Schematic</h2>
     <label>Net <select id="s-net"></select></label>
-    <button id="s-larger" class="b" type="button" aria-label="Larger">+</button>
-    <button id="s-smaller" class="b" type="button" aria-label="Smaller">−</button>
+    <button id="s-larger" class="b" type="button" aria-label="Zoom in">+</button>
+    <button id="s-smaller" class="b" type="button" aria-label="Zoom out">−</button>
     <button id="s-fit" class="b" type="button">Fit</button>
     <button id="s-save" class="b" type="button">Export SVG</button>
   </div>
@@ -307,8 +308,8 @@
       <ul id="recent" class="rows"></ul>
       <p id="no-recent" class="soft">No recent projects.</p>
       <button id="forget" class="link" type="button" hidden>Clear list</button>
-      <h2><label for="part">Supported parts</label></h2>
-      <input id="part" type="search" placeholder="Part number, e.g. BMP280" autocomplete="off">
+      <h2><label for="part">Search catalog</label></h2>
+      <input id="part" type="search" placeholder="Part number or type" autocomplete="off">
       <p id="part-says" class="soft" role="status"></p>
       <ul id="part-list" class="rows"></ul>
     </div>
@@ -323,15 +324,15 @@
 </section>
 <dialog id="settings" aria-labelledby="h-settings">
   <h2 id="h-settings">Settings</h2>
-  <p><label for="theme">Theme</label> <select id="theme"><option value="system">As the system</option><option value="light">Light</option><option value="dark">Dark</option></select></p>
+  <p><label for="theme">Theme</label> <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></p>
   <p><label for="hints-on">Hints</label> <input id="hints-on" type="checkbox"></p>
   <h3>Stored in this browser</h3>
   <p id="kept-rom"><b>RP2040 boot ROM</b> <span></span> <button class="b" type="button" aria-label="Remove the boot ROM">Remove</button></p>
   <p id="kept-python"><b>MicroPython</b> <span></span> <button class="b" type="button" aria-label="Remove MicroPython">Remove</button></p>
-  <p class="soft">Clear the list of recent projects in File, Open.</p>
+  <p class="soft">To clear recent projects: File > Open.</p>
   <button id="settings-shut" class="b go" type="button">Close</button>
 </dialog>
-<p id="drop-here" aria-hidden="true">Drop the folder or the files here</p>
-<noscript><p>This page needs JavaScript.</p></noscript>
+<p id="drop-here" aria-hidden="true">Drop project files</p>
+<noscript><p>JavaScript is required.</p></noscript>
 </body>
 </html>

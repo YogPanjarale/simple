@@ -99,7 +99,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit, count 
       box.type = 'checkbox';
       box.checked = probe.drawn;
       box.title = 'Show trace';
-      box.setAttribute('aria-label', `Draw ${name(probe.net)} in the oscilloscope`);
+      box.setAttribute('aria-label', `Show ${name(probe.net)} in the oscilloscope`);
       box.addEventListener('change', () => {
         probe.drawn = box.checked && probes.filter(({ drawn }) => drawn).length < LINES;
         box.checked = probe.drawn;
@@ -109,7 +109,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit, count 
       const gone = make('button', '✕', item);
       gone.type = 'button';
       gone.className = 'x';
-      gone.setAttribute('aria-label', `Take the probe off ${name(probe.net)}`);
+      gone.setAttribute('aria-label', `Remove probe from ${name(probe.net)}`);
       gone.addEventListener('click', () => { probes.splice(i, 1); colours.delete(probe.net); change(); $('put').focus(); });
       make('small', '', item);
       make('small', '', item).className = 'ref';
@@ -278,12 +278,12 @@ export function createMeasure({ $, make, shape, session, svg, body, unit, count 
     const { from, to, trigger: hit } = picture, time = share => from + share * (to - from);
     if (fixed !== null) line(fixed, 'fixed');
     if (at === null) {
-      const wait = trigger && until === null && hit === null && now.running ? ' No such edge yet: this is the newest.' : '';
+      const wait = trigger && until === null && hit === null && now.running ? ' No trigger; newest data shown.' : '';
       $('reading').textContent = probes.length ? `Span ${timeOf(span)}, end t = ${to.toFixed(6)} s.${wait}` : 'No probes. Add one to a pin or net, then run.';
       return;
     }
     line(at, '');
-    const zero = pointer !== null && fixed !== null ? time(fixed) : hit ?? from, words = pointer !== null && fixed !== null ? 'after the mark' : hit !== null ? 'after the edge' : 'after the left side';
+    const zero = pointer !== null && fixed !== null ? time(fixed) : hit ?? from, words = pointer !== null && fixed !== null ? 'after the marker' : hit !== null ? 'after the edge' : 'after the left edge';
     const values = tracks.map(track => {
       const before = over.find(({ net }) => net === track.net), say = one => reading(one, at, COLUMNS, kit === 'logic'), old = before && say(before);
       return say(track) && `${name(track.net)} ${say(track)}${old ? ` (ref ${old})` : ''}`;
@@ -344,7 +344,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit, count 
     }));
     if (bus.kind === 'serial' || bus.kind === 'can') {
       const label = make('label', 'Baud ', $('bus-lines')), select = make('select', '', label);
-      select.replaceChildren(new Option('find out', ''), ...(bus.kind === 'can' ? CAN_BAUDS : BAUDS).map(baud => new Option(`${baud} baud`, baud)));
+      select.replaceChildren(new Option('auto', ''), ...(bus.kind === 'can' ? CAN_BAUDS : BAUDS).map(baud => new Option(`${baud} baud`, baud)));
       select.value = bus.baud ?? '';
       select.addEventListener('change', () => { bus.baud = Number(select.value) || undefined; keep(); show(); });
     }

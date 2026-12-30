@@ -17,8 +17,8 @@ export function sentence({ problem, drawing, opening, open, running, t, errors, 
 
 /** Why the other view may suit better, or an empty text. */
 export function suggestion({ board, findings }) {
-  if (findings > 3) return `${findings} violations. Advanced view lists them beside the circuit.`;
-  return board ? 'PCB loaded. Advanced view also lists its instances and values.' : '';
+  if (findings > 3) return `${findings} violations. The Advanced view lists them beside the circuit.`;
+  return board ? 'PCB loaded. The Advanced view lists its instances and values.' : '';
 }
 
 /** A part for the table: what it is, with its value. */

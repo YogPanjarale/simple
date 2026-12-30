@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { CATALOG, isBoard } from '../desk/catalog.js';
 import { createDraft } from '../desk/draft.js';
+import { pinText } from '../desk/schematic.js';
+import { lookOf } from '../wokwi.js';
 import { asDiagram, circuitFile, readCircuit, writeCircuit } from '../desk/circuit-text.js';
 
 const blank = () => createDraft({ name: 'Mine', parts: [], wires: [], tools: [] });
@@ -38,7 +41,17 @@ test('A part that is dropped on a breadboard is plugged in, and goes with the bo
   draft.move(board, 100, 0);
   near(draft.part(led).left, left + 100);
   assert.equal(draft.plugs(led).length, 2);
-  assert.equal(draft.turn(board), false);
+  // Rotating the breadboard takes them along: all pins stay in their holes.
+  for (let turns = 0; turns < 4; turns++) {
+    assert.ok(draft.turn(board));
+    assert.equal(draft.part(led).rotate, draft.part(board).rotate);
+    for (const { from, to } of draft.plugs(led)) {
+      const [a, b] = [from, to].map(end => draft.spots().find(spot => spot.end === end).at);
+      near(a[0], b[0]);
+      near(a[1], b[1]);
+    }
+  }
+  near(draft.part(led).left, left + 100);
   draft.move(led, 0, -300);
   assert.equal(draft.plugs(led).length, 0);
 });
@@ -91,4 +104,37 @@ test('A drawn circuit is a file, and that file is the circuit', () => {
   assert.deepEqual([problems, files.map(({ name }) => name)], [[], ['diagram.json', 'a/fade.bin']]);
   assert.deepEqual(circuit.wires.map(({ from, to }) => [from, to]).sort(), readCircuit(writeCircuit(draft.circuit)).circuit.wires.map(({ from, to }) => [from, to]).sort());
   assert.equal(JSON.parse(new TextDecoder().decode(files[0].bytes)).parts.length, 3);
+});
+
+test('Every board goes into a breadboard: rotated when it is dropped, or told that it must be', () => {
+  const boards = CATALOG.filter(({ type }) => isBoard(type));
+  for (const { type } of boards) for (const shift of [0, 4, 9]) {
+    const draft = blank(), board = draft.part(draft.add('wokwi-breadboard-half', { x: 200, y: 120 })), id = draft.add(type, { x: 200 + shift, y: 120 + shift });
+    const pins = Object.keys(lookOf(type).pins).length;
+    assert.equal(draft.plugs(id).length, pins, type);
+    assert.equal(draft.part(id).rotate, 90);
+    assert.equal(new Set(draft.plugs(id).map(({ to }) => to)).size, pins);
+    assert.ok(!draft.fitsTurned(id));
+    draft.turn(id);
+    assert.equal(draft.plugs(id).length, 0);
+    assert.ok(draft.fitsTurned(id), type);
+    draft.turn(id);
+    assert.equal(draft.plugs(id).length, pins, type);
+    draft.turn(board.id);
+    assert.equal(draft.plugs(id).length, pins, type);
+  }
+});
+
+test('A pin is called by its name, with what it is joined to', () => {
+  const draft = blank();
+  draft.add('board-esp32-c3-devkitm-1');
+  draft.add('wokwi-led');
+  draft.add('wokwi-breadboard-half', { x: 900, y: 900 });
+  assert.deepEqual(pinText(draft.circuit, 'esp:5'), { name: 'esp.5 (GPIO5)', net: 'Not connected' });
+  const bb = draft.circuit.parts.at(-1).id;
+  draft.connect('esp:5', `${bb}:3t.a`);
+  draft.connect(`${bb}:3t.c`, 'led1:A');
+  assert.equal(pinText(draft.circuit, 'esp:5').net, 'Net: led1.A');
+  assert.deepEqual(pinText(draft.circuit, `${bb}:3t.e`), { name: `${bb}.3t.e`, net: 'Net: esp.5, led1.A' });
+  assert.equal(pinText(draft.circuit, `${bb}:4t.e`).net, 'Not connected');
 });

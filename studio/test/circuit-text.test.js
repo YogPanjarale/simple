@@ -62,24 +62,24 @@ test('A written circuit runs: the LED of the text above lights', async () => {
 test('Mistakes are named with their line and what may help', () => {
   const said = text => readCircuit(text).problems.map(({ line, text, advice }) => `${line}: ${text} ${advice}`.trim());
   assert.deepEqual(said('parts\n  a LEDD red\n  b resistor 1k\nwires\n  b.3 - a.A\n  c.1 - b.1\n  b.1 b.2'), [
-    '2: "LEDD" is not a known part. Did you mean LED?',
+    '2: "LEDD" is not in the library. Did you mean LED?',
     '5: b has no pin 3. Did you mean 1?',
-    '6: There is no part called c. Did you mean a?',
-    '7: This is not a wire. A wire is written like: esp.5 - led1.A',
+    '6: Unknown part: c. Did you mean a?',
+    '7: Invalid wire. Format: esp.5 - led1.A',
   ]);
   assert.deepEqual(said('parts\n  a LED\n  a LED\n  x! LED\n  b\n  k keypad 7\n  s servo big'), [
-    '3: There are two parts called a. Give one of them another name.',
-    '4: "x!" cannot be a name. Use letters, digits, - and _.',
-    '5: What is b? Write its kind after the name: b LED red',
+    '3: Duplicate name: a. Names must be unique.',
+    '4: "x!" is not a valid name. Allowed: letters, digits, - and _.',
+    '5: b has no type. Format: b LED red',
     '6: Columns of k cannot be "7". It can be 4 or 3.',
-    '7: servo takes no value such as "big". Settings are written like key=value.',
+    '7: servo takes no value such as "big". Format: key=value.',
   ]);
   assert.deepEqual(said('parts\n  bb breadboard\n  l LED\nwires\n  l.A in bb.99t.a\n  l.C in l.A\ntools\n  radio l.A\n  i2c sda=l.X\npicture\n  l here'), [
-    '5: bb has no hole 99t.a. A hole is a number, t or b, and a letter, such as 12t.a, or a rail such as tp.3.',
-    '6: l is no breadboard. Write "-" for a wire.',
-    '8: "radio" is not a tool. There are scope, i2c, spi, serial, onewire, can.',
+    '5: bb has no hole 99t.a. Hole format: 12t.a, or 12b.f; rail: tp.3.',
+    '6: l is not a breadboard. Write "-" for a wire.',
+    '8: "radio" is not a tool. Available: scope, i2c, spi, serial, onewire, can.',
     '9: l has no pin X. Did you mean A?',
-    '11: This is not a place. Write it like: l at 10 20',
+    '11: Invalid position. Format: l at 10 20',
   ]);
   assert.equal(nearest('zzzz', ['LED', 'servo']), null);
 });

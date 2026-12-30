@@ -6,21 +6,21 @@ const RULES = '../engine/crates/board/src/parts/';
 export const LIST = at('desk/known.json');
 
 const KINDS = {
-  mcu: 'chip with a program', ldo: 'voltage regulator', converter: 'voltage converter', charger: 'battery charger', protect: 'battery protection',
-  mos: 'transistor', mos2: 'double transistor', bjt: 'transistor', diode: 'diode', led: 'LED', resistor: 'resistor', capacitor: 'capacitor', inductor: 'coil',
-  button: 'button', switch: 'switch', selector: 'switch', jumper: 'jumper', relay: 'relay', pot: 'knob', encoder: 'knob', keypad: 'keypad',
-  battery: 'battery', source: 'supply', heater: 'heater', fan: 'fan', dcmotor: 'motor', steppermotor: 'step motor', servo: 'servo',
-  tmc2209: 'motor driver', drv8833: 'motor driver', tb6612: 'motor driver', l298: 'motor driver', uln2003: 'motor driver', a4988: 'motor driver',
-  ws2812: 'colour LED', apa102: 'colour LED', tlc5947: 'LED driver', pca9685: 'servo and LED driver', ht16k33: 'display driver',
-  ssd1306: 'display', st7789: 'display', st7735: 'display', st7920: 'display', pcd8544: 'display', lcd: 'text display',
-  buzzer: 'buzzer', speaker: 'speaker', amplifier: 'amplifier', max98357a: 'amplifier', opamp: 'amplifier', comparator: 'comparator', timer555: 'timer',
-  tl431: 'voltage reference', optocoupler: 'optocoupler', can: 'CAN and RS-485 driver', translator: 'level shifter', buffer: 'logic chip', multi: 'logic chip', analog: 'analog switch',
-  hc595: 'logic chip', hc165: 'logic chip', eeprom: 'memory', flash: 'memory', sd: 'memory card', terminal: 'USB to serial',
-  ntc: 'temperature sensor', ds18b20: 'temperature sensor', max6675: 'temperature sensor', max31855: 'temperature sensor',
-  dht: 'climate sensor', bmp280: 'climate sensor', sht3x: 'climate sensor', aht20: 'climate sensor', bh1750: 'light sensor', sonar: 'distance sensor', vl53l0x: 'distance sensor',
-  motion: 'motion sensor', mpu6050: 'motion sensor', adxl345: 'motion sensor', hmc5883: 'compass', qmc5883: 'compass', mpr121: 'touch sensor',
-  ds1307: 'clock', ds3231: 'clock', pcf8563: 'clock', pcf8574: 'more pins', mcp23017: 'more pins', ads1115: 'analog input', mcp3x0x: 'analog input', mcp4725: 'analog output',
-  i2cswitch: 'I2C switch', inmp441: 'microphone', pcm5102: 'sound output', dfplayer: 'MP3 player',
+  mcu: 'microcontroller', ldo: 'voltage regulator', converter: 'voltage converter', charger: 'battery charger', protect: 'battery protection',
+  mos: 'MOSFET', mos2: 'dual MOSFET', bjt: 'bipolar transistor', diode: 'diode', led: 'LED', resistor: 'resistor', capacitor: 'capacitor', inductor: 'inductor',
+  button: 'push button', switch: 'switch', selector: 'SPDT switch', jumper: 'jumper', relay: 'relay', pot: 'potentiometer', encoder: 'rotary encoder', keypad: 'keypad',
+  battery: 'battery', source: 'voltage source', heater: 'heater', fan: 'fan', dcmotor: 'DC motor', steppermotor: 'stepper motor', servo: 'servo',
+  tmc2209: 'stepper driver', drv8833: 'motor driver', tb6612: 'motor driver', l298: 'motor driver', uln2003: 'motor driver', a4988: 'stepper driver',
+  ws2812: 'addressable RGB LED', apa102: 'addressable RGB LED', tlc5947: 'LED driver', pca9685: 'PWM driver', ht16k33: 'display driver',
+  ssd1306: 'display', st7789: 'display', st7735: 'display', st7920: 'display', pcd8544: 'display', lcd: 'character LCD',
+  buzzer: 'buzzer', speaker: 'speaker', amplifier: 'amplifier', max98357a: 'amplifier', opamp: 'operational amplifier', comparator: 'comparator', timer555: 'timer',
+  tl431: 'voltage reference', optocoupler: 'optocoupler', can: 'CAN / RS-485 transceiver', translator: 'level shifter', buffer: 'logic IC', multi: 'logic IC', analog: 'analog switch',
+  hc595: 'logic IC', hc165: 'logic IC', eeprom: 'EEPROM', flash: 'flash memory', sd: 'memory card', terminal: 'USB-UART bridge',
+  ntc: 'NTC thermistor', ds18b20: 'temperature sensor', max6675: 'thermocouple converter, temperature sensor', max31855: 'thermocouple converter, temperature sensor',
+  dht: 'environmental sensor', bmp280: 'environmental sensor', sht3x: 'environmental sensor', aht20: 'environmental sensor', bh1750: 'light sensor', sonar: 'distance sensor', vl53l0x: 'distance sensor',
+  motion: 'motion sensor', mpu6050: 'motion sensor', adxl345: 'motion sensor', hmc5883: 'magnetometer', qmc5883: 'magnetometer', mpr121: 'touch sensor',
+  ds1307: 'real-time clock', ds3231: 'real-time clock', pcf8563: 'real-time clock', pcf8574: 'I/O expander', mcp23017: 'I/O expander', ads1115: 'ADC', mcp3x0x: 'ADC', mcp4725: 'DAC',
+  i2cswitch: 'I2C switch', inmp441: 'microphone', pcm5102: 'audio DAC', dfplayer: 'MP3 player',
   ina219: 'current sensor', ina226: 'current sensor', acs712: 'current sensor',
 };
 
@@ -37,12 +37,12 @@ export function known() {
       if (!parts.has(name.toUpperCase())) parts.set(name.toUpperCase(), [name, KINDS[kind]]);
     }
   }
-  for (const [, name] of text(`${RULES}modules.txt`).matchAll(/^module (\S+)/gm)) parts.set(name.toUpperCase(), [name.replaceAll('-', ' '), 'ready-made module']);
+  for (const [, name] of text(`${RULES}modules.txt`).matchAll(/^module (\S+)/gm)) parts.set(name.toUpperCase(), [name.replaceAll('-', ' '), 'module']);
   const folder = '../engine/crates/diagram/src/';
   for (const file of fs.readdirSync(at(folder))) {
     for (const [, maker, name] of text(folder + file).matchAll(/"(wokwi|board)-([a-z0-9-]+)"/g)) {
       const plain = name.replaceAll('-', ' ');
-      if (!parts.has(plain.toUpperCase())) parts.set(plain.toUpperCase(), [plain, maker === 'board' ? 'board of a Wokwi project' : 'part of a Wokwi project']);
+      if (!parts.has(plain.toUpperCase())) parts.set(plain.toUpperCase(), [plain, maker === 'board' ? 'Wokwi board' : 'Wokwi part']);
     }
   }
   return [...parts.values()].sort(([a], [b]) => (a.toUpperCase() < b.toUpperCase() ? -1 : 1));

@@ -5,9 +5,9 @@ import { asDiagram } from './circuit-text.js';
 import { base, pickBoard, pickFiles, programs, sources } from '../wokwi.js';
 
 const BUILD = [
-  ['Arduino IDE', 'Sketch, Export Compiled Binary. The .bin file is then in the folder "build" of the sketch.'],
-  ['PlatformIO', 'Build. The file is .pio/build/(your board)/firmware.bin.'],
-  ['ESP-IDF', 'idf.py build. The file is in the folder "build" and has the name of the project.'],
+  ['Arduino IDE', 'Sketch > Export Compiled Binary. Output: build/ in the sketch folder.'],
+  ['PlatformIO', 'Build. Output: .pio/build/<board>/firmware.bin.'],
+  ['ESP-IDF', 'idf.py build. Output: build/<project>.bin.'],
 ];
 
 /**
@@ -19,34 +19,34 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
   const picked = board ? null : pickFiles(files), circuit = board ? board.files[0] : picked.drawing;
   if (board && board.files.filter(file => /\.kicad_pcb$/i.test(file.name)).length > 1) {
     const all = board.files.filter(file => /\.kicad_pcb$/i.test(file.name));
-    list.push({ state: 'missing', what: 'The circuit', detail: 'There is more than one board. Which one?', choose: all.map(file => file.name) });
-  } else if (problems.length) list.push({ state: 'missing', what: 'The circuit', detail: problems.slice(0, 5).map(({ line, text, advice }) => `Line ${line}: ${text} ${advice}`.trim()).join(' ') });
-  else if (drawn) list.push({ state: 'found', what: 'The circuit', detail: drawn.name || 'drawn here' });
-  else if (circuit && (board || picked.diagram)) list.push({ state: 'found', what: 'The circuit', detail: base(circuit.name) });
-  else if (circuit) list.push({ state: 'missing', what: 'The circuit', detail: picked.problem });
+    list.push({ state: 'missing', what: 'Circuit', detail: 'Several boards found. Select one.', choose: all.map(file => file.name) });
+  } else if (problems.length) list.push({ state: 'missing', what: 'Circuit', detail: problems.slice(0, 5).map(({ line, text, advice }) => `Line ${line}: ${text} ${advice}`.trim()).join(' ') });
+  else if (drawn) list.push({ state: 'found', what: 'Circuit', detail: drawn.name || 'unnamed circuit' });
+  else if (circuit && (board || picked.diagram)) list.push({ state: 'found', what: 'Circuit', detail: base(circuit.name) });
+  else if (circuit) list.push({ state: 'missing', what: 'Circuit', detail: picked.problem });
   else {
     const zip = files.find(file => /\.zip$/i.test(file.name));
-    list.push({ state: 'missing', what: 'The circuit', detail: zip ? `${base(zip.name)} is packed. Unpack it and add the folder inside.` : 'Add a board from KiCad (.kicad_pcb) or the diagram.json of a Wokwi project.' });
+    list.push({ state: 'missing', what: 'Circuit', detail: zip ? `${base(zip.name)} is an archive. Extract it and add the folder.` : 'Add a .kicad_pcb (KiCad) or diagram.json (Wokwi) file.' });
   }
 
   const all = programs(files), kinds = [...new Set(all.map(file => stem(file.name)))], source = sources(files)[0];
-  if (picked?.program) list.push({ state: 'found', what: 'The program', detail: base(picked.program.name) });
-  else if (kinds.length > 1) list.push({ state: 'missing', what: 'The program', detail: 'There is more than one. Which one?', choose: kinds.map(kind => all.find(file => stem(file.name) === kind).name) });
-  else if (all.length) list.push({ state: 'found', what: 'The program', detail: base(all[0].name) });
+  if (picked?.program) list.push({ state: 'found', what: 'Firmware', detail: base(picked.program.name) });
+  else if (kinds.length > 1) list.push({ state: 'missing', what: 'Firmware', detail: 'Several firmware files found. Select one.', choose: kinds.map(kind => all.find(file => stem(file.name) === kind).name) });
+  else if (all.length) list.push({ state: 'found', what: 'Firmware', detail: base(all[0].name) });
   else if (main && needsRom && !board) {
-    list.push({ state: 'found', what: 'The program', detail: base(main.name) });
-    list.push({ state: 'missing', what: 'MicroPython', detail: 'Required for .py files. Add its .uf2 file; stored in this browser.', python: true });
+    list.push({ state: 'found', what: 'Firmware', detail: base(main.name) });
+    list.push({ state: 'missing', what: 'MicroPython', detail: 'Required for .py files. Add the .uf2 file; it is stored in this browser.', python: true });
   } else {
-    const asked = picked?.asked ? `Your wokwi.toml asks for ${picked.asked}. ` : '';
-    const detail = source ? `${asked}${base(source.name)} is the source. SIMPLE runs the finished program, so build it once and add that file.` : `${asked}Add the finished program: .bin, .elf or .uf2.`;
-    list.push({ state: 'missing', what: 'The program', detail, ways: BUILD, write: needsRom && !board && !source });
+    const asked = picked?.asked ? `wokwi.toml refers to ${picked.asked}. ` : '';
+    const detail = source ? `${asked}${base(source.name)} is source code. Compile it and add the resulting firmware file.` : `${asked}Add the compiled firmware: .bin, .elf or .uf2.`;
+    list.push({ state: 'missing', what: 'Firmware', detail, ways: BUILD, write: needsRom && !board && !source });
   }
   if (needsRom) {
     list.push(rom
-      ? { state: 'found', what: 'RP2040 boot ROM', detail: 'kept in this browser' }
-      : { state: 'missing', what: 'RP2040 boot ROM', detail: 'Download from Raspberry Pi. Stored in this browser.', rom: true });
+      ? { state: 'found', what: 'RP2040 boot ROM', detail: 'stored in this browser' }
+      : { state: 'missing', what: 'RP2040 boot ROM', detail: 'Download it from Raspberry Pi, then load it here. It is stored in this browser.', rom: true });
   }
-  if (files.some(file => base(file.name) === 'test.json')) list.push({ state: 'extra', what: 'A run-through', detail: 'test.json: steps that are played and checked' });
+  if (files.some(file => base(file.name) === 'test.json')) list.push({ state: 'extra', what: 'Test script', detail: 'test.json' });
   return list;
 }
 export const stem = name => base(name).replace(/(\.merged)?\.(bin|elf|uf2)$/i, '');
@@ -106,7 +106,7 @@ export function lookUp(known, typed) {
 
 /** One hint at a time, each until it was used or put away. */
 export function hint({ findings, looked, seconds, own, running }, gone) {
-  if (findings && !looked && !gone.has('finding')) return ['finding', 'Violation found. Select the marker for details.'];
-  if (!findings && running && seconds > 6 && !own && !gone.has('own')) return ['own', 'File > Open loads your own KiCad or Wokwi project.'];
+  if (findings && !looked && !gone.has('finding')) return ['finding', 'Violation found. Select its marker for details.'];
+  if (!findings && running && seconds > 6 && !own && !gone.has('own')) return ['own', 'File > Open imports a KiCad or Wokwi project.'];
   return null;
 }

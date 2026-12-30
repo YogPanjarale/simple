@@ -7,13 +7,13 @@ import { keepRecent, keptRecent } from './files.js';
 
 /** The examples that are shown with a picture, one of each kind. */
 const SHOWN = [
-  ['mistake', 'LED overcurrent', 'ESP32-C3, 2 LEDs, limit check'],
-  ['lock', 'Keypad lock', 'Keypad, servo'],
-  ['parking', 'Distance alarm', 'Ultrasonic, LEDs, buzzer'],
-  ['tilt', 'Tilt display', 'Motion sensor, display'],
-  ['climate', 'Climate monitor', 'Temperature sensor, LED'],
-  ['remote', 'Remote motor', 'IR remote, motor driver'],
-  ['theremin', 'Distance to sound', 'Laser distance, amplifier, speaker'],
+  ['mistake', 'ESP32-C3, 2 LEDs, limit check'],
+  ['lock', 'ESP32-S3, keypad, servo'],
+  ['parking', 'ESP32-C3, HC-SR04, LEDs, buzzer'],
+  ['tilt', 'ESP32-C3, MPU6050, SSD1306'],
+  ['climate', 'ESP32-C3, temperature sensor, LED'],
+  ['remote', 'ESP32-C3, IR receiver, A4988'],
+  ['theremin', 'ESP32-C3, VL53L0X, MAX98357A'],
 ];
 const MOST = 8;
 
@@ -72,7 +72,7 @@ export function createStart({ $, make, session, body, before }) {
       const example = PROJECTS.find(({ id }) => id === old.id);
       if (example) row($('recent'), example.name, 'example', () => choose(example));
       else if (old.given) {
-        const choice = row($('recent'), old.name, `${isDrawn(old) ? 'drawn here' : 'your files'}, as of ${day.format(old.when)}`, () => choose(old));
+        const choice = row($('recent'), old.name, `${isDrawn(old) ? 'circuit' : 'imported'}, ${day.format(old.when)}`, () => choose(old));
         if (isDrawn(old)) gone(choice.parentElement, old);
       }
     }
@@ -88,7 +88,7 @@ export function createStart({ $, make, session, body, before }) {
     let sure = false;
     button.addEventListener('blur', () => { sure = false; button.textContent = 'Delete'; });
     button.addEventListener('click', () => {
-      if (!sure) { sure = true; button.textContent = 'Really delete?'; button.setAttribute('aria-label', `Really delete ${old.name}?`); return; }
+      if (!sure) { sure = true; button.textContent = 'Confirm delete'; button.setAttribute('aria-label', `Confirm: delete ${old.name}`); return; }
       write(kept => kept.filter(({ id, name }) => id !== old.id || name !== old.name));
       $('h-library').focus();
     });
@@ -114,7 +114,7 @@ export function createStart({ $, make, session, body, before }) {
   async function pictures() {
     if (drawn) return;
     drawn = true;
-    await Promise.all(SHOWN.map(async ([id, kind, line]) => {
+    await Promise.all(SHOWN.map(async ([id, line]) => {
       const project = PROJECTS.find(each => each.id === id);
       const choice = make('button', '', make('li', '', $('pictures')));
       choice.type = 'button';
@@ -123,7 +123,6 @@ export function createStart({ $, make, session, body, before }) {
       view.className = 'drawing';
       view.inert = true;
       words.className = 'words';
-      make('small', kind, words);
       make('b', project.name, words);
       make('small', line, words);
       choice.addEventListener('click', () => choose(project));
@@ -137,7 +136,7 @@ export function createStart({ $, make, session, body, before }) {
       } catch { /* The example can be opened without its picture. */ }
     }));
   }
-  for (const project of PROJECTS) row($('projects'), project.name, project.chip + (project.needsRom ? ', needs the start file' : ''), () => choose(project)).dataset.id = project.id;
+  for (const project of PROJECTS) row($('projects'), project.name, project.chip + (project.needsRom ? ', boot ROM required' : ''), () => choose(project)).dataset.id = project.id;
 
   $('part').addEventListener('input', async () => {
     known ??= fetch('desk/known.json').then(answer => answer.json());
@@ -149,8 +148,8 @@ export function createStart({ $, make, session, body, before }) {
       return item;
     }));
     $('part-says').textContent = typed.length < 2 ? ''
-      : !found.length ? `"${typed}" is not known. A circuit with it opens and runs all the same: this part does nothing, and SIMPLE says so.`
-        : found.length > MOST ? `Yes: ${found.length} names fit. The first ${MOST}:` : 'Yes:';
+      : !found.length ? `No match for "${typed}". Unsupported parts load with open pins and are reported.`
+        : found.length > MOST ? `${found.length} matches, first ${MOST} shown.` : `${found.length} ${found.length === 1 ? 'match' : 'matches'}.`;
   });
 
   const loading = keptRecent().then(kept => { recent = kept ?? []; if (!panel.hidden) list(); });

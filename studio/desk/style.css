@@ -402,6 +402,10 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #d-wrong li { padding: 6px 10px; color: var(--bad); border-top: 1px solid var(--line); }
 #circuit .spot { fill: #fff9; stroke: #1b1b1b; stroke-width: .8; cursor: crosshair; }
 #circuit .spot:hover { fill: var(--brass); }
+#circuit .aim { fill: none; stroke: var(--brass); stroke-width: 2; pointer-events: none; }
+#d-pin { position: fixed; z-index: 30; max-width: 280px; padding: 3px 7px; font-size: 12px; color: var(--ink); background: var(--face); border: 1px solid var(--line); pointer-events: none; }
+#d-pin b, #d-pin span { display: block; }
+#d-pin span { color: var(--soft); }
 #circuit .rubber { fill: none; stroke: var(--brass); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
 #circuit.table [data-part], #circuit.table [data-board] { cursor: move; }
 #circuit.table .lead { cursor: pointer; pointer-events: auto; }

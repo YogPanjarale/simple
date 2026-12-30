@@ -16,6 +16,17 @@ const split = end => [end.slice(0, end.indexOf(':')), end.slice(end.indexOf(':')
 /** Pins that are one inside the part, such as GND.1 and GND.2, or the two legs of one side of a button. */
 const plain = pin => pin.replace(/\.(\d+|[lr])$/, '');
 
+/** What to say of a pin or a hole: `{ name, net }`, such as "esp.5 (GPIO5)" and what it is joined to. */
+export function pinText(diagram, end) {
+  const [id, pin] = split(end), part = diagram.parts.find(part => part.id === id), gpio = part && isBoard(part.type) && /^(GP)?(\d+)$/.exec(pin);
+  const name = `${id}.${pin}${gpio ? ` (GPIO${gpio[2]})` : ''}`;
+  // A wire from a hole to itself changes nothing, and puts its strip among the nets.
+  const probe = { id: '\0', type: 'probe' }, nets = netsOf({ ...diagram, parts: [...diagram.parts, probe], wires: [...diagram.wires, { from: '\0:0', to: end, path: [] }] });
+  const net = nets.find(({ pins }) => pins.some(({ id }) => id === '\0'));
+  const others = (net?.pins ?? []).filter(other => other.id !== '\0' && !(other.id === id && other.pin === plain(pin))).map(other => `${other.id}.${other.pin}`);
+  return { name, net: others.length ? `Net: ${others.slice(0, 5).join(', ')}${others.length > 5 ? `, ${others.length - 5} more` : ''}` : 'Not connected' };
+}
+
 /** The nets of a diagram: `{ name, kind, pins: [{ id, pin }] }`, kind is ground, supply or signal. */
 export function netsOf(diagram) {
   const parts = new Map(diagram.parts.map(part => [part.id, part])), above = new Map();

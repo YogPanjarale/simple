@@ -7,6 +7,7 @@ import { circuitFile, readCircuit, writeCircuit } from './circuit-text.js';
 import { looseEnds } from './missing.js';
 import { lineOf, subject } from './code.js';
 import { WIRES, createDraft } from './draft.js';
+import { pinText } from './schematic.js';
 import { createEditor } from './editor.js';
 import { copied } from './files.js';
 
@@ -50,6 +51,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   function finish(run = false) {
     if (!draft) return;
     clearTimeout(saving);
+    label(null);
     const circuit = draft.circuit, changed = changedOnce && writeCircuit(circuit) !== first;
     draft = null;
     body.classList.remove('drawing');
@@ -91,7 +93,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   function bar() {
     $('d-undo').disabled = !draft.canUndo();
     $('d-redo').disabled = !draft.canRedo();
-    $('d-turn').disabled = !chosen?.id || (isBreadboard(draft.part(chosen.id)?.type ?? '') && draft.plugs(chosen.id).length > 0);
+    $('d-turn').disabled = !chosen?.id;
     $('d-remove').disabled = !chosen;
   }
 
@@ -180,7 +182,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     const pins = Object.keys(lookOf(own.type, own.attrs)?.pins ?? {});
     if (!pins.length) return;
     const joining = make('details', '', box);
-    make('summary', 'Connect a pin', joining);
+    make('summary', 'Connect pin', joining);
     const from = make('select', '', make('label', 'Pin', joining)), to = make('input', '', make('label', 'to', joining)), join = make('button', 'Connect', joining);
     from.replaceChildren(...pins.map(pin => new Option(pin, pin)));
     to.setAttribute('list', 'd-ends');
@@ -192,7 +194,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     ends.replaceChildren(...spots.filter(({ end, hole }) => !hole && !end.startsWith(`${own.id}:`)).map(({ end }) => new Option(words(end))));
     join.addEventListener('click', () => {
       const end = spots.find(({ end }) => words(end) === to.value.trim())?.end;
-      if (!end) { says(`There is no pin ${to.value || '(none chosen)'}.`); to.focus(); return; }
+      if (!end) { says(`Unknown pin: ${to.value || 'none selected'}.`); to.focus(); return; }
       says(draft.connect(`${own.id}:${from.value}`, end) ? `${own.id}.${from.value} – ${words(end)} connected` : 'Already connected.');
       changed();
     });
@@ -239,10 +241,11 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   /** A click places a part beside the others, dragging puts it where it is dropped. */
   function drag(choice, type) {
     let at = null, moved = false;
-    choice.addEventListener('pointerdown', event => { at = [event.clientX, event.clientY]; moved = false; });
+    // Held from the press on: a fast mouse is over the next part before the first move arrives.
+    choice.addEventListener('pointerdown', event => { at = [event.clientX, event.clientY]; moved = false; if (event.pointerType !== 'touch') choice.setPointerCapture(event.pointerId); });
     choice.addEventListener('pointermove', event => {
       if (!at || event.pointerType === 'touch') return;
-      if (!moved && Math.hypot(event.clientX - at[0], event.clientY - at[1]) > 6) { moved = true; choice.setPointerCapture(event.pointerId); body.classList.add('carrying'); says('Drop to place.'); }
+      if (!moved && Math.hypot(event.clientX - at[0], event.clientY - at[1]) > 6) { moved = true; body.classList.add('carrying'); says('Drop to place.'); }
     });
     const end = event => {
       body.classList.remove('carrying');
@@ -258,7 +261,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   }
   function place(type, at) {
     const id = draft.add(type, at);
-    changed(`${entryOf(type).name} ${id} placed${draft.plugs(id).length ? ', plugged in' : ''}`);
+    changed(`${entryOf(type).name} ${id} placed${draft.plugs(id).length ? ', plugged in' : ''}.`);
     choose({ id });
     // A part beside the others may be outside the window.
     if (!at) { whole(); show(true); }
@@ -269,9 +272,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   const reach = () => 7 / Math.max(0.2, svg.getScreenCTM().a);
   svg.addEventListener('pointerdown', event => {
     if (!draft || event.button !== 0) return;
-    const at = pointOf(event), near = draft.spotAt(at, Math.max(4.2, Math.min(9, reach())), spots);
-    // A hole below a part cannot be reached, as on a real breadboard.
-    const spot = near?.hole && event.target.closest('[data-part]') ? null : near;
+    const at = pointOf(event), spot = under(event);
     const stop = () => { event.preventDefault(); event.stopPropagation(); svg.focus({ preventScroll: true }); };
     if (wire && !wire.down) {
       stop();
@@ -299,6 +300,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   svg.addEventListener('pointermove', event => {
     if (!draft) return;
     const at = pointOf(event);
+    label(event);
     if (wire) {
       const end = draft.spotAt(at, 9, spots), [x, y] = end?.at ?? [at.x, at.y];
       svg.querySelector('.rubber')?.setAttribute('d', `M${wire.at[0]} ${wire.at[1]}L${x} ${y}`);
@@ -327,7 +329,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     if (!moved) return;
     draft.move(id, 0, 0, true);
     draft.rest();
-    changed(draft.plugs(id).length && !isBreadboard(draft.part(id).type) ? `${id} is plugged in.` : `${id} is moved.`);
+    changed(put(id, 'moved'));
   });
   function join(end) {
     const { from } = wire;
@@ -337,6 +339,39 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     changed(made ? `${words(from)} – ${words(end)} connected` : 'Already connected.');
     if (made) choose({ wire: draft.circuit.wires.length - 1 });
   }
+  /** What became of a part that was moved or rotated. */
+  function put(id, what) {
+    if (isBreadboard(draft.part(id).type)) return `${id} ${what}.`;
+    if (draft.plugs(id).length) return `${id} ${what}, plugged in.`;
+    return `${id} ${what}.${draft.fitsTurned(id) ? ' Press R to rotate it into the breadboard.' : ''}`;
+  }
+
+  /* The pin below the pointer */
+
+  /** The nearest pin or hole; a hole below a part cannot be reached, as on a real breadboard. */
+  function under(event) {
+    const near = draft.spotAt(pointOf(event), Math.max(4.2, Math.min(9, reach())), spots);
+    return near?.hole && event.target.closest?.('[data-part]') ? null : near;
+  }
+  function label(event) {
+    const spot = draft && !held && event ? under(event) : null, box = $('d-pin');
+    if (box.hidden === !spot && box.dataset.end === (spot?.end ?? '')) return;
+    box.hidden = !spot;
+    box.dataset.end = spot?.end ?? '';
+    svg.querySelector('.aim')?.remove();
+    if (!spot) return;
+    const [cx, cy] = spot.at, { name, net } = pinText(draft.circuit, spot.end);
+    shape('circle', { class: 'aim', cx, cy, r: 5 });
+    box.replaceChildren();
+    make('b', name, box);
+    if (net) make('span', net, box);
+    const at = svg.getScreenCTM(), x = cx * at.a + at.e, y = cy * at.d + at.f;
+    box.style.left = `${Math.max(4, Math.min(innerWidth - box.offsetWidth - 4, x + 12))}px`;
+    box.style.top = `${y - box.offsetHeight - 10 > 0 ? y - box.offsetHeight - 10 : y + 14}px`;
+  }
+  svg.addEventListener('pointerleave', () => label(null));
+  svg.addEventListener('wheel', () => label(null), { passive: true });
+
   function drop() {
     wire = null;
     svg.querySelector('.rubber')?.remove();
@@ -345,13 +380,13 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
 
   function remove() {
     if (!chosen) return;
-    const what = chosen.id ?? 'The wire';
+    const what = chosen.id ?? 'Wire';
     if (chosen.id) draft.remove(chosen.id); else draft.cut(chosen.wire);
     choose(null);
-    changed(`${what} is deleted. Undo brings it back.`);
+    changed(`${what} deleted.`);
     svg.focus({ preventScroll: true });
   }
-  function turn() { if (chosen?.id && draft.turn(chosen.id)) changed(`${chosen.id} is turned.`); }
+  function turn() { if (chosen?.id && draft.turn(chosen.id)) changed(put(chosen.id, 'rotated')); }
   function step(way) {
     if (!draft[way]()) return;
     chosen = null;
@@ -364,7 +399,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   $('d-remove').addEventListener('click', remove);
   $('d-done').addEventListener('click', () => finish());
   $('d-none').addEventListener('click', () => choose(null));
-  $('d-copy').addEventListener('click', async () => says(await copied($('d-area').value) ? 'Code copied.' : 'The browser refused the clipboard.'));
+  $('d-copy').addEventListener('click', async () => says(await copied($('d-area').value) ? 'Code copied.' : 'Clipboard access denied.'));
   $('d-find').addEventListener('input', drawer);
   $('d-save').addEventListener('click', () => {
     const { name, bytes } = circuitFile(draft.circuit), link = document.createElement('a');
@@ -372,7 +407,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    says(`Saved as ${name}. Drop it on this page to open it again.`);
+    says(`Saved as ${name}.`);
   });
 
   addEventListener('keydown', event => {
@@ -391,7 +426,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     else if (arrows && chosen?.id) {
       const far = event.shiftKey ? 1 : PITCH;
       draft.move(chosen.id, arrows[0] * far, arrows[1] * far, !event.shiftKey);
-      changed(`${chosen.id} is moved.`);
+      changed(put(chosen.id, 'moved'));
     } else if (key === 'tab' && event.target === svg && draft.circuit.parts.length) {
       // Through the parts, then out of the drawing.
       const { parts } = draft.circuit, at = parts.findIndex(({ id }) => id === chosen?.id) + (event.shiftKey ? -1 : 1);

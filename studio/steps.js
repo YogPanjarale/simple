@@ -11,11 +11,11 @@ const pairs = (object, words) => Object.entries(object ?? {}).map(([name, want])
 const short = text => JSON.stringify(text.length > 40 ? `${text.slice(0, 40)}...` : text);
 
 const EXPECT = {
-  serial: want => pairs(want, (part, text) => `${part} sends ${short(String(text))}`),
+  serial: want => pairs(want, (part, text) => `${part} outputs ${short(String(text))}`),
   volts: want => pairs(want, (net, volts) => `${net} is at ${range(volts)} V`),
-  screen: want => pairs(want, (part, { lit }) => `${part} shows a picture, ${range([].concat(lit ?? []).map(share => +(share * 100).toFixed(1)))} % lit`),
+  screen: want => pairs(want, (part, { lit }) => `${part} display ${range([].concat(lit ?? []).map(share => +(share * 100).toFixed(1)))} % lit`),
   state: want => pairs(want, (part, state) => pairs(state, (name, value) => `${part} ${name} is ${typeof value === 'object' ? range(value) : value}`)).flat(),
-  findings: want => [want === 'none' ? 'nothing is found wrong' : `the checks report ${list(want)}`],
+  findings: want => [want === 'none' ? 'no violations' : `violations: ${list(want)}`],
 };
 
 function command({ part, do: action, value, ...more }) {
@@ -30,16 +30,16 @@ export function stepText(step) {
     case 'wait': return `Wait ${value}`;
     case 'press': return `Press ${list(value)}`;
     case 'release': return `Release ${list(value)}`;
-    case 'tap': return `Press ${list(value)} for a moment`;
+    case 'tap': return `Press ${list(value)} briefly`;
     case 'send': return `Send ${pairs(value, (part, text) => `${short(String(text))} to ${part}`).join(', ')}`;
     case 'set': return `Set ${pairs(value, (part, values) => pairs(values, (name, to) => `${part} ${name} to ${to}`)).flat().join(', ')}`;
     case 'do': return `Do: ${[].concat(value).map(command).join('; ')}`;
-    case 'fault': return `Break something: ${[].concat(value).map(command).join('; ')}`;
+    case 'fault': return `Inject fault: ${[].concat(value).map(command).join('; ')}`;
     case 'expect': {
       const parts = Object.entries(value).filter(([key]) => EXPECT[key]).flatMap(([key, want]) => EXPECT[key](want));
       return `Check${value.within ? ` within ${value.within}` : ''}: ${parts.join('; ')}`;
     }
-    default: return String(what ?? 'Nothing');
+    default: return String(what ?? 'Empty step');
   }
 }
 
@@ -66,13 +66,13 @@ export function coverageText(coverage) {
   if (!parts) return null;
   const unnamed = parts - checked.length;
   const lines = [
-    ['Never looked at', never],
-    ['Operated, but nothing is expected of them', used],
-    ['Seen only through the voltage of a net', through],
-    ['Not counted, nothing to expect of them', silent],
+    ['Not observed', never],
+    ['Stimulated, no expected value', used],
+    ['Observed only via net voltage', through],
+    ['Excluded, no behaviour', silent],
   ];
   return {
-    summary: unnamed ? `Left unchecked: ${unnamed} of ${parts} parts are named by no expectation` : 'An expectation names every part',
+    summary: unnamed ? `Coverage: ${unnamed} of ${parts} parts without an expected value` : 'Coverage: every part has an expected value',
     lines: lines.filter(([, ids]) => ids.length).map(([words, ids]) => `${words}: ${sorted(ids).join(', ')}`),
   };
 }
@@ -81,6 +81,6 @@ export function coverageText(coverage) {
 export function playText(play) {
   if (!play) return '';
   if (play.error) return `Stopped: ${play.error}`;
-  if (!play.finished) return 'Playing...';
-  return play.passed ? 'Everything as the script expects.' : 'Not as the script expects.';
+  if (!play.finished) return 'Running';
+  return play.passed ? 'Test passed.' : 'Test failed.';
 }
