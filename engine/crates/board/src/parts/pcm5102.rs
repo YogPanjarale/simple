@@ -538,6 +538,25 @@ impl Device for Pcm5102 {
         }
     }
 
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        Some((self.pins[Pin::Bck as usize]?, self.pins[Pin::Din as usize]?, true))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        if !self.powered {
+            return;
+        }
+        self.last_edge = context.t;
+        if !self.watching {
+            self.watching = true;
+            context.timer(CLOCKS, MS);
+        }
+        for bit in (0..count).rev() {
+            self.levels[Pin::Din as usize] = bits >> bit & 1 != 0;
+            self.bit_clocked(context);
+        }
+    }
+
     fn timer(&mut self, context: &mut Context, id: u32) {
         if id == FIRST_LOOK {
             for name in std::mem::take(&mut self.open) {

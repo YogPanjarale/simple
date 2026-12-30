@@ -143,8 +143,9 @@ impl Circuit {
             }
         }
         self.changed = false;
+        // Without memories and moving sources this is how it stays.
+        self.still = known.is_some() || self.is_steady();
         if known.is_some() {
-            self.still = true;
             self.keep();
         }
         Ok(())

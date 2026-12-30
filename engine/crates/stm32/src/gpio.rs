@@ -460,6 +460,24 @@ impl Bus {
         }
     }
 
+    /// Whether a pin interrupt or a peripheral other than this one listens to a pin.
+    pub fn pin_heard(&self, pin: Pin, dev: Dev, n: u8) -> bool {
+        let (p, b) = (pin as usize >> 4, pin as usize & 15);
+        let line = self.exti.watch >> b & 1 != 0 && self.gpio.exti_port(b) == p;
+        line || pin == 0
+            || self.gpio.ins.iter().any(|&(s, q)| {
+                q == pin
+                    && (s.dev != dev || s.n != n)
+                    && match s.dev {
+                        Dev::Tim => self.tim.iter().any(|t| t.n == s.n && t.listens()),
+                        Dev::Spi => self.spi.iter().any(|spi| spi.n == s.n && spi.on()),
+                        Dev::I2c => self.i2c.iter().any(|c| c.n == s.n && c.on()),
+                        Dev::Usart => self.usart.iter().any(|u| u.n == s.n && u.enabled()),
+                        _ => false,
+                    }
+            })
+    }
+
     /// Level a peripheral puts on this pin. `None`: nothing drives it.
     pub fn sig_level(&mut self, pin: Pin) -> Option<bool> {
         for k in 0..self.gpio.outs.len() {

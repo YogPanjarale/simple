@@ -6,7 +6,7 @@
 use crate::reg::{Field, Regs};
 use crate::regs::*;
 use crate::sys::{Model, Sys};
-use silicon::chip::{Event, Pad, Source as Volts};
+use silicon::chip::{BitWires, Event, Pad, Source as Volts};
 
 const SIGNALS: usize = 257;
 
@@ -303,6 +303,8 @@ pub struct Pins {
     /// What `driver` says of each pad, kept because every edge of a peripheral asks it of all of
     /// them. `connect` after each change of the multiplexer or of an output selection.
     drivers: Vec<Option<usize>>,
+    /// Goes up when `passing` may have another answer than before.
+    pub version: u32,
 }
 
 impl Pins {
@@ -336,6 +338,7 @@ impl Pins {
             edges: Vec::new(),
             inputs_changed: true,
             drivers: vec![None; layout.count],
+            version: 0,
         };
         pins.defaults();
         pins
@@ -370,6 +373,7 @@ impl Pins {
     }
 
     pub fn refresh(&mut self, sys: &mut Sys) {
+        self.version += 1;
         for pad in 0..self.count {
             self.update(sys, pad);
         }
@@ -418,6 +422,34 @@ impl Pins {
         self.drivers.contains(&Some(signal as usize))
     }
 
+    /// The clock and data pads of a master, if rows of bits may be handed over there: each signal
+    /// drives one pad and nothing inside the chip listens to it.
+    pub fn passing(&self, sys: &Sys, clock: u8, data: u8, rising: bool) -> Option<BitWires> {
+        let only = |signal: u8| {
+            let mut pads = (0..self.count).filter(|&pad| self.drivers[pad] == Some(signal as usize));
+            let (pad, None) = (pads.next()?, pads.next()) else {
+                return None;
+            };
+            let select = self.gpio[self.out_register(pad)];
+            let inverted = self.function(pad) == self.layout.matrix && self.layout.out_inverted.on(select);
+            let heard =
+                (0..=u8::MAX).any(|input| input != signal && self.in_pad(input) == Ok(pad) && self.input_enabled(pad));
+            let free = !inverted && !heard && self.hold >> pad & 1 == 0;
+            let quiet = self.interrupt_type(pad) == 0 && !GPIO_PIN0_PAD_DRIVER.on(self.settings(pad));
+            (free && quiet && self.shown[pad].drive.is_some()).then_some(pad as u8)
+        };
+        // Nearly always there is nothing to look at.
+        if sys.passing.is_empty() {
+            return None;
+        }
+        let wires = BitWires {
+            clock: only(clock)?,
+            data: only(data)?,
+            rising,
+        };
+        sys.passing.contains(&wires).then_some(wires)
+    }
+
     pub fn pad(&self, pad: usize) -> Pad {
         self.shown.get(pad).copied().unwrap_or_default()
     }
@@ -427,6 +459,7 @@ impl Pins {
     }
 
     fn connect(&mut self, pad: usize) {
+        self.version += 1;
         self.drivers[pad] = self.driver(pad);
     }
 
@@ -579,6 +612,7 @@ impl Pins {
     /// A peripheral turns the output stage behind one of its signals off or on.
     pub fn release(&mut self, sys: &mut Sys, signal: u8, off: bool) {
         if std::mem::replace(&mut self.released[signal as usize], off) != off {
+            self.version += 1;
             self.update_signal(sys, signal);
         }
     }
@@ -758,6 +792,7 @@ impl Pins {
 
     /// Registers of single pads and signals.
     fn set_up(&mut self, sys: &mut Sys, offset: u32, value: u32) {
+        self.version += 1;
         let pad_of = |first: u32| {
             let pad = offset.checked_sub(first)? as usize / 4;
             (pad < self.count).then_some(pad)
@@ -780,6 +815,7 @@ impl Pins {
 
     /// New levels and output enables.
     fn drive(&mut self, sys: &mut Sys, out: u64, enable: u64) {
+        self.version += (enable != self.enable) as u32;
         let mut changed = self.out ^ out | self.enable ^ enable;
         (self.out, self.enable) = (out, enable);
         changed &= (1 << self.count) - 1;

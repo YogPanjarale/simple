@@ -4,7 +4,7 @@
 use crate::port::PINS;
 use crate::soc::{Cause, Soc, FLASH_SIZE, RAM, RAM_SIZE};
 use arm::{number, Config, Cpu};
-use silicon::chip::{Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{BitRow, BitWires, Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER, SEC, US};
@@ -409,6 +409,14 @@ impl Chip for Samd21 {
     fn stop_on(&mut self, pins: u128) -> bool {
         self.soc.stop_pins = pins as u64;
         true
+    }
+
+    fn pass_bits(&mut self, wires: &[BitWires]) {
+        self.soc.passing = wires.to_vec();
+    }
+
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        std::mem::take(&mut self.soc.rows)
     }
 
     fn pad(&self, pin: u8) -> Pad {

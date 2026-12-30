@@ -294,6 +294,23 @@ impl Soc {
             .any(|pad| spi::signal(pad).1 == wanted && self.pins.input >> pad & 1 != 0)
     }
 
+    /// The pads that carry one signal of an SPI.
+    pub fn spi_pads_of(&self, n: usize, wanted: spi::Signal) -> impl Iterator<Item = usize> + '_ {
+        self.spi_pads(n).filter(move |&pad| spi::signal(pad).1 == wanted)
+    }
+
+    /// A pad that shows what its block asks for, and that no pin interrupt watches.
+    pub fn pad_is_plain(&self, pad: usize) -> bool {
+        let shift = Self::interrupt_place(pad).2;
+        let listened = (0..3).any(|listener| {
+            let (enable, force) = self.interrupt_choice(listener, pad);
+            (enable | force) >> shift & 0xF != 0
+        });
+        // No override of output, output enable or input, datasheet 2.19.6.1.
+        let overrides = self.control(pad) & (3 << 8 | 3 << 12 | 3 << 16);
+        !listened && overrides == 0 && self.settings(pad) & OUTPUT_DISABLE == 0
+    }
+
     fn spi_pads(&self, n: usize) -> impl Iterator<Item = usize> + '_ {
         (0..GPIOS).filter(move |&pad| spi::signal(pad).0 == n && self.control(pad) & 31 == SPI)
     }

@@ -56,7 +56,7 @@ pub use sys::Model;
 use csr::Csrs;
 use power::{Level, Meter, Mode};
 use riscv::{Costs, Cpu, Extensions};
-use silicon::chip::{Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{BitRow, BitWires, Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{Bus, Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER, US};
@@ -584,6 +584,15 @@ impl Chip for Esp {
             self.start(POWER_ON);
         }
         Ok(())
+    }
+
+    fn pass_bits(&mut self, wires: &[BitWires]) {
+        self.soc.s.passing = wires.to_vec();
+        self.soc.pins.version += 1;
+    }
+
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        std::mem::take(&mut self.soc.s.rows)
     }
 
     fn drain_events(&mut self) -> Vec<Stamped> {

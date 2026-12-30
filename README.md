@@ -94,11 +94,12 @@ cd engine
 cargo test --workspace
 ```
 
-These are 1247 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 1257 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 
-- **Speed.** A small ESP32 project runs at nearly real time in the browser, a full board such as the
+- **Speed.** Data for displays and sound goes from chip to part in rows of bits, unless something
+  else is on the wires or a probe looks at them; then every edge is simulated. A small ESP32 project runs at nearly real time in the browser, a full board such as the
   one above at about a tenth of it.
 - **Sound.** A speaker plays its real sound when the board keeps up with real time. A slower board, such
   as one with an amplifier, is heard as one plain tone for each speaker.

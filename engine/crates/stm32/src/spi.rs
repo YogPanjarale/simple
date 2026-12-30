@@ -1,10 +1,12 @@
 //! SPI master and slave, edge by edge on the pins.
 
+use crate::base::NO_PIN;
 use crate::bus::{cd, fld, Bus};
 use crate::data::{Data, Dev, Sig, MISO, MOSI, NSS, SCK};
+use crate::gpio::Mode;
 use crate::part::Kind;
 use crate::regs::*;
-use silicon::chip::Severity;
+use silicon::chip::{BitRow, BitWires, Severity};
 
 pub struct Spi {
     pub n: u8,
@@ -37,6 +39,10 @@ pub struct Spi {
     ovr_seen: bool,
     /// Data line level after the last word.
     mosi: bool,
+    /// The byte under way goes out as one row of bits on these pins, and the last bit handed over,
+    /// which the data line has at the end.
+    row: Option<BitWires>,
+    last: Option<bool>,
     /// Slave: bits in, bits out, count, and the level driven on MISO.
     sin: u32,
     sout: u32,
@@ -72,13 +78,15 @@ impl Spi {
             from: None,
             ovr_seen: false,
             mosi: false,
+            row: None,
+            last: None,
             sin: 0,
             sout: 0,
             count: 0,
             miso: true,
         }
     }
-    fn on(&self) -> bool {
+    pub fn on(&self) -> bool {
         self.cr1 & SPI_CR1_SPE != 0
     }
     fn master(&self) -> bool {
@@ -226,20 +234,104 @@ impl Bus {
             None
         };
         s.half = div << fld(s.cr1, SPI_CR1_BR);
-        (s.edge, s.sck, s.read) = (0, false, 0);
-        if s.cr1 & SPI_CR1_CPHA == 0 {
-            s.mosi = s.bit_of(tx, 0);
+        (s.edge, s.sck, s.read, s.row) = (0, false, 0, None);
+        if self.spi_passing(i).is_none() {
+            let s = &mut self.spi[i];
+            s.last = None;
+            if s.cr1 & SPI_CR1_CPHA == 0 {
+                s.mosi = s.bit_of(tx, 0);
+            }
         }
-        let at = self.now + s.half;
-        self.arm(cd::SPI + i, at);
+        self.spi_arm(i);
         self.refresh_signal(Dev::Spi, n, MOSI);
         self.spi_flags(i);
+    }
+
+    /// The clock and data pins of a master, if the byte that begins may go out as one row of bits:
+    /// each signal drives one push-pull pin, nothing inside the chip listens there, and nothing is
+    /// read from a pin.
+    fn spi_passing(&self, i: usize) -> Option<BitWires> {
+        // Nearly always there is nothing to look at.
+        if self.passing.is_empty() {
+            return None;
+        }
+        let s = &self.spi[i];
+        if s.from.is_some_and(|f| self.gpio.in_pin(Dev::Spi, s.n, f) != NO_PIN) {
+            return None;
+        }
+        let only = |f| {
+            let mut pins = self.gpio.out_pins(Dev::Spi, s.n, f);
+            let (pin, None) = (pins.next()?, pins.next()) else {
+                return None;
+            };
+            let c = self.gpio.cfg[pin as usize];
+            (c.mode == Mode::Af && !c.od && !self.pin_heard(pin, Dev::Spi, s.n)).then_some(pin)
+        };
+        let wires = BitWires {
+            clock: only(SCK)?,
+            data: only(MOSI)?,
+            rising: (s.cr1 & SPI_CR1_CPOL != 0) == (s.cr1 & SPI_CR1_CPHA != 0),
+        };
+        self.passing.contains(&wires).then_some(wires)
+    }
+
+    /// Waits for the next clock edge, or for the last one that samples in a row.
+    fn spi_arm(&mut self, i: usize) {
+        let row = match self.spi[i].edge % 16 {
+            0 => self.spi_passing(i),
+            _ => None,
+        };
+        let s = &mut self.spi[i];
+        s.row = row;
+        let edges = match row {
+            Some(_) => 15 + (s.cr1 & SPI_CR1_CPHA != 0) as u64,
+            None => 1,
+        };
+        let at = self.now + edges * s.half;
+        self.arm(cd::SPI + i, at);
+    }
+
+    /// Hands over the eight bits of a byte, at the moment of the last one.
+    fn spi_row(&mut self, i: usize, tx: u32, wires: BitWires) {
+        let s = &mut self.spi[i];
+        let (first, mut row) = (s.edge / 2, 0);
+        for bit in first..first + 8 {
+            row = row << 1 | s.bit_of(tx, bit) as u32;
+            let place = if s.cr1 & SPI_CR1_LSBFIRST != 0 {
+                bit
+            } else {
+                s.bits() - 1 - bit
+            };
+            // No pin is read: the input rests high.
+            s.read |= 1 << place;
+        }
+        s.last = Some(row & 1 != 0);
+        s.edge += 15 + (s.cr1 & SPI_CR1_CPHA != 0) as u32;
+        self.rows.push(BitRow {
+            t: self.ps(),
+            wires,
+            bits: row,
+            count: 8,
+        });
+        if 1u128.checked_shl(wires.clock as u32).unwrap_or(0) & self.stop_pins != 0 {
+            self.stop_hit = Some(wires.clock);
+            self.end = true;
+        }
     }
 
     /// The next clock edge of a master.
     pub fn spi_due(&mut self, i: usize) {
         let s = &mut self.spi[i];
         let Some(tx) = s.word else { return };
+        if let Some(wires) = s.row.take() {
+            let n = s.n;
+            self.spi_row(i, tx, wires);
+            let s = &self.spi[i];
+            return match s.edge == 2 * s.bits() {
+                true => self.spi_word_done(i, n),
+                false => self.spi_arm(i),
+            };
+        }
         let (n, bits, bit) = (s.n, s.bits(), s.edge / 2);
         // The first edge of each clock reads, or with CPHA the second.
         let samples = s.edge.is_multiple_of(2) == (s.cr1 & SPI_CR1_CPHA == 0);
@@ -253,23 +345,29 @@ impl Bus {
             self.spi[i].read |= (level as u32) << place;
         }
         let s = &mut self.spi[i];
-        s.sck = !s.sck;
+        // Away from rest after every even edge.
+        s.sck = s.edge.is_multiple_of(2);
         s.edge += 1;
         let next = s.edge / 2;
         let moves = !samples && next < bits;
+        let done = s.edge == 2 * bits;
+        // A row that comes next brings this bit along.
+        let moves = moves && !(next.is_multiple_of(8) && self.spi_passing(i).is_some());
+        let s = &mut self.spi[i];
         if moves {
             s.mosi = s.bit_of(tx, next);
         }
-        let done = s.edge == 2 * bits;
         if moves {
             self.refresh_signal(Dev::Spi, n, MOSI);
         }
         self.refresh_signal(Dev::Spi, n, SCK);
-        if !done {
-            let at = self.now + self.spi[i].half;
-            self.arm(cd::SPI + i, at);
-            return;
+        match done {
+            true => self.spi_word_done(i, n),
+            false => self.spi_arm(i),
         }
+    }
+
+    fn spi_word_done(&mut self, i: usize, n: u8) {
         let s = &mut self.spi[i];
         s.word = None;
         let (v, tx_only) = (s.read, s.transmit_only());
@@ -287,6 +385,10 @@ impl Bus {
         let s = &mut self.spi[i];
         if s.word.is_none() {
             s.sr &= !SPI_SR_BSY;
+            if let Some(last) = s.last.take() {
+                s.mosi = last;
+                self.refresh_signal(Dev::Spi, n, MOSI);
+            }
         }
         self.spi_flags(i);
     }

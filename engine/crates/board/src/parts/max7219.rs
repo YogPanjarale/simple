@@ -26,6 +26,7 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
         data: 0,
         load: 0,
         output: None,
+        chained: false,
         current: 0,
         high: (false, false),
         powered: false,
@@ -116,6 +117,8 @@ struct Max7219 {
     data: NodeId,
     load: NodeId,
     output: Option<PushPull>,
+    /// DOUT is wired to something.
+    chained: bool,
     current: ElId,
     /// Levels of the clock and of LOAD.
     high: (bool, bool),
@@ -131,6 +134,15 @@ impl Max7219 {
         };
         let volts = context.volts(self.supply) - context.volts(self.ground);
         context.load(self.current, amps, volts);
+    }
+
+    /// One clock moves a bit through the whole chain.
+    fn shift_in(&mut self, mut carry: u16) {
+        for module in &mut self.modules {
+            let out = module.shift >> 15;
+            module.shift = module.shift << 1 | carry;
+            carry = out;
+        }
     }
 
     /// The module furthest from DIN is at the left; row 0 is at the top.
@@ -173,6 +185,7 @@ impl Device for Max7219 {
         });
         self.output = build.has("DOUT").then(|| {
             let output = build.pin("DOUT");
+            self.chained = build.design.nodes[output].pins > 1;
             PushPull::new(build, output, supply)
         });
     }
@@ -194,12 +207,7 @@ impl Device for Max7219 {
         }
         // The shift registers run whatever LOAD says; its rising edge takes their words.
         if now.0 && !before.0 {
-            let mut carry = context.level(self.data) as u16;
-            for module in &mut self.modules {
-                let out = module.shift >> 15;
-                module.shift = module.shift << 1 | carry;
-                carry = out;
-            }
+            self.shift_in(context.level(self.data) as u16);
         } else if !now.0 && before.0 {
             // DOUT changes on the falling edge, 16.5 clocks after the bit went in.
             if let Some(output) = self.output {
@@ -210,6 +218,23 @@ impl Device for Max7219 {
         if now.1 && !before.1 {
             self.modules.iter_mut().for_each(Module::latch);
             self.draw(context);
+        }
+    }
+
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        // DOUT changes with every clock.
+        let apart = ![self.clock, self.data].contains(&self.load);
+        (!self.chained && apart).then_some((self.clock, self.data, true))
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        // Power is looked at when an input changes, and rows may be the first that comes.
+        self.input(context, self.clock, 0.0);
+        if !self.powered {
+            return;
+        }
+        for bit in (0..count).rev() {
+            self.shift_in((bits >> bit & 1) as u16);
         }
     }
 

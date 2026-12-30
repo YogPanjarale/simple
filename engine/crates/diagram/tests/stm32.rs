@@ -43,22 +43,34 @@ fn assert_sound(session: &Session) {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Mean current of the LED: it flashes much faster than the eye can follow.
+fn brightness(session: &mut Session) -> f64 {
+    let looks = 500;
+    let sum: f64 = (0..looks)
+        .map(|_| {
+            session.run(37e-6).unwrap();
+            session.states()["led"]["amps"].as_f64().unwrap()
+        })
+        .sum();
+    sum / looks as f64
+}
+
 #[test]
 fn a_blue_pill_dims_its_led_with_a_knob() {
     let (_, mut session) = example("bluepill");
     session.run(0.3).unwrap();
     let text = shown(&session);
     assert!(text.starts_with("Blue Pill is running\nknob 20"), "{text}");
-    let half = session.states()["led"]["amps"].as_f64().unwrap();
+    let half = brightness(&mut session);
     command(&mut session, json!({"part": "knob", "do": "set", "value": 1.0}));
     session.run(0.4).unwrap();
-    let full = session.states()["led"]["amps"].as_f64().unwrap();
+    let full = brightness(&mut session);
     assert!(
         shown(&session).ends_with("knob 4095, LED 100 %\n"),
         "{}",
         shown(&session)
     );
-    assert!(half < full && full > 0.003, "{half} {full}");
+    assert!((0.45..0.55).contains(&(half / full)) && full > 0.003, "{half} {full}");
     command(&mut session, json!({"part": "button", "do": "press"}));
     session.run(0.1).unwrap();
     command(&mut session, json!({"part": "button", "do": "release"}));

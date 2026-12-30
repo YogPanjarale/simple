@@ -33,7 +33,7 @@ use arm::{number, Config, Cpu};
 
 use pins::GPIOS;
 use registers::{id, psm, resets, syscfg, vreg_and_chip_reset, watchdog as dog};
-use silicon::chip::{Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{BitRow, BitWires, Chip, Finding, Halt, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER, SEC};
@@ -529,6 +529,14 @@ impl Chip for Rp2040 {
         self.soc.pins.stop_on = pins as u64;
         self.soc.clock_outputs_due();
         true
+    }
+
+    fn pass_bits(&mut self, wires: &[BitWires]) {
+        self.soc.passing = wires.to_vec();
+    }
+
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        std::mem::take(&mut self.soc.rows)
     }
 
     fn pad(&self, pin: u8) -> Pad {

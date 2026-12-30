@@ -17,7 +17,7 @@ use crate::two_cores::{self, Fronts, NOWHERE};
 use crate::{image, trace as places, Files, Parts, POWER_ON, POWER_ON_VOLTS, START_TIME, SUPPLY};
 use bus::Bus;
 use sens::Sens;
-use silicon::chip::{Chip, Finding, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{BitRow, BitWires, Chip, Finding, Pad, Run, RunStop, Severity, Stamped, Supply};
 use silicon::core::{self, Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER};
@@ -481,6 +481,15 @@ impl Chip for Esp32 {
             self.start(POWER_ON);
         }
         Ok(())
+    }
+
+    fn pass_bits(&mut self, wires: &[BitWires]) {
+        self.bus.s.passing = wires.to_vec();
+        self.bus.pins.version += 1;
+    }
+
+    fn drain_bits(&mut self) -> Vec<BitRow> {
+        std::mem::take(&mut self.bus.s.rows)
     }
 
     fn drain_events(&mut self) -> Vec<Stamped> {

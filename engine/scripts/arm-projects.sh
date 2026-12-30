@@ -6,12 +6,17 @@ set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
 start=$root/engine/crates/arm/programs
 wanted=" $* "
-compile() { # name, source, output, processor, place and size of the flash, size of the RAM
+# Where the compiler has its own headers: not to be named in the programs.
+headers=$(cd "$(arm-none-eabi-gcc -print-file-name=include)" && pwd)
+# On Windows the compiler writes them in small letters and with backslashes.
+! command -v cygpath > /dev/null || headers=$(cygpath -wl "$headers" | tr A-Z a-z)
+compile() { # name, source, output, processor, place and size of the flash, size of the RAM, linker script
     [ "$wanted" = "  " ] || [[ "$wanted" == *" $1 "* ]] || return 0
     mkdir -p "$(dirname "$3")"
     arm-none-eabi-gcc $4 -mthumb -Os -g -Wall -Wextra -ffreestanding -nostdlib -ffile-prefix-map="$root"=. \
+        -ffile-prefix-map="$headers"=include \
         -Wl,--defsym=flash_start=$5 -Wl,--defsym=flash_size=$6 -Wl,--defsym=ram_size=$7 -Wl,--build-id=none \
-        -T "$start/link.ld" "$start/start.c" "$2" -lgcc -o "$3"
+        -T "${8:-$start/link.ld}" "$start/start.c" "$2" -lgcc -o "$3"
     arm-none-eabi-size "$3"
 }
 build() { # name, then as above from the processor on
@@ -25,9 +30,12 @@ test_program() { # crate, name, chip, then as above
 build bluepill -mcpu=cortex-m3 0x08000000 64K 20K
 build blackpill "-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard" 0x08000000 512K 128K
 build xiaolight -mcpu=cortex-m0plus 0 256K 32K
-for name in buses clock usb; do
+for name in buses clock screen usb; do
     test_program stm32 $name f103 -mcpu=cortex-m3 0x08000000 64K 20K
 done
-for name in serial timers memory usb; do
+for name in serial timers memory screen usb; do
     test_program samd $name d21 -mcpu=cortex-m0plus 0 256K 32K
 done
+crate=$root/engine/crates/rp2
+compile screen-rp2 "$crate/programs/screen.c" "$crate/fixtures/screen.elf" -mcpu=cortex-m0plus 0x10000000 2M 256K \
+    "$crate/programs/link.ld"

@@ -430,6 +430,13 @@ pub trait Device: Send {
     fn build(&mut self, build: &mut Build);
     fn timer(&mut self, context: &mut Context, id: u32) {}
     fn input(&mut self, context: &mut Context, node: NodeId, volts: f64) {}
+    /// The inputs for clock and data, if the part takes bits in rows as well as edge by edge, and
+    /// whether it does so at rising edges.
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        None
+    }
+    /// A row of bits, the first one at the top of `count` bits. The last one is taken now.
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {}
     fn i2c_address(&self) -> Option<I2cAddress> {
         None
     }

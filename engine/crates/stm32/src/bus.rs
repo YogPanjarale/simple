@@ -27,7 +27,7 @@ use crate::spi::Spi;
 use crate::tim::Tim;
 use crate::usart::Usart;
 use crate::usb::Usb;
-use silicon::chip::{Finding, Severity};
+use silicon::chip::{BitRow, BitWires, Finding, Severity};
 use silicon::mem::Fault;
 use silicon::time::Ps;
 use silicon::time::NEVER;
@@ -117,6 +117,10 @@ pub struct Bus {
     pub out: Vec<(Ps, Pin, Drive)>,
     pub stop_pins: u128,
     pub stop_hit: Option<Pin>,
+    /// Pairs of pins on which SPI may hand over rows of bits, and the rows since the board last
+    /// took them.
+    pub passing: Vec<BitWires>,
+    pub rows: Vec<BitRow>,
 
     pub findings: Vec<Finding>,
     seen: HashSet<(&'static str, u32)>,
@@ -290,6 +294,8 @@ impl Bus {
             out: vec![],
             stop_pins: 0,
             stop_hit: None,
+            passing: vec![],
+            rows: vec![],
             findings: vec![],
             seen: HashSet::new(),
             pc: 0,
@@ -519,6 +525,7 @@ impl Bus {
         self.findings.clear();
         self.seen.clear();
         self.out.clear();
+        self.rows.clear();
     }
 
     #[inline]

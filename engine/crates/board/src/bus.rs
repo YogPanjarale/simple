@@ -301,7 +301,7 @@ impl SpiTarget {
         }
     }
 
-    fn sample_rising(&self) -> bool {
+    pub fn sample_rising(&self) -> bool {
         matches!(self.mode, 0 | 3)
     }
 

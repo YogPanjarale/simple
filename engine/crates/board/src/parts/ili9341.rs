@@ -147,6 +147,21 @@ impl Device for Ili9341 {
         self.wire = Some(wire);
     }
 
+    fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {
+        self.wire.as_ref().map(SpiWire::bit_wires)
+    }
+
+    fn bits(&mut self, context: &mut Context, bits: u32, count: u8) {
+        // Power is looked at when an input changes, and rows may be the first that comes.
+        self.input(context, self.wire.as_ref().expect("built").bit_wires().0, 0.0);
+        if !self.powered {
+            return;
+        }
+        let mut wire = self.wire.take().expect("built");
+        wire.bits(context, bits, count, self);
+        self.wire = Some(wire);
+    }
+
     fn state(&self, _seen: &Seen) -> Value {
         let (width, height) = if self.transposed {
             (HEIGHT, WIDTH)

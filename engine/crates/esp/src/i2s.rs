@@ -19,7 +19,7 @@ use crate::pins::Pins;
 use crate::reg::{Field, Regs};
 use crate::regs::*;
 use crate::sys::{Model, Source, Sys};
-use silicon::chip::Severity;
+use silicon::chip::{BitWires, Severity};
 use silicon::mem::Mem;
 use silicon::time::{Ps, SEC};
 
@@ -318,6 +318,11 @@ pub struct I2s {
     links: [Link; 2],
     /// The last level of an outside bit clock.
     outside_clock: bool,
+    /// Where a frame may hand over rows of bits, and the row under way with its length.
+    wires: Option<BitWires>,
+    row: (u32, u8),
+    /// Of the pins when `wires` was worked out.
+    pins_version: u32,
 }
 
 /// The sources a direction of a unit asks for events.
@@ -354,6 +359,9 @@ impl I2s {
             swapped: None,
             links: Default::default(),
             outside_clock: false,
+            wires: None,
+            row: (0, 0),
+            pins_version: u32::MAX,
         }
     }
 
@@ -614,6 +622,9 @@ impl I2s {
 
     fn stop(&mut self, s: &mut Sys, direction: usize) {
         self.directions[direction].on = false;
+        if direction == TX {
+            self.row = (0, 0);
+        }
         s.cancel(source(self.n, direction));
     }
 
@@ -664,7 +675,17 @@ impl I2s {
             return self.arm(s, TX);
         }
         let [clock, select] = self.signals.clocks[TX];
-        if high {
+        if self.row.1 > 0 {
+            let (bits, count) = std::mem::take(&mut self.row);
+            if let Some(wires) = self.wires {
+                s.give(wires, bits, count);
+            }
+            let din = pins.input(self.signals.input);
+            for k in (k..k + count as u32).filter(|_| follows) {
+                self.sample(s, dma, mem, format.select(k), din);
+            }
+            self.directions[TX].bit = (k + count as u32) % format.frame();
+        } else if high {
             pins.set(s, clock, true);
             if follows {
                 let din = pins.input(self.signals.input);
@@ -672,11 +693,27 @@ impl I2s {
             }
             self.directions[TX].bit = (k + 1) % format.frame();
         } else {
-            pins.set(s, clock, false);
+            if k == 0 && std::mem::replace(&mut self.pins_version, pins.version) != pins.version {
+                self.wires = pins.passing(s, clock, self.signals.out, true);
+            }
+            let bit = |k: u32| {
+                let (slot, bit) = ((k / format.slot) as usize, k % format.slot);
+                bit < 32 && self.frame[slot] >> (31 - bit) & 1 != 0
+            };
             pins.set(s, select, format.select(k));
-            let slot = (k / format.slot) as usize;
-            let bit = k % format.slot;
-            pins.set(s, self.signals.out, bit < 32 && self.frame[slot] >> (31 - bit) & 1 != 0);
+            if self.wires.is_some() {
+                // All bits with the same word select go out in one row, but for the first: with it
+                // a receiver knows that the word before is complete.
+                let first = format.select(k) != format.select((k + format.frame() - 1) % format.frame());
+                let most = if first { 1 } else { 32 };
+                let end = (k..format.frame().min(k + most)).take_while(|next| format.select(*next) == format.select(k));
+                let (bits, count) = end.fold((0, 0u8), |(bits, count), k| (bits << 1 | bit(k) as u32, count + 1));
+                self.row = (bits, count);
+                self.directions[TX].step += 2 * count as u64 - 1;
+                return self.arm(s, TX);
+            }
+            pins.set(s, clock, false);
+            pins.set(s, self.signals.out, bit(k));
         }
         self.directions[TX].step += 1;
         self.arm(s, TX);
