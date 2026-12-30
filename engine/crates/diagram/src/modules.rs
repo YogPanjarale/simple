@@ -155,6 +155,29 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
             &["INT"],
         ],
         "wokwi-ds1307" => &[&["GND"], &["5V"], &["SDA"], &["SCL"], &["SQW"]],
+        "wokwi-gas-sensor" | "wokwi-flame-sensor" | "wokwi-small-sound-sensor" | "wokwi-big-sound-sensor" => {
+            &[&["VCC"], &["GND"], &["DOUT"], &["AOUT"]]
+        }
+        "wokwi-heart-beat-sensor" => &[&["VCC"], &["OUT"], &["GND"]],
+        "wokwi-tm1637-7segment" => &[&["CLK"], &["DIO"], &["VCC"], &["GND"]],
+        "wokwi-ks2e-m-dc5" => &[
+            &["COIL1"],
+            &["COIL2"],
+            &["P1"],
+            &["NC1"],
+            &["NO1"],
+            &["P2"],
+            &["NC2"],
+            &["NO2"],
+        ],
+        "wokwi-gate-not" => &[&["IN"], &["OUT"]],
+        "wokwi-gate-and-2" | "wokwi-gate-or-2" | "wokwi-gate-nand-2" | "wokwi-gate-nor-2" | "wokwi-gate-xor-2"
+        | "wokwi-gate-xnor-2" => &[&["A"], &["B"], &["OUT"]],
+        "wokwi-mux-2" => &[&["A"], &["B"], &["SEL"], &["OUT"]],
+        "wokwi-flip-flop-d" => &[&["D"], &["CLK"], &["Q"], &["NOTQ"]],
+        "wokwi-flip-flop-dr" => &[&["D"], &["CLK"], &["R"], &["Q"], &["NOTQ"]],
+        "wokwi-flip-flop-dsr" => &[&["D"], &["CLK"], &["S"], &["R"], &["Q"], &["NOTQ"]],
+        "wokwi-clock-generator" => &[&["CLK"]],
         "wokwi-relay-module" => &[&["VCC"], &["GND"], &["IN"], &["NC"], &["COM"], &["NO"]],
         "wokwi-74hc595" => &[
             &["DS"],
@@ -503,6 +526,95 @@ impl Translation<'_> {
                 }
                 let pins = ["VCC", "GND", "DO", "AO"].map(|pin| (pin, self.net(part, pin)));
                 self.write(&name, "photoresistor", "Sensor:Light", &pins, settings);
+            }
+            // Gas: ppm and threshold as Wokwi's page names them. The pages of the others are
+            // missing, so `level` and `bpm` are our own names.
+            "wokwi-gas-sensor" | "wokwi-flame-sensor" | "wokwi-small-sound-sensor" | "wokwi-big-sound-sensor" => {
+                let gas = part.kind == "wokwi-gas-sensor";
+                let (kind, value) = if gas { ("gas", "MQ-2") } else { ("level", "sensor") };
+                let mut settings = json!({"kind": kind});
+                for key in [if gas { "ppm" } else { "level" }, "threshold"] {
+                    if let Some(value) = attribute(key) {
+                        settings[key] = json!(value);
+                    }
+                }
+                let pins = ["VCC", "GND", "DOUT", "AOUT"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, value, "Sensor:Module", &pins, settings);
+            }
+            "wokwi-heart-beat-sensor" => {
+                let mut settings = json!({"kind": "heartbeat"});
+                if let Some(value) = attribute("bpm") {
+                    settings["bpm"] = json!(value);
+                }
+                let pins = ["VCC", "GND", "OUT"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "heartbeat", "Sensor:Module", &pins, settings);
+            }
+            "wokwi-tm1637-7segment" => {
+                let pins = ["VCC", "GND", "CLK", "DIO"].map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "TM1637", "Display:TM1637", &pins, json!({"kind": "tm1637"}));
+            }
+            "wokwi-ks2e-m-dc5" => {
+                let names = ["COIL1", "COIL2", "P1", "NC1", "NO1", "P2", "NC2", "NO2"];
+                let pins = names.map(|pin| (pin, self.net(part, pin)));
+                self.write(&name, "KS2E-M-DC5", "Relay:DPDT", &pins, json!({"kind": "dpdt"}));
+            }
+            // Logic works from the 3.3 V of the controller.
+            "wokwi-gate-not"
+            | "wokwi-gate-and-2"
+            | "wokwi-gate-or-2"
+            | "wokwi-gate-nand-2"
+            | "wokwi-gate-nor-2"
+            | "wokwi-gate-xor-2"
+            | "wokwi-gate-xnor-2"
+            | "wokwi-mux-2"
+            | "wokwi-flip-flop-d"
+            | "wokwi-flip-flop-dr"
+            | "wokwi-flip-flop-dsr" => {
+                let mut pins = vec![("VCC", self.rail("3V3")), ("GND", self.rail("GND"))];
+                for group in self::pins(&part.kind).expect("listed above") {
+                    let net = self.net(part, group[0]);
+                    // An input without a wire is left out and reads low.
+                    if net != "-" {
+                        pins.push((group[0], net));
+                    } else if ["OUT", "Q", "NOTQ"].contains(&group[0]) {
+                        let free = self.free(format!("{name}-{}", group[0]));
+                        pins.push((group[0], free));
+                    }
+                }
+                let (value, symbol, settings) = match part.kind.strip_prefix("wokwi-gate-") {
+                    Some(gate) => {
+                        let op = gate.trim_end_matches("-2");
+                        (op, "Logic:Gate", json!({"kind": "gate", "op": op}))
+                    }
+                    None if part.kind == "wokwi-mux-2" => ("mux", "Logic:Gate", json!({"kind": "gate", "op": "mux"})),
+                    None => ("DFF", "Logic:FlipFlop", json!({"kind": "flipflop"})),
+                };
+                self.write(&name, value, symbol, &pins, settings);
+            }
+            // `frequency` in Hz, with `k` or `m` for a thousand or a million; 10k if not said.
+            "wokwi-clock-generator" => {
+                let text = attribute("frequency").unwrap_or("10k");
+                let (number, factor) = match text.strip_suffix(['k', 'K']) {
+                    Some(number) => (number, 1e3),
+                    None => text
+                        .strip_suffix(['m', 'M'])
+                        .map_or((text, 1.0), |number| (number, 1e6)),
+                };
+                let Some(hertz) = number.trim().parse::<f64>().ok().filter(|hertz| *hertz > 0.0) else {
+                    self.problem(part, "has a frequency such as 1, 10k or 1.3m");
+                    return true;
+                };
+                let hertz = hertz * factor;
+                if hertz > 100e3 {
+                    self.note(part, "a clock above 100 kHz makes the simulation slow");
+                }
+                let pins = [
+                    ("VCC", self.rail("3V3")),
+                    ("GND", self.rail("GND")),
+                    ("CLK", self.net(part, "CLK")),
+                ];
+                let settings = json!({"kind": "clock", "hertz": hertz.to_string()});
+                self.write(&name, text, "Logic:Clock", &pins, settings);
             }
             "wokwi-pir-motion-sensor" => {
                 let mut settings = json!({"kind": "motion"});

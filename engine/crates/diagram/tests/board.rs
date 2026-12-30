@@ -913,3 +913,129 @@ fn a_program_draws_on_the_colour_display() {
     let later = ball(&session).expect("a ball");
     assert_ne!(first, later);
 }
+
+#[test]
+fn sensor_modules_of_a_kit() {
+    let imported = with_c3(
+        r#"{"id":"gas","type":"wokwi-gas-sensor","attrs":{"ppm":"100000"}},
+           {"id":"fire","type":"wokwi-flame-sensor"},{"id":"ear","type":"wokwi-small-sound-sensor","attrs":{"level":"80"}},
+           {"id":"big","type":"wokwi-big-sound-sensor"},{"id":"pulse","type":"wokwi-heart-beat-sensor"}"#,
+        r#"["gas:VCC","esp:5V.1","",[]],["gas:GND","esp:GND.1","",[]],["gas:DOUT","esp:0","",[]],
+           ["ear:VCC","esp:3V3.1","",[]],["ear:GND","esp:GND.1","",[]],["ear:DOUT","esp:3","",[]],["ear:AOUT","esp:1","",[]],
+           ["fire:VCC","esp:3V3.1","",[]],["fire:GND","esp:GND.1","",[]],["big:VCC","esp:3V3.1","",[]],["big:GND","esp:GND.1","",[]],
+           ["pulse:VCC","esp:3V3.1","",[]],["pulse:GND","esp:GND.1","",[]],["pulse:OUT","esp:4","",[]]"#,
+    );
+    assert_eq!(
+        line(&imported, "pulse"),
+        "pulse heartbeat Symbol=Sensor:Module: VCC=3V3 GND=GND OUT=GPIO4"
+    );
+    assert!(imported.missing.is_empty());
+    let mut session = open(&imported);
+    session.run(0.01).unwrap();
+    close(volts(&session, "GPIO0"), 0.0, 0.1);
+    close(volts(&session, "GPIO3"), 0.0, 0.1);
+    close(volts(&session, "GPIO1"), 2.64, 0.02);
+    close(volts(&session, "GPIO4"), 3.3, 0.05);
+    let states = session.states();
+    assert_eq!(states["fire"]["detected"], false);
+    assert_eq!(states["gas"]["detected"], true);
+}
+
+#[test]
+fn a_tm1637_and_a_two_pole_relay() {
+    let imported = with_c3(
+        r#"{"id":"show","type":"wokwi-tm1637-7segment"},{"id":"rel","type":"wokwi-ks2e-m-dc5"}"#,
+        r#"["show:VCC","esp:3V3.1","",[]],["show:GND","esp:GND.1","",[]],["show:CLK","esp:4","",[]],["show:DIO","esp:5","",[]],
+           ["rel:COIL1","esp:5V.1","",[]],["rel:COIL2","esp:GND.1","",[]],["rel:P1","esp:3V3.1","",[]],["rel:NO1","esp:0","",[]],["rel:NC2","esp:1","",[]],["rel:P2","esp:3V3.1","",[]]"#,
+    );
+    assert_eq!(
+        line(&imported, "show"),
+        "show TM1637 Symbol=Display:TM1637: VCC=3V3 GND=GND CLK=GPIO4 DIO=GPIO5"
+    );
+    let mut session = open(&imported);
+    session.run(0.02).unwrap();
+    close(volts(&session, "GPIO0"), 3.3, 0.01);
+    // The line of the display is pulled up.
+    close(volts(&session, "GPIO4"), 3.3, 0.05);
+    assert_eq!(session.states()["rel"]["on"], true);
+}
+
+#[test]
+fn logic_parts_work_from_the_supply_of_the_controller() {
+    let imported = with_c3(
+        r#"{"id":"not","type":"wokwi-gate-not"},{"id":"and","type":"wokwi-gate-and-2"},{"id":"mux","type":"wokwi-mux-2"},
+           {"id":"ff","type":"wokwi-flip-flop-dsr"},{"id":"tick","type":"wokwi-clock-generator","attrs":{"frequency":"1.5k"}},
+           {"id":"up","type":"wokwi-vcc"},{"id":"down","type":"wokwi-gnd"}"#,
+        r#"["not:OUT","and:A","",[]],["up:VCC","and:B","",[]],["and:OUT","esp:0","",[]],
+           ["mux:A","down:GND","",[]],["mux:B","up:VCC","",[]],["mux:SEL","and:OUT","",[]],["mux:OUT","esp:1","",[]],
+           ["ff:S","mux:OUT","",[]],["ff:Q","esp:3","",[]],["ff:NOTQ","esp:4","",[]],["tick:CLK","esp:5","",[]]"#,
+    );
+    assert_eq!(
+        line(&imported, "not"),
+        "not not Symbol=Logic:Gate: VCC=3V3 GND=GND OUT=and-A"
+    );
+    assert!(imported.missing.is_empty());
+    let mut session = open(&imported);
+    session.run(0.01).unwrap();
+    for net in ["GPIO0", "GPIO1", "GPIO3"] {
+        close(volts(&session, net), 3.3, 0.05);
+    }
+    close(volts(&session, "GPIO4"), 0.0, 0.05);
+    assert_eq!(session.states()["tick"]["hz"], 1500.0);
+}
+
+/// The small boards, by the pin names printed on them.
+#[test]
+fn xiao_and_rust_boards_say_hello_on_their_first_serial_port() {
+    for (kind, chip, program, pins) in [
+        ("board-xiao-esp32-c3", "esp32c3", "c3", ("D6", "D7")),
+        ("board-xiao-esp32-s3", "esp32s3", "s3", ("D6", "D7")),
+        ("board-xiao-esp32-c6", "esp32c6", "c6", ("TX", "RX")),
+        ("board-esp32-c3-rust-1", "esp32c3", "c3", ("21", "20")),
+    ] {
+        let part = format!(r#"{{"id":"esp","type":"{kind}"}}"#);
+        let wires = format!(
+            r#"["esp:{}","$serialMonitor:RX","",[]],["esp:{}","$serialMonitor:TX","",[]]"#,
+            pins.0, pins.1
+        );
+        let imported = import(&part, &wires).unwrap();
+        assert_eq!(imported.chip, chip, "{kind}");
+        assert!(imported.missing.is_empty());
+        let mut session = open(&imported);
+        let path = format!("{}/../esp/fixtures/hello-{program}.bin", env!("CARGO_MANIFEST_DIR"));
+        let image = elf::raw(&std::fs::read(path).unwrap(), 0);
+        session.board.load("esp", &image).unwrap();
+        session.run(1.0).unwrap();
+        assert!(shown(&session).contains("Hello world!"), "{kind}: {}", shown(&session));
+    }
+}
+
+#[test]
+fn small_boards_have_their_leds_as_wired() {
+    let lamp = |kind: &str| {
+        let part = format!(r#"{{"id":"b","type":"{kind}"}}"#);
+        let imported = import(&part, "").unwrap();
+        let line = imported.board.lines().find(|line| line.contains("Device:LED"));
+        line.map(str::to_owned)
+    };
+    // Low lights the XIAO's LED: it hangs from the supply.
+    assert!(lamp("board-xiao-esp32-s3").unwrap().ends_with("A=b-LAMP K=GPIO21"));
+    assert!(lamp("board-xiao-esp32-c6").unwrap().ends_with("A=b-LAMP K=GPIO15"));
+    assert!(lamp("board-esp32-c3-rust-1").unwrap().ends_with("A=b-LAMP K=GND"));
+    assert_eq!(lamp("board-xiao-esp32-c3"), None);
+    assert_eq!(lamp("board-pi-pico-w"), None);
+    // The regulator's EN of the Rust board does not reset the chip.
+    let wired = import(
+        r#"{"id":"b","type":"board-esp32-c3-rust-1"},{"id":"led","type":"wokwi-led"}"#,
+        r#"["led:A","b:EN","",[]],["led:C","b:GND","",[]]"#,
+    )
+    .unwrap();
+    assert!(
+        wired
+            .notes
+            .iter()
+            .any(|note| note.contains("EN is wired but does nothing")),
+        "{:?}",
+        wired.notes
+    );
+}

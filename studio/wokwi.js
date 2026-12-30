@@ -114,7 +114,7 @@ export function pickBoard(files) {
   return { files: [board, ...others, settings, script, ...programs].filter(Boolean), settings, programs, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
 }
 
-export const needsRom = diagram => diagram.parts.some(part => part.type === 'wokwi-pi-pico');
+export const needsRom = diagram => diagram.parts.some(part => /^(wokwi|board)-pi-pico(-w)?$/.test(part.type));
 
 /** The diagram with everything the drawing uses checked. */
 export function readDiagram(json) {
@@ -173,6 +173,21 @@ const LCDS = { 'wokwi-lcd1602': lcd(16, 2, 80 * MM, 36 * MM), 'wokwi-lcd2004': l
 const JOYSTICK = { size: [104, 122], pins: line('VCC VERT HORZ SEL GND', 33, 116), shape: 'joystick' };
 const ENCODER = { size: [117, 72], pins: Object.fromEntries('CLK DT SW VCC GND'.split(' ').map((name, i) => [name, [113, 17 + i * PITCH]])), shape: 'encoder' };
 const EYE = { size: [174, 62], pins: Object.fromEntries('VCC GND DO AO'.split(' ').map((name, i) => [name, [170, 16 + i * PITCH]])), shape: 'light' };
+// Sensor modules with a comparator, drawn like the light sensor; sizes are ours.
+const module4 = (shape, width = 174) => ({ size: [width, 62], pins: Object.fromEntries('VCC GND DOUT AOUT'.split(' ').map((name, i) => [name, [width - 4, 16 + i * PITCH]])), shape });
+const HEART = { size: [150, 62], pins: Object.fromEntries('VCC OUT GND'.split(' ').map((name, i) => [name, [146, 21 + i * PITCH]])), shape: 'heart' };
+// The display as large as Wokwi's page says, 46.4 by 23.1 mm, with its four pins below; the relay
+// is our own size, the coil at the left and the two sets of contacts beside it.
+const TM1637 = { size: [46.4 * MM, 23.1 * MM + 8], pins: line('CLK DIO VCC GND', 46.4 * MM / 2 - 1.5 * PITCH, 23.1 * MM + 6), shape: 'tm1637' };
+const DPDT = { size: [96, 74], pins: { COIL1: [4, 20], COIL2: [4, 54], P1: [33.6, 70], NC1: [33.6, 4], NO1: [48, 4], P2: [72, 70], NC2: [72, 4], NO2: [86.4, 4] }, shape: 'dpdt' };
+// Logic symbols and the clock, drawn on the grid of a breadboard; sizes are ours.
+const logic = (inputs, outputs, shape, below = {}) => ({
+  size: [76.8, 48],
+  pins: { ...Object.fromEntries(inputs.split(' ').map((name, i, all) => [name, [0, 24 + (i - (all.length - 1) / 2) * 2 * PITCH]])), ...Object.fromEntries(outputs.split(' ').map((name, i, all) => [name, [76.8, 24 + (i - (all.length - 1) / 2) * 2 * PITCH]])), ...below },
+  shape,
+});
+const GATE = logic('A B', 'OUT', 'gate');
+const flop = extra => ({ ...logic('D CLK', 'Q NOTQ', 'flipflop', extra) });
 const NTC = { size: [136, 72], pins: Object.fromEntries('GND VCC OUT'.split(' ').map((name, i) => [name, [4, 26 + i * PITCH]])), shape: 'ntc' };
 const PIR = { size: [91, 100], pins: line('VCC OUT GND', 36, 96), shape: 'motion' };
 const RELAY = { size: [138, 70], pins: { VCC: [4, 25], GND: [4, 34.6], IN: [4, 44.2], NC: [134, 21], COM: [134, 35], NO: [134, 49] }, shape: 'relay' };
@@ -268,6 +283,16 @@ function scale(type) {
   return { size: [164, 142], pins: line('VCC DT SCK GND', 67.6, 140), range: type === '5kg' ? 5 : 50, shape: 'scale' };
 }
 
+// XIAO boards are 17.8 by 21 mm with their USB socket above (Seeed's pages). The Rust board has
+// 16 pins at the left and 12 at the right; its size is our own.
+const xiao = look => ({ ...rows(17.8 * MM, 21 * MM, 2.9 * MM, 1.3 * MM, 'D0 D1 D2 D3 D4 D5 D6', '5V GND 3V3 D10 D9 D8 D7'), look });
+const RUST = (() => {
+  const size = [23 * MM, 51 * MM], inset = 1.3 * MM, first = 8;
+  const column = (names, x, from) => Object.fromEntries(names.split(' ').map((name, i) => [name, [x, from + i * PITCH]]));
+  const pins = { ...column('RST 3V3 NC.1 GND 0 1 2 3 4 5 6 7 8.1 21 20 9', inset, first), ...column('VBAT EN VBUS NC.2 NC.3 NC.4 NC.5 NC.6 18 19 8.2 10', size[0] - inset, first + 4 * PITCH) };
+  return { size, pins, shape: 'controller', look: 'rust' };
+})();
+
 const KINDS = {
   'wokwi-ili9341': TFT,
   'wokwi-max7219-matrix': modules(1),
@@ -280,9 +305,28 @@ const KINDS = {
   'wokwi-analog-joystick': JOYSTICK,
   'wokwi-ky-040': ENCODER,
   'wokwi-photoresistor-sensor': EYE,
+  'wokwi-gas-sensor': module4('gas'),
+  'wokwi-flame-sensor': module4('flame'),
+  'wokwi-small-sound-sensor': module4('sound'),
+  'wokwi-big-sound-sensor': module4('sound', 196),
+  'wokwi-heart-beat-sensor': HEART,
   'wokwi-ntc-temperature-sensor': NTC,
   'wokwi-pir-motion-sensor': PIR,
   'wokwi-relay-module': RELAY,
+  'wokwi-tm1637-7segment': TM1637,
+  'wokwi-ks2e-m-dc5': DPDT,
+  'wokwi-gate-not': logic('IN', 'OUT', 'gate'),
+  'wokwi-gate-and-2': GATE,
+  'wokwi-gate-or-2': GATE,
+  'wokwi-gate-nand-2': GATE,
+  'wokwi-gate-nor-2': GATE,
+  'wokwi-gate-xor-2': GATE,
+  'wokwi-gate-xnor-2': GATE,
+  'wokwi-mux-2': logic('A B', 'OUT', 'gate', { SEL: [38.4, 48] }),
+  'wokwi-flip-flop-d': flop(),
+  'wokwi-flip-flop-dr': flop({ R: [38.4, 48] }),
+  'wokwi-flip-flop-dsr': flop({ S: [38.4, 0], R: [38.4, 48] }),
+  'wokwi-clock-generator': { size: [48, 38.4], pins: { CLK: [48, 19.2] }, shape: 'clock' },
   'wokwi-mpu6050': IMU,
   'wokwi-ds1307': RTC,
   'wokwi-74hc595': HC595,
@@ -298,6 +342,12 @@ const KINDS = {
   'wokwi-dht22': DHT22,
   'wokwi-membrane-keypad': KEYPAD,
   'wokwi-pi-pico': { ...PICO, look: 'pico' },
+  'board-pi-pico-w': { ...PICO, look: 'picow' },
+  'wokwi-pi-pico-w': { ...PICO, look: 'picow' },
+  'board-xiao-esp32-c3': xiao('xiaoc3'),
+  'board-xiao-esp32-s3': xiao('xiaos3'),
+  'board-xiao-esp32-c6': xiao('xiaoc6'),
+  'board-esp32-c3-rust-1': RUST,
   'board-esp32-devkit-c-v4': { ...rows(28 * MM, 54.4 * MM, 23, 5, '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND.1 13 D2 D3 CMD 5V', 'GND.2 23 22 TX RX 21 GND.3 19 18 5 17 16 4 0 2 15 D1 D0 CLK'), look: 'esp32' },
   'wokwi-esp32-devkit-v1': { ...DEVKIT_V1, look: 'esp32' },
   'board-esp32-devkit-v1': { ...DEVKIT_V1, look: 'esp32' },
@@ -512,6 +562,10 @@ export const SLIDERS = {
   ntc: [{ do: 'temp', label: 'temperature', min: -24, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 }],
   // Light is felt by its power of ten.
   light: [{ do: 'lux', label: 'light', min: 0.1, max: 100000, step: 0.05, unit: 'lux', attr: 'lux', start: 500, powers: true }],
+  gas: [{ do: 'ppm', label: 'gas', min: 100, max: 100000, step: 0.05, unit: 'ppm', attr: 'ppm', start: 400, powers: true }],
+  flame: [{ do: 'level', label: 'flame', min: 0, max: 100, step: 1, unit: '%', attr: 'level', start: 0 }],
+  sound: [{ do: 'level', label: 'sound', min: 0, max: 100, step: 1, unit: '%', attr: 'level', start: 0 }],
+  heart: [{ do: 'bpm', label: 'heart', min: 40, max: 180, step: 1, unit: 'bpm', attr: 'bpm', start: 70 }],
   // The state of the motion sensor has the names of its commands. The ranges are those it starts with.
   imu: [
     ...['X', 'Y', 'Z'].map(axis => ({ do: `accel${axis}`, label: `acceleration ${axis}`, min: -2, max: 2, step: 0.01, unit: 'g', attr: `accel${axis}`, start: axis === 'Z' ? 1 : 0 })),

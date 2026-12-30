@@ -9,6 +9,7 @@ mod contacts;
 mod converters;
 mod dht;
 mod display;
+mod dpdt;
 mod ds1307;
 mod encoder;
 mod expander;
@@ -23,12 +24,14 @@ mod ili9341;
 mod infrared;
 mod keypad;
 mod lcd;
+mod logic;
 mod max7219;
 mod mpu6050;
 mod onewire;
 mod power;
 mod rgb;
 mod sd;
+mod sensor;
 mod servo;
 mod sonar;
 pub mod sound;
@@ -36,6 +39,7 @@ mod spi;
 mod st7920;
 mod stepper;
 mod terminal;
+mod tm1637;
 mod tmc2209;
 mod transceiver;
 
@@ -327,6 +331,10 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| converters::make(spec, part))
         .or_else(|| bmp280::make(spec, part))
         .or_else(|| hc165::make(spec, part))
+        .or_else(|| sensor::make(spec, part))
+        .or_else(|| logic::make(spec, part))
+        .or_else(|| tm1637::make(spec, part))
+        .or_else(|| dpdt::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }
