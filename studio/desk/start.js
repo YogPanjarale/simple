@@ -1,20 +1,10 @@
 // The start menu: own files, the last projects, the search for a part, examples with their pictures.
 import { drawBench } from '../bench.js';
-import { PROJECTS } from '../projects.js';
+import { GROUPS, PROJECTS } from '../projects.js';
 import { readDiagram } from '../wokwi.js';
 import { freeName, isDrawn, lookUp, withRecent } from './arrive.js';
 import { keepRecent, keptRecent } from './files.js';
 
-/** The examples that are shown with a picture, one of each kind. */
-const SHOWN = [
-  ['mistake', 'ESP32-C3, 2 LEDs, limit check'],
-  ['lock', 'ESP32-S3, keypad, servo'],
-  ['parking', 'ESP32-C3, HC-SR04, LEDs, buzzer'],
-  ['tilt', 'ESP32-C3, MPU6050, SSD1306'],
-  ['climate', 'ESP32-C3, temperature sensor, LED'],
-  ['remote', 'ESP32-C3, IR receiver, A4988'],
-  ['theremin', 'ESP32-C3, VL53L0X, MAX98357A'],
-];
 const MOST = 8;
 
 /** `before()` is called before another project is opened. */
@@ -110,24 +100,39 @@ export function createStart({ $, make, session, body, before }) {
     return writing;
   }
 
+  const cards = new Map();
+  for (const [group, title, note] of GROUPS) {
+    make('h3', title, $('projects'));
+    if (note) make('p', note, $('projects')).className = 'soft';
+    const list = make('ul', '', $('projects'));
+    list.className = 'cards';
+    list.setAttribute('aria-label', title);
+    for (const project of PROJECTS.filter(each => each.group === group)) {
+      const choice = make('button', '', make('li', '', list));
+      choice.type = 'button';
+      choice.dataset.id = project.id;
+      const words = make('span', '', choice);
+      words.className = 'words';
+      make('b', project.name, words);
+      make('span', project.what, words);
+      make('small', project.chip, words);
+      choice.addEventListener('click', () => choose(project));
+      cards.set(project, choice);
+    }
+  }
   // Drawn from the examples themselves, the first time the menu opens.
   async function pictures() {
     if (drawn) return;
     drawn = true;
-    await Promise.all(SHOWN.map(async ([id, line]) => {
-      const project = PROJECTS.find(each => each.id === id);
-      const choice = make('button', '', make('li', '', $('pictures')));
-      choice.type = 'button';
-      choice.dataset.id = id;
-      const view = make('span', '', choice), words = make('span', '', choice);
+    await Promise.all([...cards].map(async ([project, choice]) => {
+      const source = project.files.find(name => name.endsWith('diagram.json'));
+      if (!source) return;
+      const view = make('span');
       view.className = 'drawing';
       view.inert = true;
-      words.className = 'words';
-      make('b', project.name, words);
-      make('small', line, words);
-      choice.addEventListener('click', () => choose(project));
+      choice.prepend(view);
       try {
-        const file = await fetch(project.files.find(name => name.endsWith('diagram.json')));
+        const file = await fetch(source);
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('class', 'picture bench');
         svg.setAttribute('aria-hidden', 'true');
@@ -136,7 +141,6 @@ export function createStart({ $, make, session, body, before }) {
       } catch { /* The example can be opened without its picture. */ }
     }));
   }
-  for (const project of PROJECTS) row($('projects'), project.name, project.chip + (project.needsRom ? ', boot ROM required' : ''), () => choose(project)).dataset.id = project.id;
 
   $('part').addEventListener('input', async () => {
     known ??= fetch('desk/known.json').then(answer => answer.json());

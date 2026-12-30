@@ -22,7 +22,10 @@
     <tr><td>Circuit</td><td><code>.kicad_pcb</code> (KiCad), <code>diagram.json</code> (Wokwi), <code>.simple</code></td></tr>
     <tr><td>Firmware</td><td><code>.bin</code>, <code>.elf</code>, <code>.uf2</code>. SIMPLE has no compiler. Arduino IDE: Sketch, Export Compiled Binary.</td></tr>
     <tr><td>Test script</td><td><code>test.json</code>, optional: stimuli and expected values</td></tr>
+    <tr><td>Exported project</td><td><code>.project.json</code>: circuit, firmware, test script and changed values in one file</td></tr>
   </table></div>
+
+  <p>File, <b class="ui">Export project...</b> writes that file. Open it or drop it on the page to continue. The RP2040 boot ROM is not included.</p>
 
   <h2 id="sim">Simulation</h2>
   <ul>
@@ -37,9 +40,13 @@
   <p>File, <b class="ui">New circuit</b> or <b class="ui">Edit circuit</b>.</p>
   <ul>
     <li><b class="ui">Library</b>: click or drag a part. On a breadboard its pins are plugged in; a board that only fits sideways is rotated when it is dropped.</li>
+    <li>While a part is dragged over a breadboard it snaps to the holes, marked green. <kbd>Alt</kbd>: no snap. <kbd>J</kbd> plugs the selected part into the nearest free holes.</li>
     <li>Hover over a pin or hole to see its name, GPIO number and net.</li>
     <li><b class="ui">Rotate</b> or <kbd>R</kbd>: 90° clockwise. A breadboard takes its plugged-in parts along.</li>
-    <li>Drag from pin to pin to wire. Values and names are under <b class="ui">Properties</b>.</li>
+    <li>Wire: click a pin, click for each bend, click the end pin. Or drag from pin to pin. Without bends the wire is routed around the parts.</li>
+    <li>Selected wire: drag a segment to move it, drag an end to another pin.</li>
+    <li>The keys that apply now are shown at the bottom right.</li>
+    <li>Values and names are under <b class="ui">Properties</b>.</li>
     <li><b class="ui">Save as file</b> writes a <code>.simple</code> file. The last 30 drawings also stay in this browser.</li>
   </ul>
   <p>KiCad boards are edited in KiCad; here only component values can be changed.</p>
@@ -92,7 +99,11 @@ wires
     <tr><td>Arrow keys</td><td>Pan; in the editor, move the selection</td></tr>
     <tr><td><kbd>I</kbd></td><td>Editor: library</td></tr>
     <tr><td><kbd>E</kbd></td><td>Editor: code</td></tr>
-    <tr><td><kbd>R</kbd>, <kbd>Delete</kbd></td><td>Editor: rotate, delete</td></tr>
+    <tr><td><kbd>R</kbd>, <kbd>Shift</kbd>+<kbd>R</kbd></td><td>Editor: rotate, rotate back</td></tr>
+    <tr><td><kbd>J</kbd></td><td>Editor: plug into breadboard</td></tr>
+    <tr><td><kbd>D</kbd>, <kbd>Delete</kbd></td><td>Editor: duplicate, delete</td></tr>
+    <tr><td><kbd>1</kbd> to <kbd>9</kbd></td><td>Editor: wire colour</td></tr>
+    <tr><td><kbd>/</kbd>, <kbd>Backspace</kbd></td><td>While wiring: flip corner, undo bend</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Code: completions</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Python: save and run</td></tr>

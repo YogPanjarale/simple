@@ -1,4 +1,5 @@
 // What is open and what it does, without a word about how it looks. The page listens through `on`.
+import { bundle, unbundle } from './bundle.js';
 import { createEngine } from '../engine.js';
 import { ENDING, asDiagram, circuitFile } from './circuit-text.js';
 import { pythonFiles, withMain, withPython } from './python.js';
@@ -133,12 +134,24 @@ export function createSession(worker, on, fetchFile = load) {
   /** Opens what was chosen or dropped; files given before stay unless a new circuit came, or these are `all`. */
   function takeFiles(files, all = false) {
     if (!files.length) return;
+    let project = null;
+    try { project = unbundle(files); } catch (error) {
+      now.project = { id: 'own', name: 'Import', given: [] };
+      engine.drop();
+      clear();
+      return stop(error.message);
+    }
+    if (project?.kind === 'board') {
+      now.given = project.files;
+      return choose({ id: 'own', name: project.name, given: project.files, changes: project.changes, needsRom: project.rom });
+    }
+    if (project) { files = project.files; all = true; }
     const fresh = all || files.some(file => file.name.split('/').pop() === 'diagram.json' || file.name.toLowerCase().endsWith(ENDING)) || pickBoard(files);
     now.given = fresh ? files : [...files, ...now.given.filter(old => !files.some(file => file.name === old.name))];
-    const given = now.given, board = pickBoard(given), changes = fresh ? undefined : now.project?.changes;
-    if (board) return choose({ id: 'own', name: titleOf(given, '.kicad_pcb', 'Your board'), given, changes, kicad: true, needsRom: board.needsRom });
+    const given = now.given, board = pickBoard(given), changes = project ? project.changes : fresh ? undefined : now.project?.changes;
+    if (board) return choose({ id: 'own', name: project?.name || titleOf(given, '.kicad_pcb', 'Your board'), given, changes, kicad: true, needsRom: board.needsRom });
     const own = asDiagram(given), { diagram } = pickFiles(own.files);
-    return choose({ id: 'own', name: own.circuit?.name || titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
+    return choose({ id: 'own', name: project?.name || own.circuit?.name || titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
   }
 
   /** Opens a project of the person as it was kept. */
@@ -209,6 +222,11 @@ export function createSession(worker, on, fetchFile = load) {
       const { project } = now, given = withMain(whole, text);
       now.given = given;
       return choose({ ...project, given }, 'run');
+    },
+    /** The open project as one file. */
+    pack(project = now.project) {
+      const files = project === now.project ? whole : project.given;
+      return project && files.length ? bundle({ name: project.name, files, changes: project.changes, kind: project.wokwi || project.kicad ? '' : 'board', rom: Boolean(project.needsRom) }) : null;
     },
     measure: command => engine.measure(command),
     run: () => engine.run(),

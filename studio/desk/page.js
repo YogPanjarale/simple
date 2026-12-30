@@ -14,7 +14,7 @@ import { checklist, hint, only } from './arrive.js';
 import { createDraw } from './draw.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
-import { chosen, keepPython, keepRom, keptPython, keptRom, remember, remembered, walk } from './files.js';
+import { chosen, handOut, keepPython, keepRom, keptPython, keptRom, remember, remembered, walk } from './files.js';
 import { createMeasure } from './measure.js';
 import { createSession } from './session.js';
 import { unknownParts } from './missing.js';
@@ -466,6 +466,7 @@ function changed() {
   // Also a circuit without its program can be changed.
   if (now.diagram && !now.opening) $('draw').hidden = $('code').hidden = $('schema').hidden = false;
   $('restart').disabled = !session.canRestart();
+  $('export').disabled = !project && !draw?.active();
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
   const own = project?.id === 'own' && now.problem && !now.fatal && !now.open;
@@ -672,6 +673,7 @@ function setMode(mode) {
   body.classList.toggle('advanced', mode === 'advanced');
   $('mode').textContent = mode === 'simple' ? 'Simple' : 'Advanced';
   for (const choice of $('views').querySelectorAll('[data-mode]')) choice.setAttribute('aria-checked', choice.dataset.mode === mode);
+  for (const choice of $('switch').children) choice.setAttribute('aria-pressed', choice.dataset.mode === mode);
   follow();
   words();
 }
@@ -737,6 +739,13 @@ $('blank').addEventListener('click', async () => {
   changed();
 });
 const start = createStart({ $, make, session, body, before: () => { back = false; edited = false; draw.close(); } });
+$('export').addEventListener('click', () => {
+  const file = session.pack(draw.active() ? draw.project() : undefined);
+  if (!file) return;
+  handOut(file);
+  say('hint', `Exported as ${file.name}.${file.left.length ? ' The boot ROM is not included.' : ''}`);
+});
+for (const choice of $('switch').children) choice.addEventListener('click', () => choose(choice.dataset.mode));
 for (const choice of $('views').querySelectorAll('[data-mode]')) choice.addEventListener('click', () => { choose(choice.dataset.mode); $('views').hidden = true; $('view').setAttribute('aria-expanded', false); $('view').focus(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });

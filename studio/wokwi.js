@@ -46,7 +46,7 @@ export function scriptFiles(files, drawing) {
 }
 
 /** Files worth keeping when a whole folder is dropped. */
-export const wanted = name => PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || /\.simple$/i.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
+export const wanted = name => /\.project\.json$/i.test(name) || PROGRAM.test(name) || SOURCE.test(name) || ON_CARD.test(name) || /\.(txt|csv)$/i.test(name) || /(^|\/)(diagram\.json|wokwi\.toml|flasher_args\.json|project\.json|test\.json)$/.test(name) || /\.simple$/i.test(name) || BOARD.test(name) || /\.zip$/i.test(name);
 
 /** The program named in wokwi.toml: `firmware = 'build/app.bin'`, or null. */
 export function tomlFirmware(toml) {

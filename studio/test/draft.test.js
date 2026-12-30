@@ -138,3 +138,60 @@ test('A pin is called by its name, with what it is joined to', () => {
   assert.deepEqual(pinText(draft.circuit, `${bb}:3t.e`), { name: `${bb}.3t.e`, net: 'Net: esp.5, led1.A' });
   assert.equal(pinText(draft.circuit, `${bb}:4t.e`).net, 'Not connected');
 });
+
+test('A carried part jumps into free holes, and J finds the nearest free ones', () => {
+  const draft = blank(), board = draft.add('wokwi-breadboard-half', { x: 155, y: 104 }), led = draft.add('wokwi-led', { x: 500, y: 300 });
+  assert.equal(draft.plugs(led).length, 0);
+  const { left, top } = draft.part(led), before = JSON.stringify(draft.circuit);
+  // Not on a board: nothing holds it.
+  assert.deepEqual(draft.carry(led, left + 3.3, top + 1.7), []);
+  near(draft.part(led).left, left + 3.3);
+  const holes = draft.carry(led, 78 - 20, 54 - 25);
+  assert.equal(holes.length, 2);
+  for (const at of holes) assert.ok(draft.spots().some(({ end, at: [x, y] }) => end.startsWith(`${board}:`) && Math.hypot(x - at[0], y - at[1]) < 0.6), `${at} is a hole`);
+  assert.deepEqual(draft.carry(led, 78 - 20, 54 - 25, false), []);
+  draft.undo();
+  assert.equal(JSON.stringify(draft.circuit), before, 'one drag is one step');
+
+  assert.ok(draft.plugIn(led));
+  assert.equal(draft.plugs(led).length, 2);
+  assert.equal(draft.shorted(led), '');
+  // A second one does not take the same holes.
+  const other = draft.copy(led);
+  assert.notEqual(other, led);
+  assert.ok(draft.plugIn(other));
+  const taken = [led, other].flatMap(id => draft.plugs(id).map(({ to }) => to));
+  assert.equal(new Set(taken).size, 4, taken.join());
+  assert.equal(blank().plugIn('led1'), false);
+});
+
+test('Two pins on one strip are named', () => {
+  const draft = blank();
+  draft.add('wokwi-breadboard-half', { x: 155, y: 104 });
+  const led = draft.add('wokwi-led', { x: 78, y: 54 });
+  assert.equal(draft.shorted(led), '');
+  draft.turn(led);
+  draft.move(led, 0, 0);
+  if (draft.plugs(led).length === 2) assert.match(draft.shorted(led), /^(A, C|C, A)$/);
+  const turned = draft.part(led).rotate;
+  draft.turn(led, 3);
+  assert.equal(draft.part(led).rotate, (turned + 270) % 360);
+});
+
+test('A wire lies as it was laid, also after the text, and an end goes to another pin', () => {
+  const draft = blank();
+  for (const type of ['board-esp32-c3-devkitm-1', 'wokwi-led', 'wokwi-resistor']) draft.add(type);
+  const at = end => draft.spots().find(spot => spot.end === end).at, [a, b] = [at('esp:5'), at('led1:A')];
+  assert.ok(draft.connect('esp:5', 'led1:A', 'blue', [a, [a[0], a[1] + 48], [b[0], a[1] + 48], b]));
+  const { path } = draft.circuit.wires[0];
+  assert.equal(path[0], 'v48');
+  assert.deepEqual(readCircuit(writeCircuit(draft.circuit)).circuit.wires[0].path, path);
+  assert.ok(draft.lay(0, [a, [a[0], a[1] + 24], [b[0], a[1] + 24], b]));
+  assert.equal(draft.circuit.wires[0].path[0], 'v24');
+  assert.equal(draft.rewire(0, 'to', 'esp:5'), false, 'not to its own other end');
+  assert.ok(draft.rewire(0, 'to', 'r1:1'));
+  const { from, to, color, path: fresh } = draft.circuit.wires[0];
+  assert.deepEqual([from, to, color, fresh], ['esp:5', 'r1:1', 'blue', []]);
+  draft.undo();
+  assert.equal(draft.circuit.wires[0].to, 'led1:A');
+});

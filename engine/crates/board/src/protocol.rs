@@ -197,7 +197,7 @@ fn i2c(sda: &[(Ps, bool)], scl: &[(Ps, bool)], now: Ps) -> Vec<Message> {
         if let Some(mut message) = current.take() {
             // The clock is up once more before each of them.
             if count > 1 {
-                message.trouble = Some("broken off in the middle of a byte");
+                message.trouble = Some("incomplete byte");
             }
             if message.address.is_some() || message.trouble.is_some() {
                 message.to = t;
@@ -285,7 +285,7 @@ fn spi(
             to,
             bytes: bytes(out),
             back: bytes(back),
-            trouble: (ended && !reads.len().is_multiple_of(8)).then_some("does not end with a whole byte"),
+            trouble: (ended && !reads.len().is_multiple_of(8)).then_some("bit count is not a multiple of 8"),
             open: !ended,
             ..Message::default()
         });
@@ -342,7 +342,7 @@ fn serial(line: &[(Ps, bool)], baud: u32, now: Ps) -> Vec<Message> {
             message.bytes.push(byte);
             message.to = end;
             if !good {
-                message.trouble = Some("a stop bit is missing; the speed may be another");
+                message.trouble = Some("framing error: stop bit missing, check the baud rate");
             }
         }
     }
@@ -362,7 +362,7 @@ fn one_wire(line: &[(Ps, bool)], now: Ps) -> Vec<Message> {
         if let Some(message) = messages.last_mut() {
             fill(message, bits, open);
             if *odd {
-                message.trouble = Some("these are not the times of 1-Wire; a DHT sensor talks like this");
+                message.trouble = Some("timing is not 1-Wire; it matches a DHT sensor");
             }
         }
         bits.clear();
@@ -418,7 +418,7 @@ fn fill(message: &mut Message, bits: &[bool], open: bool) {
         message.bytes = vec![byte(first)];
         let found: Vec<bool> = rest.as_chunks::<3>().0.iter().take(64).map(|step| step[2]).collect();
         if rest.first() == Some(&true) && rest.get(1) == Some(&true) {
-            message.trouble = Some("nobody took part in the search");
+            message.trouble = Some("ROM search: no response");
         } else if found.len() == 64 {
             message.back = found.as_chunks::<8>().0.iter().map(|bits| byte(bits)).collect();
         }
@@ -428,7 +428,7 @@ fn fill(message: &mut Message, bits: &[bool], open: bool) {
     message.bytes = bytes.iter().map(|bits| byte(bits)).collect();
     // A master that waits for a measurement reads single bits.
     if !open && !left.is_empty() && !bits.is_empty() && bytes.is_empty() {
-        message.trouble = Some("broken off in the middle of a byte");
+        message.trouble = Some("incomplete byte");
     }
 }
 
@@ -501,9 +501,9 @@ fn can_frames(line: &[(Ps, bool)], baud: u32, now: Ps) -> Vec<Message> {
                 message.bytes.clear();
             }
             message.answered = vec![!acknowledge];
-            message.trouble = (!good).then_some("the checksum is wrong; the speed may be another");
+            message.trouble = (!good).then_some("CRC error, check the bit rate");
         } else if broken {
-            message.trouble = Some("broken off by an error");
+            message.trouble = Some("aborted by an error frame");
         } else {
             break;
         }

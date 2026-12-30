@@ -87,7 +87,7 @@ test('1-Wire and CAN are told in words', () => {
   assert.match(busSays('onewire', { messages: [{ ...message, answered: [false] }] }, true), /No response/);
   assert.deepEqual(busRow('can', { ...message, address: 0x12, bytes: [7] }), ['1.000 ms', '0x012', '07', 'ACK']);
   assert.deepEqual(busRow('can', { ...message, address: 0x12, extended: true, read: true, answered: [false] }).slice(1), ['0x00000012', 'RTR', 'NACK']);
-  assert.deepEqual(busRow('can', { ...message, answered: [], trouble: 'broken off by an error' }).slice(1), ['-', '-', 'broken off by an error']);
+  assert.deepEqual(busRow('can', { ...message, answered: [], trouble: 'aborted by an error frame' }).slice(1), ['-', '-', 'aborted by an error frame']);
   assert.match(busSays('can', { messages: [] }, true), /not CANH/);
 });
 

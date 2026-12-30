@@ -9,13 +9,14 @@ import { lineOf, subject } from './code.js';
 import { WIRES, createDraft } from './draft.js';
 import { pinText } from './schematic.js';
 import { createEditor } from './editor.js';
-import { copied } from './files.js';
+import { lineOf as pathOf, onward, pieceAt, pointsOf, shifted, step as bendAt, tidy } from './lay.js';
+import { copied, handOut } from './files.js';
 
-const HELP = 'Select a part to place it. Drag pin to pin to wire.';
+const HELP = 'Select a part to place it. Click a pin to start a wire.';
 
 /** `keep(project)` stores what is drawn; `done(run)` is called when drawing ends. */
 export function createDraw({ $, make, shape, session, svg, body, pointOf, whole, keepView, keep, free, done }) {
-  let draft = null, chosen = null, held = null, wire = null, spots = [], saving = 0, changedOnce = false, first = '', opened = '', stored = '';
+  let draft = null, chosen = null, held = null, wire = null, spots = [], colour = null, over = null, saving = 0, changedOnce = false, first = '', opened = '', stored = '';
   const active = () => draft !== null;
   const says = text => { if ($('d-says').textContent !== text) $('d-says').textContent = text; };
 
@@ -74,7 +75,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     spots = draft.spots();
     const size = 3.4;
     for (const { end, at: [cx, cy], hole } of spots) if (!hole) shape('circle', { class: 'spot', cx, cy, r: size, 'data-spot': end });
-    if (wire) shape('path', { class: 'rubber', d: '' });
+    rubber();
     ring();
     bar();
   }
@@ -82,9 +83,15 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   const itemOf = id => [...svg.querySelectorAll('[data-part], [data-board]')].find(item => (item.dataset.part ?? item.dataset.board) === id);
   function ring() {
     svg.querySelector('.ring')?.remove();
+    for (const grip of svg.querySelectorAll('.grip')) grip.remove();
     for (const line of svg.querySelectorAll('.chosen')) line.classList.remove('chosen');
     if (!chosen) return;
-    if (chosen.wire !== undefined) { svg.querySelector(`[data-wire="${chosen.wire}"]`)?.classList.add('chosen'); return; }
+    if (chosen.wire !== undefined) { 
+      const line = svg.querySelector(`[data-wire="${chosen.wire}"]`);
+      line?.classList.add('chosen');
+      if (!wire) for (const [cx, cy] of [0, -1].map(i => pointsOnScreen(chosen.wire).at(i) ?? [0, 0])) if (line) shape('circle', { class: 'grip', cx, cy, r: 5 });
+      return;
+    }
     const own = draft.part(chosen.id);
     if (!own) return;
     const [w, h] = lookOf(own.type, own.attrs)?.size ?? [80, 40], room = 5;
@@ -95,6 +102,21 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     $('d-redo').disabled = !draft.canRedo();
     $('d-turn').disabled = !chosen?.id;
     $('d-remove').disabled = !chosen;
+    keys();
+  }
+
+  /** The keys that do something now, at the bottom right. */
+  function keys() {
+    const own = chosen?.id && draft.part(chosen.id), board = own && isBreadboard(own.type), boards = draft.circuit.parts.some(({ type }) => isBreadboard(type));
+    const list = wire ? [['Click', wire.moving ? 'new pin' : 'bend or pin'], ...(wire.moving ? [] : [['/', 'flip corner'], ['Backspace', 'undo bend'], ['1-9', 'colour']]), ['Esc', 'cancel']]
+      : held?.moved ? [['Alt', 'no snap']]
+        : chosen?.wire !== undefined ? [['Drag', 'move segment or end'], ['1-9', 'colour'], ['Del', 'delete'], ['Esc', 'deselect']]
+          : own ? [['R', 'rotate'], ['Shift+R', 'rotate back'], ...(!board && boards ? [['J', 'plug into breadboard']] : []), ['D', 'duplicate'], ['Arrows', 'move'], ['Del', 'delete']]
+            : [['Click pin', 'wire'], ['F', 'fit'], ['I', 'library'], ['E', 'code'], ['Ctrl+Z', 'undo']];
+    const text = JSON.stringify(list);
+    if ($('d-keys').dataset.list === text) return;
+    $('d-keys').dataset.list = text;
+    $('d-keys').replaceChildren(...list.map(([key, what]) => { const item = make('span'); make('kbd', key, item); item.append(what); return item; }));
   }
 
   /** After every change: draw, fill the text, keep a copy. */
@@ -276,24 +298,51 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     const stop = () => { event.preventDefault(); event.stopPropagation(); svg.focus({ preventScroll: true }); };
     if (wire && !wire.down) {
       stop();
-      if (spot) join(spot.end); else drop();
+      if (spot) join(spot.end, spot.at); else if (!wire.moving) bend(at); else drop();
+      return;
+    }
+    const grip = chosen?.wire !== undefined && spot && ['from', 'to'].find(which => draft.circuit.wires[chosen.wire]?.[which] === spot.end);
+    if (grip) {
+      // An end of the chosen wire: it goes to another pin.
+      stop();
+      const own = draft.circuit.wires[chosen.wire], other = grip === 'from' ? own.to : own.from, start = spots.find(({ end }) => end === other);
+      if (!start) return;
+      wire = { from: other, points: [start.at], down: true, began: spot.end, moving: { n: chosen.wire, which: grip }, colour: own.color };
+      svg.setPointerCapture(event.pointerId);
+      over = at;
+      rubber();
+      ring();
+      keys();
+      says(`Moving the end at ${words(spot.end)}. Select the new pin.`);
       return;
     }
     if (spot) {
       stop();
-      wire = { from: spot.end, at: spot.at, down: true };
+      choose(null);
+      wire = { from: spot.end, points: [spot.at], down: true, flip: false };
       svg.setPointerCapture(event.pointerId);
-      shape('path', { class: 'rubber', d: '' });
-      says(`Wire from ${words(spot.end)}. Select the end pin.`);
+      over = at;
+      rubber();
+      keys();
+      says(`Wire from ${words(spot.end)}. Click for a bend, or the end pin.`);
       return;
     }
     const item = event.target.closest('[data-part], [data-board], [data-wire]');
     if (!item) { choose(null); return; }
     stop();
-    if (item.dataset.wire !== undefined) { choose({ wire: Number(item.dataset.wire) }); return; }
+    if (item.dataset.wire !== undefined) {
+      const n = Number(item.dataset.wire), points = pointsOnScreen(n);
+      choose({ wire: n });
+      if (points.length < 2 || draft.circuit.wires[n].path.includes('$bb')) return;
+      held = { wire: n, points, piece: pieceAt(points, at), at, moved: false };
+      draft.rest();
+      svg.setPointerCapture(event.pointerId);
+      return;
+    }
     const id = item.dataset.part ?? item.dataset.board;
     choose({ id });
-    held = { id, at, moved: false };
+    const { left, top } = draft.part(id);
+    held = { id, at, moved: false, left, top };
     draft.rest();
     svg.setPointerCapture(event.pointerId);
   }, true);
@@ -302,48 +351,92 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     const at = pointOf(event);
     label(event);
     if (wire) {
-      const end = draft.spotAt(at, 9, spots), [x, y] = end?.at ?? [at.x, at.y];
-      svg.querySelector('.rubber')?.setAttribute('d', `M${wire.at[0]} ${wire.at[1]}L${x} ${y}`);
+      over = at;
+      rubber();
       return;
     }
     if (!held) return;
     const dx = at.x - held.at.x, dy = at.y - held.at.y;
     if (!held.moved && Math.hypot(dx, dy) * svg.getScreenCTM().a < 4) return;
+    if (held.wire !== undefined) {
+      const near = way => Math.round(way / (PITCH / 2)) * (PITCH / 2), after = shifted(held.points, held.piece, { dx: near(dx), dy: near(dy) });
+      held.moved = true;
+      if (after.length > 1) { draft.lay(held.wire, after); svg.querySelector(`[data-wire="${held.wire}"]`)?.querySelectorAll('path').forEach(path => path.setAttribute('d', pathOf(after))); }
+      return;
+    }
     held.moved = true;
-    held.at = at;
-    draft.move(held.id, dx, dy, false);
-    held.waiting ??= requestAnimationFrame(() => { if (held) held.waiting = null; if (draft) show(); });
+    if (isBreadboard(draft.part(held.id).type)) {
+      held.at = at;
+      draft.move(held.id, dx, dy, false);
+    } else held.into = draft.carry(held.id, held.left + dx, held.top + dy, !event.altKey);
+    held.free = event.altKey;
+    held.waiting ??= requestAnimationFrame(() => {
+      if (held) held.waiting = null;
+      if (!draft) return;
+      show();
+      for (const [cx, cy] of held?.into ?? []) shape('circle', { class: 'into', cx, cy, r: 5 });
+    });
   });
   for (const name of ['pointerup', 'pointercancel']) svg.addEventListener(name, event => {
     if (!draft) return;
     if (wire?.down) {
       const spot = draft.spotAt(pointOf(event), 9, spots);
       wire.down = false;
-      // Let go where it began: the next click ends it.
-      if (spot && spot.end !== wire.from) join(spot.end); else if (!spot) drop();
+      // Let go where it began: the next clicks lay it.
+      if (spot && spot.end !== (wire.began ?? wire.from)) join(spot.end, spot.at); else if (!spot) drop();
       return;
     }
     if (!held) return;
-    const { id, moved } = held;
+    const { id, moved, wire: laid, free } = held;
     held = null;
+    keys();
     if (!moved) return;
-    draft.move(id, 0, 0, true);
+    if (laid !== undefined) { draft.rest(); changed('Wire moved.'); ring(); return; }
+    if (!free) draft.move(id, 0, 0, true);
     draft.rest();
     changed(put(id, 'moved'));
   });
-  function join(end) {
-    const { from } = wire;
-    wire = null;
+  function join(end, at) {
+    const { from, points, moving, flip } = wire;
     if (from === end) { drop(); return; }
-    const made = draft.connect(from, end);
+    // With bends it lies where it was laid; without, it finds its way around the parts.
+    const laid = points.length > 1 || flip ? onward(points, at, flip) : null;
+    wire = null;
+    if (moving) {
+      const made = draft.rewire(moving.n, moving.which, end);
+      changed(made ? `${words(from)} – ${words(end)} connected` : 'Already connected.');
+      choose({ wire: moving.n });
+      return;
+    }
+    const made = draft.connect(from, end, colour ?? undefined, laid);
     changed(made ? `${words(from)} – ${words(end)} connected` : 'Already connected.');
     if (made) choose({ wire: draft.circuit.wires.length - 1 });
   }
+  /** A bend where it was clicked, in steps of half a hole. */
+  function bend(at) {
+    const place = bendAt(wire.points.at(-1), at), points = tidy(onward(wire.points, place, wire.flip));
+    if (points.length > 1) Object.assign(wire, { points, flip: false });
+    rubber();
+  }
+  function pointsOnScreen(n) { return pointsOf(svg.querySelector(`[data-wire="${n}"] path`)?.getAttribute('d') ?? ''); }
+  /** The wire that is being laid, as it would lie, and the pin that it would reach. */
+  function rubber() {
+    for (const old of svg.querySelectorAll('.rubber, .target')) old.remove();
+    if (!wire || !over) return;
+    const spot = draft.spotAt(over, 9, spots), end = spot?.at ?? bendAt(wire.points.at(-1), over);
+    const d = pathOf(onward(wire.points, end, wire.flip));
+    shape('path', { class: 'rubber edge', d });
+    shape('path', { class: 'rubber', d, stroke: wire.moving ? wire.colour || 'green' : colour ?? 'green' });
+    if (spot && spot.end !== wire.from) shape('circle', { class: 'target', cx: spot.at[0], cy: spot.at[1], r: 6 });
+  }
+
   /** What became of a part that was moved or rotated. */
   function put(id, what) {
     if (isBreadboard(draft.part(id).type)) return `${id} ${what}.`;
+    const short = draft.shorted(id);
+    if (short) return `${id} ${what}. Pins ${short} share one strip: shorted.`;
     if (draft.plugs(id).length) return `${id} ${what}, plugged in.`;
-    return `${id} ${what}.${draft.fitsTurned(id) ? ' Press R to rotate it into the breadboard.' : ''}`;
+    return `${id} ${what}.${draft.fitsTurned(id) ? ' Press R to rotate it into the breadboard, or J to plug it in.' : ''}`;
   }
 
   /* The pin below the pointer */
@@ -369,12 +462,15 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     box.style.left = `${Math.max(4, Math.min(innerWidth - box.offsetWidth - 4, x + 12))}px`;
     box.style.top = `${y - box.offsetHeight - 10 > 0 ? y - box.offsetHeight - 10 : y + 14}px`;
   }
+  svg.addEventListener('contextmenu', event => { if (draft && wire) { event.preventDefault(); drop(); } });
   svg.addEventListener('pointerleave', () => label(null));
   svg.addEventListener('wheel', () => label(null), { passive: true });
 
   function drop() {
     wire = null;
-    svg.querySelector('.rubber')?.remove();
+    rubber();
+    ring();
+    keys();
     says(HELP);
   }
 
@@ -386,7 +482,25 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     changed(`${what} deleted.`);
     svg.focus({ preventScroll: true });
   }
-  function turn() { if (chosen?.id && draft.turn(chosen.id)) changed(put(chosen.id, 'rotated')); }
+  function turn(times = 1) { if (chosen?.id && draft.turn(chosen.id, times)) changed(put(chosen.id, 'rotated')); }
+  function plugIn() {
+    if (!chosen?.id || isBreadboard(draft.part(chosen.id).type)) return;
+    if (draft.plugIn(chosen.id)) changed(put(chosen.id, 'moved'));
+    else says(draft.circuit.parts.some(({ type }) => isBreadboard(type)) ? `No free place on a breadboard for ${chosen.id}.` : 'Place a breadboard first.');
+  }
+  function double() {
+    const id = chosen?.id && draft.copy(chosen.id);
+    if (!id) return;
+    changed(`${id} placed.`);
+    choose({ id });
+  }
+  /** The colour of the chosen wire, or of the next ones. */
+  function dye(n) {
+    if (chosen?.wire !== undefined && !wire) { draft.paint(chosen.wire, WIRES[n]); changed(); one(); return; }
+    colour = WIRES[n];
+    rubber();
+    says(`Wire colour: ${colour}.`);
+  }
   function step(way) {
     if (!draft[way]()) return;
     chosen = null;
@@ -395,18 +509,15 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   }
   $('d-undo').addEventListener('click', () => step('undo'));
   $('d-redo').addEventListener('click', () => step('redo'));
-  $('d-turn').addEventListener('click', turn);
+  $('d-turn').addEventListener('click', () => turn());
   $('d-remove').addEventListener('click', remove);
   $('d-done').addEventListener('click', () => finish());
   $('d-none').addEventListener('click', () => choose(null));
   $('d-copy').addEventListener('click', async () => says(await copied($('d-area').value) ? 'Code copied.' : 'Clipboard access denied.'));
   $('d-find').addEventListener('input', drawer);
   $('d-save').addEventListener('click', () => {
-    const { name, bytes } = circuitFile(draft.circuit), link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([bytes], { type: 'text/plain' }));
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    const { name, bytes } = circuitFile(draft.circuit);
+    handOut({ name, bytes }, 'text/plain');
     says(`Saved as ${name}.`);
   });
 
@@ -418,8 +529,13 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     if (mod && key === 'z') step(event.shiftKey ? 'redo' : 'undo');
     else if (mod && key === 'y') step('redo');
     else if (mod) return;
-    else if (key === 'escape') { if (wire) drop(); else choose(null); } else if (key === 'delete' || key === 'backspace') remove();
-    else if (key === 'r') turn();
+    else if (key === 'escape') { if (wire) drop(); else choose(null); } else if (wire && key === 'backspace') {
+      if (wire.points.length > 1) { wire.points.pop(); rubber(); } else drop();
+    } else if (wire && key === '/') { wire.flip = !wire.flip; rubber(); } else if (/^[1-9]$/.test(key)) dye(Number(key) - 1);
+    else if (key === 'delete' || key === 'backspace') remove();
+    else if (key === 'r') turn(event.shiftKey ? 3 : 1);
+    else if (key === 'j') plugIn();
+    else if (key === 'd') double();
     else if (key === 'i') { textual(false); $('d-find').focus(); }
     else if (key === 'e') { textual(true); $('d-area').focus(); }
     else if (key === 'f') { whole(); show(true); }
@@ -432,7 +548,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
       const { parts } = draft.circuit, at = parts.findIndex(({ id }) => id === chosen?.id) + (event.shiftKey ? -1 : 1);
       if (at < 0 || at >= parts.length || (event.shiftKey && !chosen)) { choose(null); return; }
       choose({ id: parts[at].id });
-      says(`${parts[at].id}, ${entryOf(parts[at].type)?.name ?? parts[at].type}. Arrow keys move it, R turns it, Delete removes it.`);
+      says(`${parts[at].id}, ${entryOf(parts[at].type)?.name ?? parts[at].type}. Arrow keys move it, R rotates it, J plugs it in, Delete removes it.`);
     } else return;
     event.preventDefault();
     event.stopPropagation();
@@ -481,5 +597,5 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     $('table').hidden = true;
     svg.classList.remove('table');
   }
-  return { active, open, finish, close, circuit: () => draft?.circuit ?? null };
+  return { active, open, finish, close, circuit: () => draft?.circuit ?? null, project: () => (draft ? session.withCircuit(draft.circuit) : null) };
 }

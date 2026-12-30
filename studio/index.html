@@ -18,6 +18,7 @@
     <div class="menu" role="menu" aria-label="File" hidden>
       <button type="button" role="menuitem" data-press="blank">New circuit</button>
       <button type="button" role="menuitem" data-press="project">Open...</button>
+      <button type="button" role="menuitem" id="export">Export project...</button>
       <button type="button" role="menuitem" data-press="open-report">Report...</button>
     </div>
   </div>
@@ -81,6 +82,10 @@
   <button id="sound" class="b" type="button" hidden>Sound on</button>
   <span id="slow" hidden>below real time</span>
   <button id="count" type="button" aria-expanded="false" aria-controls="p-findings" hidden></button>
+  <div id="switch" role="group" aria-label="View">
+    <button type="button" data-mode="simple" title="Canvas only">Simple</button>
+    <button type="button" data-mode="advanced" title="All panels docked">Advanced</button>
+  </div>
 </header>
 <main>
   <section id="stage" aria-label="Circuit">
@@ -118,6 +123,7 @@
         <button id="d-done" class="b go" type="button">Done</button>
       </div>
       <p id="d-says" role="status"></p>
+      <p id="d-keys" aria-label="Keys"></p>
       <div class="drawer" role="group" aria-label="Parts and text">
         <div class="kinds"><button id="d-parts" class="b" type="button" aria-pressed="true">Library</button><button id="d-text" class="b" type="button" aria-pressed="false">Code</button></div>
         <div id="d-list">
@@ -302,6 +308,7 @@
           <p>Circuit: <code>.kicad_pcb</code> (KiCad) or <code>diagram.json</code> (Wokwi).</p>
           <p>Firmware: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>.</p>
           <p>Optional: <code>test.json</code>, a test script.</p>
+          <p>Exported project: <code>.project.json</code>, all in one file.</p>
         </details>
       </div>
       <h2>Recent</h2>
@@ -315,8 +322,7 @@
     </div>
     <div class="examples">
       <h2>Examples</h2>
-      <ul id="pictures"></ul>
-      <details id="all"><summary>All examples</summary><ul id="projects" class="rows"></ul></details>
+      <div id="projects"></div>
     </div>
     <p class="foot soft"><a href="desk/help.html" target="_blank">Manual</a> <button id="hints" class="link" type="button">Enable hints</button></p>
   </div>

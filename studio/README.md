@@ -42,9 +42,13 @@ and keys on one page.
 The first visit begins with a circuit that waits for **Run**. After that the page
 begins with the start page, which File > Open also opens: your own folder,
 the last three projects (kept in this browser only; **Clear list** removes them),
-examples, and **Search catalog** for the supported parts. That list is
+examples by subject, and **Search catalog** for the supported parts. That list is
 `desk/known.json`; `node test/known.js` writes it from the engine's rules. If a file
 is missing, a list says what was found and how to get the rest.
+
+File > **Export project...** writes everything into one `NAME.project.json`: circuit, program,
+test script and changed values (`desk/bundle.js`). It opens like any other file. Text stays
+readable in it, other bytes are base64. The boot ROM of the RP2040 is never written.
 
 **Waveforms** has three tools on the same probes. Put a probe on a pin or a wire in the
 circuit, or choose it from the list. The oscilloscope draws up to four of them, with
@@ -58,8 +62,10 @@ same numbers as one without. The last 200,000 changes of each line are kept. The
 **Edit circuit** opens it for drawing, and **New circuit** in the File menu begins with an
 empty canvas. **Code** shows the same circuit as text beside it, with completion and
 errors by line; the selected line and part go together (`desk/code.js`, `desk/editor.js`). Click a part to place it or drag it to its place; dropped on
-a breadboard it is plugged in, rotated if it only fits that way. Drag from pin to pin for a wire. R rotates, a breadboard with all that is in it, Delete removes,
-the arrow keys move, Tab goes from part to part, Ctrl+Z takes back. Drawings stay in this
+a breadboard it is plugged in, rotated if it only fits that way. While it is dragged it
+snaps to the holes, and J plugs it in at the nearest free ones. Drag from pin to pin for a wire,
+or click for each bend; a selected wire can be reshaped by its segments and ends (`desk/lay.js`).
+R rotates, a breadboard with all that is in it, D duplicates, Delete removes, the arrow keys move, Tab goes from part to part, Ctrl+Z takes back; the keys that apply are shown at the bottom right. Drawings stay in this
 browser, the last 30 of them; **Save as file** gives one to keep or to share.
 
 A part that SIMPLE does not know is left open and named. If it works like a known one, it
