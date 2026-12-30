@@ -10,6 +10,9 @@ const split = end => { const at = end.indexOf(':'); return [end.slice(0, at), en
 const sizeOf = part => lookOf(part.type, part.attrs)?.size ?? [80, 60];
 const NAMES = { 'wokwi-led': 'led', 'wokwi-resistor': 'r', 'wokwi-pushbutton': 'btn', 'wokwi-pushbutton-6mm': 'btn' };
 
+/** Where else a part is tried, in holes: a board that is a row off still goes in. */
+const BESIDE = [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2]];
+
 /** The names of the holes of a breadboard, in the order of `holes`. */
 const named = new Map();
 function holeNames(type) {
@@ -63,26 +66,42 @@ export function createDraft(circuit) {
   }
 
   const plugs = id => now.wires.filter(({ from, to, path }) => path.includes('$bb') && [from, to].some(end => split(end)[0] === id));
-  /** Puts the pins of a part into the holes below them, if all of them meet one board. */
-  function plug(id) {
-    const own = part(id), look = own && lookOf(own.type, own.attrs);
-    now.wires = now.wires.filter(wire => !plugs(id).includes(wire));
-    if (!look || isBreadboard(own.type) || !Object.keys(look.pins).length) return;
-    const body = { ...place(own), size: sizeOf(own) };
+  /** The holes for all pins of a part as it lies, or a hole or two beside it: `{ board, pairs, dx, dy }`, or null. */
+  function fit(own) {
+    const look = lookOf(own.type, own.attrs);
+    if (!look || isBreadboard(own.type) || !Object.keys(look.pins).length) return null;
+    const body = { ...place(own), size: sizeOf(own) }, pins = Object.entries(look.pins).map(([pin, at]) => [pin, ...turned(body, at)]);
     for (const board of now.parts.filter(({ type }) => isBreadboard(type))) {
       const base = { ...place(board), size: sizeOf(board) }, free = holeNames(board.type).map(({ name, at }) => ({ name, at: turned(base, at) }));
-      const pairs = Object.entries(look.pins).map(([pin, at]) => {
-        const [x, y] = turned(body, at), near = free.map(({ name, at }) => [name, at[0] - x, at[1] - y]).sort((a, b) => Math.hypot(a[1], a[2]) - Math.hypot(b[1], b[2]))[0];
-        return [pin, ...near];
-      });
-      if (pairs.some(([, , dx, dy]) => Math.hypot(dx, dy) > PITCH * 0.75) || new Set(pairs.map(pair => pair[1])).size < pairs.length) continue;
-      const mean = i => pairs.reduce((sum, pair) => sum + pair[i], 0) / pairs.length;
-      own.left += mean(2);
-      own.top += mean(3);
-      for (const [pin, name] of pairs) now.wires.push({ from: `${id}:${pin}`, to: `${board.id}:${name}`, color: '', path: ['$bb'] });
-      return;
+      for (const [sx, sy] of BESIDE) {
+        const pairs = [];
+        for (const [pin, x, y] of pins) {
+          let best = null, least = PITCH * 0.75;
+          for (const { name, at } of free) {
+            const far = Math.hypot(at[0] - x - sx * PITCH, at[1] - y - sy * PITCH);
+            if (far <= least) { least = far; best = [pin, name, at[0] - x, at[1] - y]; }
+          }
+          if (!best) break;
+          pairs.push(best);
+        }
+        if (pairs.length < pins.length || new Set(pairs.map(pair => pair[1])).size < pairs.length) continue;
+        const mean = i => pairs.reduce((sum, pair) => sum + pair[i], 0) / pairs.length;
+        return { board, pairs, dx: mean(2), dy: mean(3) };
+      }
     }
+    return null;
   }
+  /** Puts the pins of a part into the holes below them, if all of them meet one board. */
+  function plug(id) {
+    const own = part(id), old = plugs(id);
+    now.wires = now.wires.filter(wire => !old.includes(wire));
+    const found = own && fit(own);
+    if (!found) return;
+    own.left += found.dx;
+    own.top += found.dy;
+    for (const [pin, name] of found.pairs) now.wires.push({ from: `${id}:${pin}`, to: `${found.board.id}:${name}`, color: '', path: ['$bb'] });
+  }
+  const quarter = own => { own.rotate = (own.rotate + 90) % 360; };
 
   function freeName(type) {
     const stem = NAMES[type] ?? (entryOf(type)?.group === 'Boards' ? 'esp' : (entryOf(type)?.word ?? 'part').toLowerCase().replace(/[^a-z0-9]+/g, '-'));
@@ -109,7 +128,7 @@ export function createDraft(circuit) {
       return change('', () => {
         const id = freeName(type), fresh = { id, type, left: 0, top: 0, rotate: 0, attrs: startOf(type) }, [w, h] = sizeOf(fresh);
         now.parts.push(fresh);
-        if (at) { Object.assign(fresh, { left: at.x - w / 2, top: at.y - h / 2 }); plug(id); } else arrange(now.parts, new Set(now.parts.map(part => part.id).filter(other => other !== id)));
+        if (at) { Object.assign(fresh, { left: at.x - w / 2, top: at.y - h / 2 }); if (!fit(fresh)) { quarter(fresh); if (!fit(fresh)) fresh.rotate = 0; } plug(id); } else arrange(now.parts, new Set(now.parts.map(part => part.id).filter(other => other !== id)));
         return id;
       });
     },
@@ -128,8 +147,26 @@ export function createDraft(circuit) {
     },
     turn(id) {
       const own = part(id);
-      if (!own || (isBreadboard(own.type) && plugs(id).length)) return false;
-      return change('', () => { own.rotate = (own.rotate + 90) % 360; if (!isBreadboard(own.type)) plug(id); });
+      if (!own) return false;
+      return change('', () => {
+        quarter(own);
+        if (!isBreadboard(own.type)) { plug(id); return; }
+        // What is plugged in turns with the board, around its middle. Wires laid by hand find a new way.
+        const [w, h] = sizeOf(own), x = own.left + w / 2, y = own.top + h / 2, carried = new Set([id]);
+        for (const end of plugs(id).flatMap(({ from, to }) => [from, to])) carried.add(split(end)[0]);
+        for (const other of carried) {
+          if (other === id) continue;
+          const it = part(other), [wide, high] = sizeOf(it), dx = it.left + wide / 2 - x, dy = it.top + high / 2 - y;
+          Object.assign(it, { left: x - dy - wide / 2, top: y + dx - high / 2 });
+          quarter(it);
+        }
+        for (const wire of now.wires) if (!wire.path.includes('$bb') && [wire.from, wire.to].some(end => carried.has(split(end)[0]))) wire.path = [];
+      });
+    },
+    /** Whether a part that is not plugged in would be after a quarter turn. */
+    fitsTurned(id) {
+      const own = part(id);
+      return Boolean(own) && !isBreadboard(own.type) && !plugs(id).length && fit({ ...own, rotate: (own.rotate + 90) % 360 }) !== null;
     },
     remove(id) {
       if (!part(id)) return false;
@@ -151,8 +188,8 @@ export function createDraft(circuit) {
     /** Answers what is wrong with the new name, or an empty text. */
     rename(id, name) {
       if (name === id) return '';
-      if (!/^[\p{L}\p{N}_-]+$/u.test(name)) return 'Use letters, digits, - and _.';
-      if (part(name)) return `There is a part called ${name} already.`;
+      if (!/^[\p{L}\p{N}_-]+$/u.test(name)) return 'Allowed: letters, digits, - and _.';
+      if (part(name)) return `${name} is already in use.`;
       change('', () => {
         part(id).id = name;
         const other = end => (split(end)[0] === id ? `${name}:${split(end)[1]}` : end);

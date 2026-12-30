@@ -105,7 +105,7 @@ const EXPLAIN = {
     return {
       title: 'Python exception',
       text: line ? `Line ${line}${file === 'main.py' ? '' : ` of ${file}`}: ${error}.` : `${detail[0].toUpperCase()}${detail.slice(1)}.`,
-      advice: 'Correct it in the Python editor, then Save and run.',
+      advice: 'Fix it in the Python editor, then Save and run.',
     };
   },
   'weak-level': ({ net, measured: { value } }, { wire }) => ({
@@ -120,7 +120,7 @@ const EXPLAIN = {
   }),
   'i2c-no-pullup': ({ net }, { wire }) => ({
     title: 'I2C pull-ups missing',
-    text: `${net.split(', ').map(wire).join(' and ')} cannot reach a high level.`,
+    text: `${net.split(', ').map(wire).join(' and ')} cannot reach a logic high.`,
     advice: 'Add 4.7 kohm from each line to the chip supply.',
   }),
 };
@@ -142,7 +142,7 @@ export function explain(finding, about) {
 function plain({ part }, text, { name }) {
   const cut = text.lastIndexOf('; ');
   const [said, source] = cut > 0 ? [text.slice(0, cut), text.slice(cut + 2)] : [text, ''];
-  return { title: part ? name(part) : 'The circuit', text: `${said[0].toUpperCase()}${said.slice(1)}.`.replace(/([.!?])\.$/, '$1') + (source ? ` (${source})` : ''), advice: '' };
+  return { title: part ? name(part) : 'Circuit', text: `${said[0].toUpperCase()}${said.slice(1)}.`.replace(/([.!?])\.$/, '$1') + (source ? ` (${source})` : ''), advice: '' };
 }
 
 /** Adds a finding to those shown, by cause. Answers the entry. The worst severity and the first moment stay. */

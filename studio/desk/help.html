@@ -9,11 +9,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="help">
-<header class="top"><h1>SIMPLE</h1><a href="../">To the circuit</a></header>
+<header class="top"><h1>SIMPLE</h1><a href="../">Open Studio</a></header>
 <main>
   <h2 class="first">Manual</h2>
   <p>SIMPLE executes compiled firmware on a simulated microcontroller and solves the circuit around it. Limit violations are reported while it runs. Everything is computed in the browser; no file is uploaded.</p>
-  <nav aria-label="On this page"><a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
+  <nav aria-label="Contents"><a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
 
   <h2 id="project">Projects</h2>
   <p>File, <b class="ui">Open...</b> or drop a project folder on the page.</p>
@@ -36,7 +36,9 @@
   <h2 id="edit">Circuit editor</h2>
   <p>File, <b class="ui">New circuit</b> or <b class="ui">Edit circuit</b>.</p>
   <ul>
-    <li><b class="ui">Library</b>: click or drag a part. On a breadboard its pins are plugged in.</li>
+    <li><b class="ui">Library</b>: click or drag a part. On a breadboard its pins are plugged in; a board that only fits sideways is rotated when it is dropped.</li>
+    <li>Hover over a pin or hole to see its name, GPIO number and net.</li>
+    <li><b class="ui">Rotate</b> or <kbd>R</kbd>: 90° clockwise. A breadboard takes its plugged-in parts along.</li>
     <li>Drag from pin to pin to wire. Values and names are under <b class="ui">Properties</b>.</li>
     <li><b class="ui">Save as file</b> writes a <code>.simple</code> file. The last 30 drawings also stay in this browser.</li>
   </ul>
@@ -103,7 +105,7 @@ wires
     <li>Component tolerances, EMI and real radio links are not modelled.</li>
     <li>Large boards run below real time. All times shown are simulated time.</li>
   </ul>
-  <p>Report differences from real hardware as an <a href="https://github.com/YogPanjarale/simple/issues">issue</a>. The first version of the Studio is <a href="../old.html">still here</a>.</p>
+  <p>Report differences from real hardware as an <a href="https://github.com/YogPanjarale/simple/issues">issue</a>. <a href="../old.html">Previous version</a>.</p>
 </main>
 </body>
 </html>

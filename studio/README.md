@@ -41,8 +41,8 @@ and keys on one page.
 
 The first visit begins with a circuit that waits for **Run**. After that the page
 begins with the start page, which File > Open also opens: your own folder,
-the last three projects (kept in this browser only; **Forget these** removes them),
-examples, and a search for the parts that the engine knows. That list is
+the last three projects (kept in this browser only; **Clear list** removes them),
+examples, and **Search catalog** for the supported parts. That list is
 `desk/known.json`; `node test/known.js` writes it from the engine's rules. If a file
 is missing, a list says what was found and how to get the rest.
 
@@ -58,7 +58,7 @@ same numbers as one without. The last 200,000 changes of each line are kept. The
 **Edit circuit** opens it for drawing, and **New circuit** in the File menu begins with an
 empty canvas. **Code** shows the same circuit as text beside it, with completion and
 errors by line; the selected line and part go together (`desk/code.js`, `desk/editor.js`). Click a part to place it or drag it to its place; dropped on
-a breadboard it is plugged in. Drag from pin to pin for a wire. R turns, Delete removes,
+a breadboard it is plugged in, rotated if it only fits that way. Drag from pin to pin for a wire. R rotates, a breadboard with all that is in it, Delete removes,
 the arrow keys move, Tab goes from part to part, Ctrl+Z takes back. Drawings stay in this
 browser, the last 30 of them; **Save as file** gives one to keep or to share.
 
@@ -215,7 +215,7 @@ pointer or the arrow keys.
 A Pico runs a `.py` file with MicroPython, as the real one does. Give the page the circuit
 and the Python file, and once the `.uf2` of MicroPython for the Pico
 (<https://micropython.org/download/RPI_PICO/>); this browser keeps it. Or draw a circuit
-with a Pico and press **Write it in Python**. The program is `main.py`, or the only
+with a Pico and press **New Python program**. The program is `main.py`, or the only
 Python file there is; other `.py` files beside it can be imported.
 
 The files are written over the USB serial port through the raw prompt of MicroPython, then

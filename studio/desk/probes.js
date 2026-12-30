@@ -96,8 +96,8 @@ export function hertzOf(hertz) {
 
 /** What stands beside a probe. */
 export function measured(measure) {
-  if (!measure) return 'nothing yet';
-  if (measure.max - measure.min < 0.1) return `steady at ${voltsOf(measure.mean)}`;
+  if (!measure) return 'no data';
+  if (measure.max - measure.min < 0.1) return `constant ${voltsOf(measure.mean)}`;
   const swing = `${voltsOf(measure.min)} to ${voltsOf(measure.max)}`;
   return measure.hertz ? `${swing}, ${hertzOf(measure.hertz)}, high ${Math.round(measure.duty * 100)}\u00a0%` : swing;
 }
@@ -165,7 +165,7 @@ export function reading(track, share, columns, logic) {
   const span = track.spans[Math.floor(share * columns)];
   if (!span) return '';
   const [low, high] = span;
-  if (logic) return low > track.high / 2 ? 'high' : high > track.high / 2 ? 'changes' : 'low';
+  if (logic) return low > track.high / 2 ? 'high' : high > track.high / 2 ? 'toggling' : 'low';
   // Faster than the picture can show.
   return high - low > 0.2 ? `${low.toFixed(2)} to ${voltsOf(high)}` : voltsOf((low + high) / 2);
 }
@@ -177,37 +177,37 @@ export const BUS_HEAD = {
   i2c: ['Time', 'Address', 'R/W', 'Data', 'ACK'],
   spi: ['Time', 'MOSI', 'MISO', ''],
   serial: ['Time', 'Text', 'Data', ''],
-  onewire: ['Time', 'Command', 'Data', 'ACK'],
+  onewire: ['Time', 'Command', 'Data', 'Presence'],
   can: ['Time', 'ID', 'Data', 'ACK'],
 };
 
 // The commands of the DS18B20 (its data sheet); the first of each message are the same for all 1-Wire parts.
-const TO_WHOM = { 0xcc: 'all', 0x33: 'the only one: who are you?', 0x55: 'one', 0xf0: 'search', 0xec: 'search for alarms' };
-const TO_DO = { 0x44: 'measure', 0xbe: 'read', 0x4e: 'set', 0x48: 'keep the settings', 0xb8: 'load the settings', 0xb4: 'how are you fed?' };
+const TO_WHOM = { 0xcc: 'Skip ROM', 0x33: 'Read ROM', 0x55: 'Match ROM', 0xf0: 'Search ROM', 0xec: 'Alarm search' };
+const TO_DO = { 0x44: 'Convert T', 0xbe: 'Read scratchpad', 0x4e: 'Write scratchpad', 0x48: 'Copy scratchpad', 0xb8: 'Recall EEPROM', 0xb4: 'Read power supply' };
 function asked({ bytes: [first, ...rest], back }) {
-  if (first === undefined) return 'is anybody there?';
+  if (first === undefined) return 'Reset';
   if (!TO_WHOM[first]) return '-';
-  if (back.length) return `search: ${back.map(hex).join(' ')}`;
+  if (back.length) return `Search ROM: ${back.map(hex).join(' ')}`;
   const does = TO_DO[rest[first === 0x55 ? 8 : 0]];
   return `${TO_WHOM[first]}${does && (first === 0xcc || first === 0x55) ? `: ${does}` : ''}`;
 }
 
 /** A message as the cells of its row. */
 export function busRow(kind, message) {
-  const at = `${(message.from * 1000).toFixed(3)} ms`, bytes = message.bytes.map(hex).join(' '), open = message.open ? 'goes on' : '';
+  const at = `${(message.from * 1000).toFixed(3)} ms`, bytes = message.bytes.map(hex).join(' '), open = message.open ? 'incomplete' : '';
   const trouble = [message.trouble, open].filter(Boolean).join(', ');
   if (kind === 'serial') return [at, signs(message.bytes.filter(byte => byte !== 10 && byte !== 13)), bytes, trouble];
-  if (kind === 'onewire') return [at, asked(message), bytes || '-', [message.answered[0] ? 'yes' : 'nobody', trouble].filter(Boolean).join(', ')];
+  if (kind === 'onewire') return [at, asked(message), bytes || '-', [message.answered[0] ? 'yes' : 'no', trouble].filter(Boolean).join(', ')];
   if (kind === 'can') {
     if (message.address === null) return [at, '-', '-', trouble];
     const id = message.address.toString(16).toUpperCase().padStart(message.extended ? 8 : 3, '0');
-    return [at, `0x${id}`, message.read ? 'asks for it' : bytes || '-', [message.answered[0] ? 'yes' : 'nobody', trouble].filter(Boolean).join(', ')];
+    return [at, `0x${id}`, message.read ? 'RTR' : bytes || '-', [message.answered[0] ? 'ACK' : 'NACK', trouble].filter(Boolean).join(', ')];
   }
   if (kind === 'spi') return [at, bytes || '-', message.back.map(hex).join(' ') || '-', trouble];
   const [address, ...rest] = message.answered;
   // The reader does not answer the last byte: that is how it ends.
   const missed = (message.read ? rest.slice(0, -1) : rest).indexOf(false);
-  const answer = address === undefined ? '' : !address ? 'no answer' : missed >= 0 ? `not byte ${missed + 1}` : 'yes';
+  const answer = address === undefined ? '' : !address ? 'NACK, address' : missed >= 0 ? `NACK, byte ${missed + 1}` : 'ACK';
   return [at, message.address === null ? '-' : `0x${hex(message.address)}`, message.address === null ? '' : message.read ? 'read' : 'write', bytes || '-', [answer, trouble].filter(Boolean).join(', ')];
 }
 
@@ -220,7 +220,7 @@ export function busSays(kind, { messages, about, lost }, ran) {
   }
   const silent = kind === 'i2c' ? [...new Set(messages.filter(({ answered }) => answered[0] === false).map(({ address }) => `0x${hex(address)}`))] : [];
   return [
-    `${messages.length} message${messages.length > 1 ? 's' : ''}${lost ? ', older ones are left out' : ''}.`,
+    `${messages.length} message${messages.length > 1 ? 's' : ''}${lost ? ', older ones not shown' : ''}.`,
     about?.baud ? `${about.baud} baud.` : '',
     ['onewire', 'can'].includes(kind) && messages.every(({ answered }) => !answered[0]) ? (kind === 'can' ? 'No ACK: is a second node on the bus?' : 'No response.') : '',
     silent.length ? `No response at ${silent.join(', ')}.` : '',

@@ -52,7 +52,7 @@ test('What cannot run ends with 2 and says why', async () => {
     assert.deepEqual(answers.map(({ code }) => code), [2, 2, 2, 2, 2, 2]);
     const said = answers.map(({ wrong }) => wrong);
     assert.match(said[1], /not there/);
-    assert.match(said[2], /line 2: "LEDD" is not a known part/);
+    assert.match(said[2], /line 2: "LEDD" is not in the library/);
     assert.match(said[3], /no test\.json/);
     assert.match(said[4], /above 0/);
     assert.match(said[5], /missing, opens, shorts/);

@@ -10,19 +10,19 @@ const drawing = file('lamp/diagram.json', JSON.stringify({ parts: [], connection
 const states = (files, more) => checklist(files, more).map(({ state, what }) => `${state}: ${what}`);
 
 test('a complete folder has nothing missing', () => {
-  assert.deepEqual(states([drawing, app, file('lamp/test.json')]), ['found: The circuit', 'found: The program', 'extra: A run-through']);
-  assert.deepEqual(states([file('a.kicad_pcb'), app]), ['found: The circuit', 'found: The program']);
+  assert.deepEqual(states([drawing, app, file('lamp/test.json')]), ['found: Circuit', 'found: Firmware', 'extra: Test script']);
+  assert.deepEqual(states([file('a.kicad_pcb'), app]), ['found: Circuit', 'found: Firmware']);
 });
 
 test('all that is missing is named at once, with the way to get it', () => {
   const [circuit, program] = checklist([file('lamp/main.ino')]);
   assert.match(circuit.detail, /KiCad.*diagram\.json/);
-  assert.match(program.detail, /main\.ino is the source.*build it/);
+  assert.match(program.detail, /main\.ino is source code.*Compile it/);
   assert.deepEqual(program.ways.map(([name]) => name), ['Arduino IDE', 'PlatformIO', 'ESP-IDF']);
-  assert.match(checklist([drawing, file('lamp/wokwi.toml', 'firmware = "build/x.bin"')])[1].detail, /asks for build\/x\.bin/);
-  assert.match(checklist([file('lamp.zip')])[0].detail, /packed/);
+  assert.match(checklist([drawing, file('lamp/wokwi.toml', 'firmware = "build/x.bin"')])[1].detail, /refers to build\/x\.bin/);
+  assert.match(checklist([file('lamp.zip')])[0].detail, /archive/);
   assert.match(checklist([file('diagram.json', '{')])[0].detail, /cannot be read/);
-  assert.deepEqual(states([drawing, app], { needsRom: true }), ['found: The circuit', 'found: The program', 'missing: RP2040 boot ROM']);
+  assert.deepEqual(states([drawing, app], { needsRom: true }), ['found: Circuit', 'found: Firmware', 'missing: RP2040 boot ROM']);
   assert.deepEqual(states([drawing, app], { needsRom: true, rom: true })[2], 'found: RP2040 boot ROM');
 });
 
@@ -31,7 +31,7 @@ test('of several programs or boards one is chosen; everything else stays', () =>
   assert.deepEqual(checklist(files)[1].choose, ['lamp/build/app.bin', 'lamp/old.bin']);
   const one = only(files, 'lamp/build/app.bin');
   assert.deepEqual(one.map(({ name }) => name), ['lamp/diagram.json', 'lamp/build/app.bin', 'lamp/build/app.elf', 'lamp/bootloader.bin']);
-  assert.deepEqual(states(one), ['found: The circuit', 'found: The program']);
+  assert.deepEqual(states(one), ['found: Circuit', 'found: Firmware']);
   const boards = [file('x/a.kicad_pcb'), file('x/b.kicad_pcb'), app];
   assert.deepEqual(checklist(boards)[0].choose, ['x/a.kicad_pcb', 'x/b.kicad_pcb']);
   assert.deepEqual(only(boards, 'x/b.kicad_pcb').map(({ name }) => name), ['x/b.kicad_pcb', 'lamp/build/app.bin']);
@@ -61,8 +61,8 @@ test('drawings stay: neither other projects nor their own number push them out s
 });
 
 test('a circuit file counts as the circuit, and its mistakes are listed', () => {
-  assert.deepEqual(states([file('lamp.simple', 'circuit Lamp\nparts\n  a LED'), app]), ['found: The circuit', 'found: The program']);
-  assert.match(checklist([file('lamp.simple', 'parts\n  a LEDD')])[0].detail, /Line 2: "LEDD" is not a known part/);
+  assert.deepEqual(states([file('lamp.simple', 'circuit Lamp\nparts\n  a LED'), app]), ['found: Circuit', 'found: Firmware']);
+  assert.match(checklist([file('lamp.simple', 'parts\n  a LEDD')])[0].detail, /Line 2: "LEDD" is not in the library/);
 });
 
 test('a part is found by its name, a variant of it, or what it is', () => {

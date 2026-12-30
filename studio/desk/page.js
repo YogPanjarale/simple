@@ -152,8 +152,8 @@ function opened() {
       $('supply-net').value = supply?.net ?? '';
       $('supply-volts').value = supply?.volts ?? 5;
       $('supply-volts').disabled = !supply;
-      if (chips.length && !settings?.firmware) add({ key: 'program', severity: 'Warning', title: `${chips.join(', ')} has no firmware`, text: 'Its outputs stay inactive.', advice: 'Drop the compiled .bin, .elf or .uf2 file on this page.' });
-      if (line) add({ key: 'cut', severity: 'Warning', title: 'Board file is truncated', text: `Not read from line ${line} on.`, advice: 'Save it again in KiCad and reopen it.' });
+      if (chips.length && !settings?.firmware) add({ key: 'program', severity: 'Warning', title: `${chips.join(', ')} has no firmware`, text: 'Outputs stay inactive.', advice: 'Drop the compiled .bin, .elf or .uf2 file on this page.' });
+      if (line) add({ key: 'cut', severity: 'Warning', title: 'Board file is truncated', text: `Not read from line ${line} on.`, advice: 'Save the board again in KiCad and reopen it.' });
     } else {
       const show = drawBoxes(svg, describe, view.parts, act);
       update = () => { show(now.view.parts); sliders(); };
@@ -212,7 +212,7 @@ function about(volts) {
   const wire = net => {
     // The nets of a diagram are called after one of the pins on them.
     const part = now.diagram && [...names.keys()].find(id => net.startsWith(`${id}-`));
-    return part ? `the wire at ${name(part)}, pin ${net.slice(part.length + 1)}` : net;
+    return part ? `net at ${name(part)}.${net.slice(part.length + 1)}` : net;
   };
   return { parts: now.describe.parts, states: now.view.parts, volts, name, wire };
 }
@@ -228,7 +228,7 @@ function show(entry) {
   make('small', entry.severity, item);
   make('b', entry.title, item);
   make('span', entry.text, item);
-  if (called.length > 1) make('span', ` The same for ${called.slice(1).join(', ')}.`, item);
+  if (called.length > 1) make('span', ` Also: ${called.slice(1).join(', ')}.`, item);
   if (entry.advice) make('p', entry.advice, item);
   if (entry.unknown) treatForm(entry.unknown, item);
   const part = entry.fix && now.describe.parts.find(({ id }) => id === entry.fix.part);
@@ -247,7 +247,7 @@ function show(entry) {
 /** The choice of a known part in place of an unknown one. */
 function treatForm({ what, ids, choices }, parent) {
   if (choices && !choices.length) return;
-  const form = make('form', '', parent), label = make('label', 'Treat it as ', form), input = make(choices ? 'select' : 'input', '', label);
+  const form = make('form', '', parent), label = make('label', 'Substitute ', form), input = make(choices ? 'select' : 'input', '', label);
   form.className = 'value';
   if (choices) input.replaceChildren(...choices.map(({ type, name }) => new Option(name, type)));
   else {
@@ -260,7 +260,7 @@ function treatForm({ what, ids, choices }, parent) {
       fetch('desk/known.json').then(answer => answer.json()).then(known => list.replaceChildren(...known.filter(([, kind]) => !kind.includes('Wokwi')).map(([name]) => new Option(name))), () => {});
     }
   }
-  const button = make('button', 'Set and run again', form);
+  const button = make('button', 'Apply and rerun', form);
   button.className = 'b';
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -280,14 +280,14 @@ function valueForm(part, id, value, parent) {
   if (part.kind === 'resistor') label.append(' ohm');
   const wrong = make('span', '', form), button = document.createElement('button');
   button.className = 'b';
-  button.textContent = 'Set and run again';
+  button.textContent = 'Apply and rerun';
   form.insertBefore(button, wrong);
   wrong.className = 'wrong';
   wrong.setAttribute('role', 'alert');
   form.addEventListener('submit', event => {
     event.preventDefault();
     const wanted = valueOf(part.kind, input.value);
-    if (wanted === null) { wrong.textContent = part.kind === 'resistor' ? 'Write it like 220, 4.7k or 1M.' : 'Write it like 100n or 10u.'; return; }
+    if (wanted === null) { wrong.textContent = part.kind === 'resistor' ? 'Invalid value. Examples: 220, 4.7k, 1M.' : 'Invalid value. Examples: 100n, 10u.'; return; }
     session.change(id, wanted);
     $('go').focus();
   });
@@ -346,7 +346,7 @@ function paint({ part, width, height, rgb }) {
     make('h3', part, $('displays'));
     canvas = make('canvas', '', $('displays'));
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `Picture of display ${part}`);
+    canvas.setAttribute('aria-label', `Display ${part}`);
     canvases.set(part, canvas);
     $('p-displays').hidden = false;
   }
@@ -510,7 +510,7 @@ function needs(list) {
     make('span', detail, item);
     if (ways) {
       const more = make('details', '', item), names = make('dl');
-      make('summary', 'Location by toolchain', more);
+      make('summary', 'Build output by toolchain', more);
       more.append(names);
       for (const [name, how] of ways) { make('dt', name, names); make('dd', how, names); }
     }
@@ -524,7 +524,7 @@ function needs(list) {
       button.addEventListener('click', () => session.takeFiles(only(now.given, name), true));
     }
     if (python) {
-      const link = make('a', 'Get MicroPython', row), label = make('label', 'Choose it', row);
+      const link = make('a', 'Download MicroPython', row), label = make('label', 'Load file', row);
       link.href = 'https://micropython.org/download/RPI_PICO/';
       label.className = 'b';
       label.htmlFor = 'more';
@@ -536,7 +536,7 @@ function needs(list) {
       button.addEventListener('click', () => session.write(BEGIN));
     }
     if (rom) {
-      const link = make('a', 'Get b2.elf', row), label = make('label', 'Choose it', row);
+      const link = make('a', 'Download b2.elf', row), label = make('label', 'Load file', row);
       link.href = $('rom').querySelector('a').href;
       label.className = 'b';
       label.htmlFor = 'rom-file';
@@ -612,7 +612,7 @@ function find(name) {
   svg.querySelector('.ring')?.remove();
   for (const { row, id } of rows.values()) row.classList.toggle('on', id.toLowerCase() === wanted);
   if (!item) {
-    say('lost', now.describe.pcb && [...rows.values()].some(({ id }) => id.toLowerCase() === wanted) ? `${name} is on the other side.` : `No instance "${name}".`);
+    say('lost', now.describe.pcb && [...rows.values()].some(({ id }) => id.toLowerCase() === wanted) ? `${name} is on the other side of the board.` : `No instance "${name}".`);
     return;
   }
   say('lost', '');
@@ -725,7 +725,7 @@ $('copy-code').addEventListener('click', async () => {
   const circuit = draw.circuit() ?? session.drawn();
   if (!circuit) return;
   if (!draw.active() && now.open) circuit.tools = measure.tools();
-  say('say', await copied(writeCircuit(circuit)) ? 'Circuit code copied' : 'The browser refused the clipboard');
+  say('say', await copied(writeCircuit(circuit)) ? 'Circuit code copied' : 'Clipboard access denied');
 });
 $('blank').addEventListener('click', async () => {
   const name = await start.free('My circuit');
@@ -914,7 +914,7 @@ addEventListener('drop', async event => {
   try {
     takeFiles((await Promise.all(entries.map(entry => walk(entry)))).flat());
   } catch (error) {
-    trouble(`The dropped files could not be read: ${error.message}`);
+    trouble(`Import failed: ${error.message}`);
   }
 });
 

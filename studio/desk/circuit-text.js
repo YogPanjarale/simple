@@ -47,11 +47,11 @@ const outer = end => end.replace(':', '.');
 /** What is wrong with an end such as `led1.A`, or null. Used for drawn and written circuits alike. */
 export function wrongEnd(end, parts) {
   const [id, pin] = split(end), part = parts.get(id);
-  if (!part) return { text: `There is no part called ${id}.`, advice: maybe(id, [...parts.keys()]) };
+  if (!part) return { text: `Unknown part: ${id}.`, advice: maybe(id, [...parts.keys()]) };
   const look = lookOf(part.type, part.attrs);
   // A part without a drawing: its pins are not known here, the engine says so.
   if (!look) return null;
-  if (isBreadboard(part.type)) return hole(part.type, pin) ? null : { text: `${id} has no hole ${pin || '(none given)'}.`, advice: 'A hole is a number, t or b, and a letter, such as 12t.a, or a rail such as tp.3.' };
+  if (isBreadboard(part.type)) return hole(part.type, pin) ? null : { text: `${id} has no hole ${pin || '(none)'}.`, advice: 'Hole format: 12t.a, or 12b.f; rail: tp.3.' };
   if (Object.hasOwn(look.pins, pin)) return null;
   const all = Object.keys(look.pins), like = all.filter(name => name.replace(/\.\w+$/, '') === pin);
   if (like.length) return null;
@@ -79,14 +79,14 @@ export function readCircuit(text) {
     if (!all.length || all[0].startsWith('#')) continue;
     if (all[0] === 'circuit' && !section) { circuit.name = raw.trim().slice(7).trim(); continue; }
     if (all.length === 1 && SECTIONS.includes(all[0].replace(/:$/, ''))) { section = all[0].replace(/:$/, ''); continue; }
-    if (!section) { wrong(n, `"${all[0]}" stands before the first block.`, 'Begin with a line "parts".'); section = ''; continue; }
+    if (!section) { wrong(n, `"${all[0]}" is outside a block.`, 'Start with the line "parts".'); section = ''; continue; }
     if (section === 'parts') {
       const [id, word, ...rest] = all;
-      if (!ID.test(id)) { wrong(n, `"${id}" cannot be a name.`, 'Use letters, digits, - and _.'); continue; }
-      if (parts.has(id)) { wrong(n, `There are two parts called ${id}.`, 'Give one of them another name.'); continue; }
-      if (!word) { wrong(n, `What is ${id}?`, `Write its kind after the name: ${id} LED red`); continue; }
+      if (!ID.test(id)) { wrong(n, `"${id}" is not a valid name.`, 'Allowed: letters, digits, - and _.'); continue; }
+      if (parts.has(id)) { wrong(n, `Duplicate name: ${id}.`, 'Names must be unique.'); continue; }
+      if (!word) { wrong(n, `${id} has no type.`, `Format: ${id} LED red`); continue; }
       const type = typeOf(word);
-      if (!type) wrong(n, `"${word}" is not a known part.`, maybe(word, CATALOG.map(entry => entry.word)));
+      if (!type) wrong(n, `"${word}" is not in the library.`, maybe(word, CATALOG.map(entry => entry.word)));
       const attrs = type ? startOf(type) : {}, main = [];
       for (const piece of rest) {
         const at = piece.search('=');
@@ -94,7 +94,7 @@ export function readCircuit(text) {
       }
       const setting = entryOf(type)?.settings.find(({ main }) => main);
       if (main.length && setting) attrs[setting.key] = main.filter(piece => !(type === 'wokwi-resistor' && /^(ohms?|Ω)$/i.test(piece))).join(' ');
-      else if (main.length && type) wrong(n, `${word} takes no value such as "${main.join(' ')}".`, 'Settings are written like key=value.');
+      else if (main.length && type) wrong(n, `${word} takes no value such as "${main.join(' ')}".`, 'Format: key=value.');
       if (setting?.choose && setting.key !== 'color' && attrs[setting.key] !== '' && !setting.choose.includes(attrs[setting.key])) wrong(n, `${setting.name} of ${id} cannot be "${attrs[setting.key]}".`, `It can be ${setting.choose.join(' or ')}.`);
       const part = { id, type: type ?? word, left: 0, top: 0, rotate: 0, attrs };
       parts.set(id, part);
@@ -106,17 +106,17 @@ export function readCircuit(text) {
   for (const { n, all, section } of later) {
     if (section === 'wires') {
       const [from, sign, to, color = ''] = all;
-      if (!to || !['-', '--', 'in'].includes(sign)) { wrong(n, 'This is not a wire.', 'A wire is written like: esp.5 - led1.A'); continue; }
+      if (!to || !['-', '--', 'in'].includes(sign)) { wrong(n, 'Invalid wire.', 'Format: esp.5 - led1.A'); continue; }
       const bad = [from, to].map(end => wrongEnd(end, parts)).filter(Boolean);
       for (const { text, advice } of bad) wrong(n, text, advice);
       if (bad.length) continue;
       const wire = { from: inner(exactPin(from, parts)), to: inner(exactPin(to, parts)), color, path: sign === 'in' ? ['$bb'] : [] };
-      if (sign === 'in' && !isBreadboard(parts.get(split(to)[0]).type)) wrong(n, `${split(to)[0]} is no breadboard.`, 'Write "-" for a wire.');
+      if (sign === 'in' && !isBreadboard(parts.get(split(to)[0]).type)) wrong(n, `${split(to)[0]} is not a breadboard.`, 'Write "-" for a wire.');
       circuit.wires.push(wire);
       pairs.push({ names: [from, to], wire });
     } else if (section === 'tools') {
       const [tool, ...rest] = all;
-      if (!Object.hasOwn(TOOLS, tool)) { wrong(n, `"${tool}" is not a tool.`, `There are ${Object.keys(TOOLS).join(', ')}.`); continue; }
+      if (!Object.hasOwn(TOOLS, tool)) { wrong(n, `"${tool}" is not a tool.`, `Available: ${Object.keys(TOOLS).join(', ')}.`); continue; }
       if (tool === 'scope') {
         const pins = rest.filter(end => { const bad = wrongEnd(end, parts); if (bad) wrong(n, bad.text, bad.advice); return !bad; });
         circuit.tools.push({ tool, pins: pins.map(end => inner(exactPin(end, parts))) });
@@ -141,7 +141,7 @@ export function readCircuit(text) {
       }
       const [id, at, x, y, turn, angle] = all, part = parts.get(id);
       if (!part) continue;
-      if (at !== 'at' || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y)) || (turn && (turn !== 'turn' || !Number.isFinite(Number(angle))))) { wrong(n, 'This is not a place.', `Write it like: ${id} at 10 20`); continue; }
+      if (at !== 'at' || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y)) || (turn && (turn !== 'turn' || !Number.isFinite(Number(angle))))) { wrong(n, 'Invalid position.', `Format: ${id} at 10 20`); continue; }
       Object.assign(part, { left: Number(x), top: Number(y), rotate: Number(angle) || 0 });
       placed.add(id);
     }
