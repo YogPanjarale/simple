@@ -1,0 +1,14 @@
+{
+  "name": "The level follows the sensor",
+  "steps": [
+    {"expect": {"within": "2s", "serial": {"$serialMonitor": "pitch 0 roll 0 degrees"},
+      "screen": {"screen": {"lit": [0.1, 0.5], "at": [24, 24, 16, 16]}}}},
+    {"do": {"part": "imu", "do": "accelX", "value": -0.5}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "pitch 27 roll 0 degrees"},
+      "screen": {"screen": {"lit": [0.1, 0.8], "at": [4, 24, 16, 16]}}}},
+    {"do": {"part": "imu", "do": "accelX", "value": 0}},
+    {"do": {"part": "imu", "do": "accelY", "value": 0.3}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "pitch 0 roll 17 degrees"},
+      "screen": {"screen": {"lit": [0.1, 0.8], "at": [24, 8, 16, 16]}}}}
+  ]
+}

@@ -1,7 +1,12 @@
 // A test script (test.json) in plain words. The engine plays it; here it is only read.
 
 const list = value => (Array.isArray(value) ? value : [value]).join(', ');
-const range = want => (Array.isArray(want) ? `${want[0] ?? ''} to ${want[1] ?? ''}` : `${want}`);
+// Two numbers are a range; texts, as the lines of a display, are each said.
+const range = want => {
+  if (!Array.isArray(want)) return `${want}`;
+  if (want.some(one => typeof one === 'string')) return want.map(one => short(String(one))).join(', ');
+  return `${want[0] ?? ''} to ${want[1] ?? ''}`;
+};
 const pairs = (object, words) => Object.entries(object ?? {}).map(([name, want]) => words(name, want));
 const short = text => JSON.stringify(text.length > 40 ? `${text.slice(0, 40)}...` : text);
 

@@ -100,6 +100,25 @@ test('the colour display is filled with rectangles and a gradient', async () => 
   assert.deepEqual([at(5, 5), at(60, 45), at(160, 45), at(260, 45)], [[0, 0, 121], [255, 0, 0], [0, 255, 0], [0, 0, 255]]);
 });
 
+for (const id of ['tilt', 'remote', 'scale']) {
+  test(`the run-through of ${id} passes, and nothing is found wrong`, async () => {
+    const engine = createWasmEngine(module);
+    const { files } = PROJECTS.find(project => project.id === id);
+    await engine.open({ id, files: files.map(name => ({ name, bytes: fs.readFileSync(new URL(`../${name}`, import.meta.url)) })), rom: null });
+    engine.command({ do: 'play' });
+    const findings = [];
+    let play;
+    for (let t = 0; t < 6 && !play?.finished; t += 0.05) {
+      engine.run(0.05);
+      const now = engine.snapshot();
+      findings.push(...now.findings ?? []);
+      play = now.play;
+    }
+    assert.ok(play.finished && play.passed, JSON.stringify(play));
+    assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+  });
+}
+
 test('the mistake is found: too small a resistor for the red LED', async () => {
   const { run, findings } = await start('mistake');
   run(2);

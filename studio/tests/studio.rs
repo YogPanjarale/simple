@@ -215,6 +215,44 @@ fn a_wokwi_button_reaches_a_pico() {
     assert!(serial(&pressed).contains("GPIO 2 EDGE_FALL"), "{pressed}");
 }
 
+/// The run-throughs beside the diagrams, as the page plays them.
+#[test]
+fn the_run_throughs_of_the_examples_pass_without_a_finding() {
+    for id in ["tilt", "remote", "scale"] {
+        let program = format!("{id}.bin");
+        let files = ["diagram.json", "test.json", &program].map(|name| {
+            (
+                format!("projects/{id}/{name}"),
+                std::fs::read(root().join("projects").join(id).join(name)).unwrap(),
+            )
+        });
+        let mut engine = Engine::open(Project {
+            id: id.into(),
+            files: files.into(),
+            rom: None,
+        })
+        .unwrap();
+        engine.command(&serde_json::json!({"do": "play"})).unwrap();
+        engine.run(6.0).unwrap();
+        let snapshot = engine.snapshot();
+        assert_eq!(
+            snapshot["play"]["finished"], true,
+            "{id} {}",
+            snapshot["play"]
+        );
+        assert_eq!(
+            snapshot["play"]["passed"], true,
+            "{id} {}",
+            snapshot["play"]
+        );
+        let findings = snapshot["findings"].as_array().into_iter().flatten();
+        let wrong: Vec<_> = findings
+            .filter(|finding| finding["severity"] != "note")
+            .collect();
+        assert!(wrong.is_empty(), "{id} {wrong:?}");
+    }
+}
+
 #[test]
 fn an_import_says_what_it_cannot_do() {
     let open = |diagram: &str, files: &[&str]| {

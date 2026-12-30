@@ -14,6 +14,7 @@ test('steps are put into words', () => {
   assert.equal(stepText({ send: { U1: 'hi' } }), 'Send "hi" to U1');
   assert.equal(stepText({ expect: { within: '1s', volts: { VCC: [3.2, 3.4] }, screen: { M1: { lit: [0.01, 0.5] } } } }), 'Check within 1s: VCC is at 3.2 to 3.4 V; M1 shows a picture, 1 to 50 % lit');
   assert.equal(stepText({ expect: { findings: 'none', state: { D1: { on: true } } } }), 'Check: nothing is found wrong; D1 on is true');
+  assert.equal(stepText({ expect: { state: { lcd: { lines: ['', '300 g'] } } } }), 'Check: lcd lines is "", "300 g"');
   for (const name of ['musickit/test.json', 'console/test.json']) {
     for (const step of read(name).steps) assert.doesNotMatch(stepText(step), /undefined|NaN|\[object/);
   }

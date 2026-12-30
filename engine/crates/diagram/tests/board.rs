@@ -3,6 +3,7 @@
 use board::{Session, Status};
 use diagram::{Imported, to_board, wokwi};
 use serde_json::json;
+use silicon::chip::Severity;
 use silicon::elf;
 
 const ESP: &str = r#"{"id":"esp","type":"board-esp32-c3-devkitm-1"}"#;
@@ -543,6 +544,86 @@ fn a_dial_shows_its_number_on_two_digits() {
         ["1B", "1C", "1F", "1G", "2A", "2C", "2D", "2E", "2F", "2G"],
         "{most:?}"
     );
+}
+
+/// One of the Studio's own examples, its program running on it.
+fn example(name: &str) -> (Imported, Session) {
+    let folder = format!("{}/../../../studio/projects/{name}", env!("CARGO_MANIFEST_DIR"));
+    let diagram = std::fs::read_to_string(format!("{folder}/diagram.json")).unwrap();
+    let imported = to_board(&wokwi(&diagram).unwrap()).unwrap();
+    assert!(imported.missing.is_empty(), "{:?}", imported.missing);
+    let mut session = open(&imported);
+    let program = std::fs::read(format!("{folder}/{name}.bin")).unwrap();
+    session.board.load("esp", &elf::raw(&program, 0)).unwrap();
+    for start in imported.settings["start"].as_array().into_iter().flatten() {
+        session.command(start).unwrap();
+    }
+    // Booted, and past what the programs do first; the scale takes half a second for its zero.
+    session.run(1.2).unwrap();
+    (imported, session)
+}
+
+/// Nothing is found wrong with an example in normal use.
+fn assert_sound(session: &Session) {
+    let found = session.board.findings.iter();
+    let wrong: Vec<_> = found
+        .filter(|finding| finding.severity != Severity::Note)
+        .map(|finding| &finding.message)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+fn the_level_tells_how_the_sensor_is_tilted() {
+    let (_, mut session) = example("tilt");
+    assert_eq!(shown(&session).lines().last(), Some("pitch 0 roll 0 degrees"));
+    // Half a g along X: the end of X is down by atan(0.5).
+    session
+        .command(&json!({"part": "imu", "do": "accelX", "value": -0.5}))
+        .unwrap();
+    session.run(0.3).unwrap();
+    assert_eq!(shown(&session).lines().last(), Some("pitch 27 roll 0 degrees"));
+    assert_sound(&session);
+}
+
+#[test]
+fn the_remote_turns_the_motor_by_quarters() {
+    let (_, mut session) = example("remote");
+    for (key, steps) in [("Next", 50.0), ("Next", 100.0), ("Previous", 50.0), ("0", 0.0)] {
+        session
+            .command(&json!({"part": "remote", "do": "press", "value": key}))
+            .unwrap();
+        session.run(0.1).unwrap();
+        session.command(&json!({"part": "remote", "do": "release"})).unwrap();
+        session.run(0.6).unwrap();
+        let motor = session.states()["motor"].clone();
+        close(motor["steps"].as_f64().unwrap(), steps, 0.5);
+        assert_eq!(motor["lost"].as_f64(), Some(0.0), "{motor}");
+    }
+    // The driver has counted no step that the program did not mean: it stands where it began.
+    assert_eq!(session.states()["driver"]["position"], 8);
+    assert_sound(&session);
+}
+
+#[test]
+fn the_scale_shows_grams_and_can_be_tared() {
+    let (_, mut session) = example("scale");
+    let line = |session: &Session| session.states()["lcd"]["lines"][1].as_str().unwrap().trim().to_owned();
+    session
+        .command(&json!({"part": "cell", "do": "load", "value": 0.3}))
+        .unwrap();
+    session.run(0.3).unwrap();
+    assert_eq!(line(&session), "300 g");
+    session.command(&json!({"part": "tare", "do": "press"})).unwrap();
+    session.run(0.3).unwrap();
+    session.command(&json!({"part": "tare", "do": "release"})).unwrap();
+    assert_eq!(line(&session), "0 g");
+    session
+        .command(&json!({"part": "cell", "do": "load", "value": 0.8}))
+        .unwrap();
+    session.run(0.3).unwrap();
+    assert_eq!(line(&session), "500 g");
+    assert_sound(&session);
 }
 
 #[test]
