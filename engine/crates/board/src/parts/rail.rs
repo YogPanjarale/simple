@@ -17,7 +17,7 @@ pub(super) struct Rail {
 impl Rail {
     /// `range` is what the bare chip takes and `io` the names of its supply for the pins.
     pub fn build(build: &mut Build, module: bool, range: (f64, f64), io: &str, source: &str) -> Self {
-        let supply = build.pin("VS|VCC|VDD|VIN");
+        let supply = build.pin("VS|VCC|VDD|VIN|AVDD");
         let ground = build.pin("GND");
         // A board takes what its regulator takes; 6 V is the limit of the small ones used there.
         let (min, max) = if module { (2.5, 6.0) } else { range };

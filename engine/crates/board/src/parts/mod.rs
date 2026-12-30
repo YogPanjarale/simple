@@ -73,6 +73,7 @@ mod tm1637;
 mod tmc2209;
 mod transceiver;
 mod translators;
+mod vl53l0x;
 mod watch;
 mod wires;
 
@@ -373,6 +374,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| dpdt::make(spec, part))
         .or_else(|| humidity::make(spec, part))
         .or_else(|| bh1750::make(spec, part))
+        .or_else(|| vl53l0x::make(spec, part))
         .or_else(|| mcp3x0x::make(spec, part))
         .or_else(|| pca9685::make(spec, part))
         .or_else(|| tca9548a::make(spec, part))
