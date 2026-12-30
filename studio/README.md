@@ -25,10 +25,10 @@ boot ROM, a file from the user's own computer. The ROM is not included in the
 source, page or wasm; the page says where Raspberry Pi offers it. A file that
 worked is kept in this browser (IndexedDB) and is not asked for again.
 
-## The new page
+## The page
 
-`http://127.0.0.1:8765/desk/` is the page that will take the place of the first
-one. It has the same engine and the same drawings, in two views: **Simple**, where
+`index.html` is the Studio; its scripts are in `desk/`. The first version is still at
+`old.html`, with the same engine and the same drawings. The Studio has two views: **Simple**, where
 the circuit fills the window, and **Advanced**, with findings, parts and values
 beside it. The **View** menu changes between them; what runs, what is
 open and what was set stays. The browser remembers the choice.
@@ -278,7 +278,7 @@ supply of a drawing gives any current, so bridges across it are not tried there.
 
 ## Engine border
 
-`app.js` uses `engine.js` to number sessions and discard late answers.
+`app.js`, the script of `old.html`, uses `engine.js` to number sessions and discard late answers.
 `worker.js` runs `host.js`, which clocks the board in short slices. The worker
 uses `wasm-engine.js` and `studio.wasm`; `demo-engine.js` is only a fixture for
 the page's unit tests and is never imported by the worker.
