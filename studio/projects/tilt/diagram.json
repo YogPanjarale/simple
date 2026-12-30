@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 0, "left": 0, "attrs": {}},
+    {"type": "board-ssd1306", "id": "screen", "top": -30, "left": 200, "attrs": {}},
+    {"type": "wokwi-mpu6050", "id": "imu", "top": 140, "left": 200, "attrs": {}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["esp:3V3.1", "screen:VCC", "red", ["h-24", "v-77.6"]],
+    ["esp:GND.6", "screen:GND", "black", ["h28", "v-58"]],
+    ["esp:7", "screen:SCL", "gold", ["h58", "v-115.2"]],
+    ["esp:6", "screen:SDA", "blue", ["h72", "v-118.8"]],
+    ["imu:VCC", "screen:VCC", "red", ["v-19", "h41.4", "v-182"]],
+    ["esp:GND.9", "imu:GND", "black", ["h26", "v14.4"]],
+    ["esp:7", "imu:SCL", "gold", ["h58", "v42.8"]],
+    ["esp:6", "imu:SDA", "blue", ["h72", "v27.2"]]
+  ]
+}

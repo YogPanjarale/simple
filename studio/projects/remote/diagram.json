@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "wokwi-ir-remote", "id": "remote", "top": -90, "left": -240, "attrs": {}},
+    {"type": "wokwi-ir-receiver", "id": "eye", "top": -60, "left": -90, "attrs": {}},
+    {"type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 0, "left": 0, "attrs": {}},
+    {"type": "wokwi-a4988", "id": "driver", "top": 36, "left": 180, "attrs": {}},
+    {"type": "wokwi-stepper-motor", "id": "motor", "top": -140, "left": 270, "attrs": {"size": "17", "display": "angle", "arrow": "orange"}},
+    {"type": "wokwi-text", "id": "note", "top": 150, "left": 275, "attrs": {"text": "VMOT: on a real build the motor supply\nof 8 to 35 V with 100 uF to ground"}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["eye:VCC", "esp:3V3.1", "red", ["v7.6"]],
+    ["eye:DAT", "esp:0", "green", ["v74.8"]],
+    ["eye:GND", "esp:GND.4", "black", ["v103.6"]],
+    ["esp:5", "driver:STEP", "gold", []],
+    ["esp:4", "driver:DIR", "blue", []],
+    ["driver:RESET", "driver:SLEEP", "purple", ["h-8.8"]],
+    ["esp:3V3.2", "driver:VDD", "red", ["h-22", "v146.8", "h268", "v-79.6"]],
+    ["esp:GND.9", "driver:GND", "black", ["h26", "v30.4", "h144", "v-40"]],
+    ["driver:2B", "motor:A-", "green", ["h104.4"]],
+    ["driver:2A", "motor:A+", "black", ["h114"]],
+    ["driver:1A", "motor:B+", "red", ["h123.6"]],
+    ["driver:1B", "motor:B-", "blue", ["h133.2"]]
+  ]
+}

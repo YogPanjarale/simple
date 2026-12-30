@@ -4,10 +4,10 @@
 set -e
 projects=$(cd "$(dirname "$0")/../../studio/projects" && pwd)
 work=${ESP_WORK:-/tmp/studio-projects}
-[ $# -gt 0 ] || set -- lock parking climate dial colour
+[ $# -gt 0 ] || set -- lock parking climate dial colour tilt remote scale
 for name; do
     chip=esp32c3
-    [ $name != lock ] || chip=esp32s3
+    case $name in lock | scale) chip=esp32s3 ;; esac
     dir=$work/$name
     mkdir -p "$dir/main"
     cp "$projects/$name/main.c" "$dir/main/"

@@ -1,0 +1,22 @@
+{
+  "name": "Right, left and home",
+  "steps": [
+    {"expect": {"within": "2s", "serial": {"$serialMonitor": "0 goes home"}}},
+    {"do": {"part": "remote", "do": "press", "value": "Next"}},
+    {"wait": "100ms"},
+    {"do": {"part": "remote", "do": "release"}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "at 90 degrees"}, "state": {"motor": {"steps": [49, 51]}}}},
+    {"do": {"part": "remote", "do": "press", "value": "Previous"}},
+    {"wait": "100ms"},
+    {"do": {"part": "remote", "do": "release"}},
+    {"wait": "600ms"},
+    {"do": {"part": "remote", "do": "press", "value": "Previous"}},
+    {"wait": "100ms"},
+    {"do": {"part": "remote", "do": "release"}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "at -90 degrees"}, "state": {"motor": {"steps": [-51, -49]}}}},
+    {"do": {"part": "remote", "do": "press", "value": "0"}},
+    {"wait": "100ms"},
+    {"do": {"part": "remote", "do": "release"}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "at 0 degrees"}, "state": {"motor": {"steps": [-1, 1]}}}}
+  ]
+}

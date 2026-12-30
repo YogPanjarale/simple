@@ -1,0 +1,13 @@
+{
+  "name": "A bowl is put on, tared, and filled",
+  "steps": [
+    {"expect": {"within": "3s", "serial": {"$serialMonitor": "0 g"}, "state": {"lcd": {"lines": ["Kitchen scale", "0 g"]}}}},
+    {"do": {"part": "cell", "do": "load", "value": 0.3}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "300 g"}, "state": {"lcd": {"lines": ["", "300 g"]}}}},
+    {"press": "tare"},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "tare"}, "state": {"lcd": {"lines": ["", " 0 g"]}}}},
+    {"release": "tare"},
+    {"do": {"part": "cell", "do": "load", "value": 0.8}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "500 g"}, "state": {"lcd": {"lines": ["", "500 g"]}}}}
+  ]
+}

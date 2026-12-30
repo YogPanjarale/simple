@@ -123,6 +123,10 @@ right and the tones last longer.
 - `dial`: also ours, a knob and two digits behind a shift register, on an ESP32-C3.
 - `colour`: ours as well, an ILI9341 TFT on an ESP32-C3, written to with DMA at
   40 MHz.
+- `tilt`, `remote`, `scale`: ours too, each with a run-through in `test.json`: a
+  bubble level with an MPU-6050 and an SSD1306, and a stepper motor turned by an
+  infrared remote, both on an ESP32-C3, and a kitchen scale with an HX711, an
+  LCD1602 and a tare button on an ESP32-S3.
 - `lock`, `parking`, `climate`: our own programs, with their source in `main.c`:
   a code lock with keypad, text display and servo on an ESP32-S3, a parking
   sensor and a room thermometer on an ESP32-C3. `engine/scripts/studio-projects.sh`
