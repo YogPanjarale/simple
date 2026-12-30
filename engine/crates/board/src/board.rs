@@ -194,6 +194,12 @@ pub struct Board {
     pub(crate) audit: Audit,
     /// What fingers add to the nodes they touch, in farads.
     fingers: BTreeMap<NodeId, f64>,
+    /// The parts with an I2C address.
+    i2c_devices: Vec<(usize, I2cAddress)>,
+    /// By device, the pairs of wires that it makes one now.
+    joined: BTreeMap<usize, Vec<(NodeId, NodeId)>>,
+    /// Pairs of parts that were reported for the same I2C address.
+    conflicts: HashSet<(usize, usize)>,
     /// What probes have seen.
     pub(crate) record: Record,
 }
@@ -716,6 +722,9 @@ impl Board {
             logic,
             audit: Audit::default(),
             fingers: BTreeMap::new(),
+            i2c_devices: Vec::new(),
+            joined: BTreeMap::new(),
+            conflicts: HashSet::new(),
             record: Record::default(),
         };
         // What is broken from the start never carried a current.
@@ -744,7 +753,9 @@ impl Board {
                 .and_then(|at| board.devices[at].device.i2c_strapped(&board.volts));
             address.address = whole.unwrap_or(address.address);
         }
-        board.check_i2c(&i2c_devices);
+        board.i2c_devices = i2c_devices;
+        board.i2c_conflicts();
+        board.i2c_pull_ups();
         Ok(board)
     }
 
@@ -842,21 +853,33 @@ impl Board {
         Ok(())
     }
 
-    fn check_i2c(&mut self, devices: &[(usize, I2cAddress)]) {
-        for (index, &(part, a)) in devices.iter().enumerate() {
-            for &(other, b) in &devices[index + 1..] {
-                if (a.scl, a.sda, a.address) == (b.scl, b.sda, b.address) && !(a.shared && b.shared) {
+    /// Do two parts on the same wires have the same address?
+    fn i2c_conflicts(&mut self) {
+        let mut parents: Vec<_> = (0..self.volts.len()).collect();
+        for &(a, b) in self.joined.values().flatten() {
+            join(&mut parents, a, b);
+        }
+        for (index, &(part, a)) in self.i2c_devices.iter().enumerate() {
+            for &(other, b) in &self.i2c_devices[index + 1..] {
+                if a.address != b.address || a.shared && b.shared {
+                    continue;
+                }
+                let mut one = |a, b| root(&mut parents, a) == root(&mut parents, b);
+                if one(a.scl, b.scl) && one(a.sda, b.sda) && self.conflicts.insert((part, other)) {
                     let message = format!(
                         "{} and {} both answer I2C address 0x{:02x}",
                         self.design.parts[part].id, self.design.parts[other].id, a.address
                     );
                     self.findings
-                        .push(Finding::new(0, Severity::Warning, "i2c-address-conflict", message));
+                        .push(Finding::new(self.t, Severity::Warning, "i2c-address-conflict", message));
                 }
             }
         }
+    }
+
+    fn i2c_pull_ups(&mut self) {
         let mut checked = HashSet::new();
-        for &(_, address) in devices {
+        for &(_, address) in &self.i2c_devices {
             if !checked.insert((address.scl, address.sda)) {
                 continue;
             }
@@ -1157,6 +1180,10 @@ impl Board {
                 Action::Touch(node, farads) => {
                     self.fingers.insert(node, farads);
                     self.feel();
+                }
+                Action::Joined(wires) => {
+                    self.joined.insert(device, wires);
+                    self.i2c_conflicts();
                 }
                 Action::Finding(finding) => {
                     let part = self.devices[device].part;

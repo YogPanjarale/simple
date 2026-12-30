@@ -20,6 +20,7 @@ const KINDS = {
   dht: 'climate sensor', bmp280: 'climate sensor', sht3x: 'climate sensor', aht20: 'climate sensor', bh1750: 'light sensor', sonar: 'distance sensor',
   motion: 'motion sensor', mpu6050: 'motion sensor', adxl345: 'motion sensor', hmc5883: 'compass', qmc5883: 'compass', mpr121: 'touch sensor',
   ds1307: 'clock', ds3231: 'clock', pcf8563: 'clock', pcf8574: 'more pins', mcp23017: 'more pins', ads1115: 'analog input', mcp3x0x: 'analog input', mcp4725: 'analog output',
+  i2cswitch: 'I2C switch',
   ina219: 'current sensor', ina226: 'current sensor', acs712: 'current sensor',
 };
 

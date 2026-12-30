@@ -264,6 +264,8 @@ pub enum Action {
         name: &'static str,
         value: Value,
     },
+    /// All the wires that this part makes one now, in pairs, for the check of I2C addresses.
+    Joined(Vec<(NodeId, NodeId)>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -329,6 +331,10 @@ impl Context<'_> {
             name,
             value,
         });
+    }
+
+    pub fn joined(&mut self, wires: Vec<(NodeId, NodeId)>) {
+        self.actions.push(Action::Joined(wires));
     }
 
     pub fn volts(&self, node: NodeId) -> f64 {
