@@ -50,7 +50,8 @@ export const keptRom = () => soon(store('readonly', files => files.get('rom')), 
 
 // The last projects, to open them again. They too stay in this browser.
 export const keepRecent = list => store('readwrite', files => files.put(list, 'recent')).catch(() => {});
-export const keptRecent = () => soon(store('readonly', files => files.get('recent')), []).then(list => list ?? []);
+/** Null if the browser does not answer: then nothing may be written over what it has. */
+export const keptRecent = () => soon(store('readonly', files => files.get('recent')).then(list => list ?? []), null);
 
 /** A choice of the person, remembered where the browser allows it. */
 export const remember = (name, value) => { try { localStorage.setItem(name, value); } catch { /* it only forgets */ } };

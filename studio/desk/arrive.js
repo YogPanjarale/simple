@@ -1,5 +1,6 @@
 // What a person who arrives needs: what is missing from their files, what they opened before,
 // whether a part is known, and a hint at the right moment. No browser objects.
+import { asDiagram } from './circuit-text.js';
 import { base, pickBoard, pickFiles, programs, sources } from '../wokwi.js';
 
 const BUILD = [
@@ -12,13 +13,15 @@ const BUILD = [
  * What the files of a person hold and what is still missing: `{ state, what, detail, ways, choose }` for each
  * thing, where `state` is 'found', 'missing' or 'extra'. `rom` tells whether the start file of the Pico is there.
  */
-export function checklist(files, { needsRom = false, rom = false } = {}) {
-  const board = pickBoard(files), list = [];
+export function checklist(given, { needsRom = false, rom = false } = {}) {
+  const { files, circuit: drawn, problems } = asDiagram(given), board = pickBoard(files), list = [];
   const picked = board ? null : pickFiles(files), circuit = board ? board.files[0] : picked.drawing;
   if (board && board.files.filter(file => /\.kicad_pcb$/i.test(file.name)).length > 1) {
     const all = board.files.filter(file => /\.kicad_pcb$/i.test(file.name));
     list.push({ state: 'missing', what: 'The circuit', detail: 'There is more than one board. Which one?', choose: all.map(file => file.name) });
-  } else if (circuit && (board || picked.diagram)) list.push({ state: 'found', what: 'The circuit', detail: base(circuit.name) });
+  } else if (problems.length) list.push({ state: 'missing', what: 'The circuit', detail: problems.slice(0, 5).map(({ line, text, advice }) => `Line ${line}: ${text} ${advice}`.trim()).join(' ') });
+  else if (drawn) list.push({ state: 'found', what: 'The circuit', detail: drawn.name || 'drawn here' });
+  else if (circuit && (board || picked.diagram)) list.push({ state: 'found', what: 'The circuit', detail: base(circuit.name) });
   else if (circuit) list.push({ state: 'missing', what: 'The circuit', detail: picked.problem });
   else {
     const zip = files.find(file => /\.zip$/i.test(file.name));
@@ -51,15 +54,31 @@ export function only(files, name) {
   return files.filter(file => file.name === name || !same(file));
 }
 
-export const KEPT = 3, LARGEST = 20e6;
+export const KEPT = 3, DRAWN = 30, LARGEST = 20e6;
+/** A circuit that was drawn here may be nowhere else, so many of them are kept. */
+export const isDrawn = ({ given }) => Boolean(given?.some(({ name }) => /\.simple$/i.test(name)));
+/** `name`, or with a number behind it if another project of the person has it. */
+export function freeName(list, name) {
+  const taken = new Set(list.filter(({ id }) => id === 'own').map(old => old.name));
+  let free = name;
+  for (let n = 2; taken.has(free); n++) free = `${name} ${n}`;
+  return free;
+}
+const shortened = list => {
+  let drawn = 0, others = 0;
+  return list.filter(old => (isDrawn(old) ? ++drawn <= DRAWN : ++others <= KEPT));
+};
 /** The last projects with this one first. Of an own one the files are kept, unless they are large. */
 export function withRecent(list, project, when) {
   const { id, name, given, changes, wokwi, kicad, needsRom } = project;
   const same = old => old.id === id && (id !== 'own' || old.name === name);
   const rest = list.filter(old => !same(old));
-  if (id !== 'own') return [{ id, name, when }, ...rest].slice(0, KEPT);
-  if (given.reduce((sum, file) => sum + file.bytes.length, 0) > LARGEST) return rest;
-  return [{ id, name, when, given, changes, wokwi, kicad, needsRom }, ...rest].slice(0, KEPT);
+  if (id !== 'own') return shortened([{ id, name, when }, ...rest]);
+  const large = given.reduce((sum, file) => sum + file.bytes.length, 0) > LARGEST;
+  if (large && !isDrawn(project)) return rest;
+  // Of a drawing at least the circuit stays; the program can be added again.
+  const files = large ? given.filter(({ name }) => /\.simple$/i.test(name)) : given;
+  return shortened([{ id, name, when, given: files, changes, wokwi, kicad, needsRom }, ...rest]);
 }
 
 const plain = text => text.toLowerCase().replace(/[^a-z0-9]/g, '');

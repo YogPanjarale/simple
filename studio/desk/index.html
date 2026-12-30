@@ -49,6 +49,7 @@
         <button id="farther" class="b" type="button" aria-label="Smaller">−</button>
         <button id="fit" class="b" type="button">Fit</button>
       </div>
+      <button id="draw" class="b" type="button" hidden>Change the circuit</button>
       <form id="search" role="search"><input id="find" list="names" aria-label="Find a part" placeholder="Find a part" autocomplete="off"><datalist id="names"></datalist></form>
       <div id="board-bar" hidden>
         <button id="turn" class="b" type="button">Show the back</button>
@@ -59,6 +60,29 @@
     </div>
     <svg id="circuit" tabindex="0" role="group" aria-label="Circuit. Arrow keys move it, plus and minus change its size." viewBox="0 0 516 60"></svg>
     <div id="trouble" role="alert" hidden></div>
+    <section id="table" aria-label="Draw the circuit" hidden>
+      <div class="bar" role="toolbar" aria-label="Drawing">
+        <button id="d-undo" class="b" type="button">Undo</button>
+        <button id="d-redo" class="b" type="button">Redo</button>
+        <button id="d-turn" class="b" type="button">Turn</button>
+        <button id="d-remove" class="b" type="button">Delete</button>
+        <button id="d-save" class="b" type="button" aria-label="Save as file">Save<span class="wide"> as file</span></button>
+        <button id="d-done" class="b go" type="button">Done</button>
+      </div>
+      <p id="d-says" role="status"></p>
+      <div class="drawer" role="group" aria-label="Parts and text">
+        <div class="kinds"><button id="d-parts" class="b" type="button" aria-pressed="true">Parts</button><button id="d-text" class="b" type="button" aria-pressed="false">As text</button></div>
+        <div id="d-one" hidden></div>
+        <div id="d-list">
+          <input id="d-find" type="search" placeholder="Find a part" aria-label="Find a part to place" autocomplete="off">
+          <div id="d-choices"></div>
+        </div>
+        <div id="d-write" hidden>
+          <textarea id="d-area" spellcheck="false" aria-label="The circuit as text" wrap="off"></textarea>
+          <ul id="d-wrong" role="status"></ul>
+        </div>
+      </div>
+    </section>
     <div id="rom" class="card" hidden>
       <h2>One file is needed first: the start file of the Pico</h2>
       <p>It is called boot ROM. Its licence does not let us include it. Raspberry Pi offers it for download: <a href="https://github.com/raspberrypi/pico-bootrom-rp2040/releases/download/b2/b2.elf">b2.elf</a>. Then choose it here. This browser remembers it, and it stays on your computer.</p>
@@ -173,7 +197,8 @@
       <div class="drop">
         <h2 id="h-library" tabindex="-1">Open your own project</h2>
         <p>From KiCad or Wokwi, with your finished program. Drop its folder anywhere on this page, or:</p>
-        <p class="row"><label class="b file go">Choose a folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
+        <p class="row"><label class="b file go">Choose a folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Choose files<input id="own" type="file" multiple accept=".simple,.kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
+        <p class="row"><button id="blank" class="b" type="button">Draw a new circuit</button></p>
         <p class="soft">Your files stay on this computer.</p>
         <p id="own-files" class="soft"></p>
         <details>

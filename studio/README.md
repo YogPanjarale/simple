@@ -52,6 +52,12 @@ serial line. Probes only listen: the solver notes the steps it takes anyway, so 
 with probes gives the same numbers as one without. The last 200,000 changes of each
 line are kept. The browser remembers the probes of each project.
 
+**Change the circuit** opens it for drawing, and **Draw a new circuit** in the start menu
+begins with an empty table. Click a part to place it or drag it to its place; dropped on
+a breadboard it is plugged in. Drag from pin to pin for a wire. R turns, Delete removes,
+the arrow keys move, Tab goes from part to part, Ctrl+Z takes back. Drawings stay in this
+browser, the last 30 of them; **Save as file** gives one to keep or to share.
+
 A finding says what is wrong, why, and what to do. Findings with one cause are shown
 as one, with a tag on each part. The value of a resistor or capacitor can be changed
 there or in the list of parts; the circuit then runs again from the start. The files
@@ -61,6 +67,39 @@ that were opened stay as they are.
 engine reports. `desk/session.js` knows what is open and what it does, `desk/page.js` shows it.
 `circuit.css` holds the look of the drawings for both pages. The font is Atkinson
 Hyperlegible Next; its licence lies beside it.
+
+## A circuit as text
+
+A drawing is saved as a `.simple` file, which can as well be written by hand:
+
+```
+circuit Fading LED
+parts
+  esp   ESP32-C3
+  r1    resistor 100 ohm
+  led1  LED red
+wires
+  esp.5 - r1.1 green
+  r1.2 - led1.A
+  led1.C - esp.GND
+tools
+  scope esp.5
+picture
+  esp  at 0 0
+```
+
+- **parts**: a name, the kind, its main value, and other settings as `key=value`.
+  `desk/catalog.js` lists the kinds. A type of a Wokwi diagram is understood too.
+- **wires**: two ends as `part.pin`, and a colour if wanted. `in` instead of `-` plugs a
+  pin into a hole of a breadboard: `led1.A in bb.8t.c`. Where several pins have one name,
+  such as `GND`, the first is taken.
+- **tools**: probes (`scope`) and a bus to read, such as `i2c sda=esp.7 scl=esp.6`.
+- **picture**: places (`at`), turns (`turn 90`) and the way of a wire (`via`). It never
+  changes the circuit, and what has no place gets one.
+- `#` begins a remark. Drawing the circuit and saving it again leaves remarks out.
+
+A mistake is named with its line and what may help. `desk/circuit-text.js` reads and
+writes the text, `desk/draft.js` holds what is drawn and takes back, `desk/draw.js` is the table.
 
 ## Your own KiCad board
 

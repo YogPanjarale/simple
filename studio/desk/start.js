@@ -2,7 +2,7 @@
 import { drawBench } from '../bench.js';
 import { PROJECTS } from '../projects.js';
 import { readDiagram } from '../wokwi.js';
-import { lookUp, withRecent } from './arrive.js';
+import { freeName, isDrawn, lookUp, withRecent } from './arrive.js';
 import { keepRecent, keptRecent } from './files.js';
 
 /** The examples that are shown with a picture, one of each kind. */
@@ -70,12 +70,44 @@ export function createStart({ $, make, session, body, before }) {
     for (const old of recent) {
       const example = PROJECTS.find(({ id }) => id === old.id);
       if (example) row($('recent'), example.name, 'example', () => choose(example));
-      else if (old.given) row($('recent'), old.name, `your files, as of ${day.format(old.when)}`, () => choose(old));
+      else if (old.given) {
+        const choice = row($('recent'), old.name, `${isDrawn(old) ? 'drawn here' : 'your files'}, as of ${day.format(old.when)}`, () => choose(old));
+        if (isDrawn(old)) gone(choice.parentElement, old);
+      }
     }
     $('no-recent').hidden = $('recent').childElementCount > 0;
-    $('forget').hidden = !$('no-recent').hidden;
+    $('forget').hidden = recent.every(isDrawn);
   }
-  $('forget').addEventListener('click', () => { recent = []; keepRecent(recent); list(); $('h-library').focus(); });
+  /** A drawing may be nowhere else: it goes only by its own button, pressed twice. */
+  function gone(item, old) {
+    const button = make('button', 'Delete', item);
+    button.type = 'button';
+    button.className = 'b gone';
+    button.setAttribute('aria-label', `Delete ${old.name}`);
+    let sure = false;
+    button.addEventListener('blur', () => { sure = false; button.textContent = 'Delete'; });
+    button.addEventListener('click', () => {
+      if (!sure) { sure = true; button.textContent = 'Really delete?'; button.setAttribute('aria-label', `Really delete ${old.name}?`); return; }
+      write(kept => kept.filter(({ id, name }) => id !== old.id || name !== old.name));
+      $('h-library').focus();
+    });
+  }
+  $('forget').addEventListener('click', () => { write(kept => kept.filter(isDrawn)); $('h-library').focus(); });
+
+  /** Changes the list as it is now: another window may have written to it. */
+  let writing = Promise.resolve();
+  function write(act) {
+    recent = act(recent);
+    list();
+    writing = writing.then(async () => {
+      const kept = await keptRecent();
+      if (!kept) return;
+      recent = act(kept);
+      await keepRecent(recent);
+      if (!panel.hidden) list();
+    });
+    return writing;
+  }
 
   // Drawn from the examples themselves, the first time the menu opens.
   async function pictures() {
@@ -120,14 +152,16 @@ export function createStart({ $, make, session, body, before }) {
         : found.length > MOST ? `Yes: ${found.length} names fit. The first ${MOST}:` : 'Yes:';
   });
 
-  const loading = keptRecent().then(kept => { recent = kept; if (!panel.hidden) list(); });
+  const loading = keptRecent().then(kept => { recent = kept ?? []; if (!panel.hidden) list(); });
   return {
     open, shut,
-    /** Remembers what was opened. */
-    async opened(project) {
+    /** Remembers what was opened. `was` is the name that a drawing had until now. */
+    async opened(project, was = null) {
       await loading;
-      recent = withRecent(recent, project, Date.now());
-      keepRecent(recent);
+      const when = Date.now();
+      return write(kept => withRecent(was === null ? kept : kept.filter(({ id, name }) => id !== 'own' || name !== was), project, when));
     },
+    /** A name that no other project of the person has. */
+    async free(name) { await loading; return freeName(recent, name); },
   };
 }

@@ -31,7 +31,17 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     remember(KEPT, JSON.stringify(Object.fromEntries([...Object.entries(others).slice(-19), [id(), { probes, kit, span, trigger, bus }]])));
   }
 
-  function opened(names) {
+  /** The probes and the bus as a circuit file names them. */
+  function tools() {
+    const wires = now.diagram?.wires ?? [], ends = [...Object.keys(now.describe?.imported?.nets ?? {}), ...wires.flatMap(({ from, to }) => [from, to])].filter(end => !end.startsWith('$'));
+    const endOf = net => (net ? ends.find(end => netAt(end) === net) : null), pins = probes.map(({ net }) => endOf(net)).filter(Boolean);
+    const lines = Object.fromEntries(Object.entries(bus.lines).map(([line, net]) => [line, endOf(net)]).filter(([, end]) => end));
+    const used = kit === 'bus' && Object.keys(lines).length > 0;
+    return [...(pins.length ? [{ tool: 'scope', pins }] : []), ...(used ? [{ tool: bus.kind, lines: { ...lines, ...(bus.baud && { baud: bus.baud }), ...(bus.mode && { mode: bus.mode }) } }] : [])];
+  }
+
+  /** `tools` are those that a circuit file asks for. */
+  function opened(names, tools = []) {
     nets = netList(now.describe, names, now.diagram ? now.describe.imported.nets : null);
     netAt = now.diagram ? endNets(now.diagram, now.describe.imported.nets) : () => null;
     for (const item of svg.querySelectorAll('[data-end]')) {
@@ -40,6 +50,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     }
     const kept = all()[id()] ?? {}, known = net => nets.some(entry => entry.net === net);
     probes = (kept.probes ?? []).filter(({ net }) => known(net));
+    if (!kept.probes) for (const { tool, pins = [] } of tools) if (tool === 'scope') for (const pin of pins) { const net = netAt(pin); if (net && !probes.some(probe => probe.net === net)) probes.push({ net, drawn: probes.length < LINES }); }
     colours = new Map();
     probes.forEach(({ net }) => colour(net));
     kit = kept.kit ?? 'scope';
@@ -47,6 +58,8 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     trigger = kept.trigger ?? '';
     const kind = BUSES[kept.bus?.kind] ? kept.bus.kind : 'i2c';
     bus = { kind, baud: kept.bus?.baud, mode: kept.bus?.mode, lines: guess(kind, nets) };
+    const asked = !kept.bus && tools.find(({ tool }) => BUSES[tool]);
+    if (asked) bus = { kind: asked.tool, baud: asked.lines.baud, mode: asked.lines.mode, lines: Object.fromEntries(BUSES[asked.tool].map(([line]) => [line, asked.lines[line] ? netAt(asked.lines[line]) ?? '' : ''])) };
     for (const [line, net] of Object.entries(kept.bus?.lines ?? {})) if (!net || known(net)) bus.lines[line] = net;
     $('span').value = span;
     $('put-at').replaceChildren(new Option('or choose here', ''), ...nets.map(({ net, name, also }) => new Option(also ? `${name} (${also})` : name, net)));
@@ -361,5 +374,5 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
   }
 
   addEventListener('resize', () => { if (visible()) draw(); });
-  return { opened, cleared, changed, mark, shown: () => { if (now.running || !picture) show(); }, show: () => { mark(); if (!visible()) stop(); show(); } };
+  return { opened, tools, cleared, changed, mark, shown: () => { if (now.running || !picture) show(); }, show: () => { mark(); if (!visible()) stop(); show(); } };
 }

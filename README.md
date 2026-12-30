@@ -96,7 +96,7 @@ These are 1171 tests. Those that need a file which may not be passed on say so a
   one above at about a tenth of it.
 - **Sound.** A speaker plays its real sound when the board keeps up with real time. A slower board, such
   as one with an amplifier, is heard as one plain tone for each speaker.
-- **Drawing a circuit.** Boards come from KiCad or Wokwi; the Studio opens them and does not edit.
+- **Changing a KiCad board.** Circuits can be drawn in the Studio; boards from KiCad are opened, and only their values change.
 - **Compiling.** Bring the compiled program along.
 
 ## Looking for your opinion

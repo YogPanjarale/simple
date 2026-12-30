@@ -317,6 +317,61 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple #suggest { position: absolute; left: 16px; bottom: 70px; z-index: 4; max-width: 330px; }
 @media (max-width: 1040px) and (min-width: 761px) { .simple #slow { display: none; } .advanced #hint { visibility: hidden; } }
 
+/* Drawing */
+#recent li:has(.gone) { display: flex; align-items: center; gap: 6px; }
+#recent li:has(.gone) > button:first-child { flex: 1; min-width: 0; }
+#recent .gone { flex: none; width: auto; }
+#table { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+#table > * { pointer-events: auto; }
+#table .bar { position: absolute; left: 306px; right: 12px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+#table .bar .go { margin-left: auto; }
+#d-says { position: absolute; left: 306px; top: 50px; padding: 2px 6px; pointer-events: none; background: color-mix(in srgb, var(--desk) 80%, transparent); }
+.drawer { position: absolute; left: 10px; top: 10px; bottom: 10px; width: 284px; display: flex; flex-direction: column; background: var(--face); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 8px 26px #0003; overflow: hidden; }
+.drawer .kinds { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.drawer .kinds .b { flex: 1; }
+.drawer h3 { font-size: 14px; }
+#d-one { flex: none; display: grid; gap: 6px; max-height: 50%; overflow: auto; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); }
+#d-one label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 6px; }
+#d-one input, #d-one select, #d-find { width: 100%; height: 32px; padding: 0 8px; background: var(--face); border: 1px solid var(--edge); border-radius: 6px; }
+#d-one details[open] { display: grid; gap: 6px; padding: 0; }
+#d-one details label { margin-top: 6px; }
+#d-one details .b { margin-top: 6px; }
+.colours { display: flex; flex-wrap: wrap; gap: 6px; }
+.colours button { width: 26px; height: 26px; border: 2px solid var(--edge); border-radius: 50%; }
+.colours [aria-pressed=true] { outline: 3px solid var(--act); outline-offset: 1px; }
+#d-list, #d-write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#d-find { flex: none; width: auto; margin: 8px 10px; }
+#d-choices { flex: 1; overflow: auto; padding: 0 10px 12px; }
+#d-choices h3 { position: sticky; top: 0; z-index: 1; padding: 6px 0; background: var(--face); }
+#d-choices ul { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#d-choices button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; height: 100%; padding: 6px 4px; font-size: 13px; line-height: 1.25; background: none; border: 1px solid var(--line); border-radius: 6px; touch-action: pan-y; cursor: grab; }
+#d-choices button:hover { border-color: var(--act); }
+#d-choices .look { display: block; width: 100%; height: 52px; background: var(--desk); border-radius: 4px; pointer-events: none; }
+#d-choices .picture.bench { display: block; width: 100%; height: 100%; background: none; }
+#d-area { flex: 1; width: 100%; padding: 10px; resize: none; font: 13px/1.5 var(--mono); color: inherit; background: var(--face); border: 0; }
+.as-text .drawer { width: 420px; }
+.as-text #table .bar, .as-text #d-says { left: 442px; }
+#d-wrong { flex: none; max-height: 40%; overflow: auto; }
+#d-wrong li { padding: 6px 10px; color: var(--bad); border-top: 1px solid var(--line); }
+#circuit .spot { fill: #fff9; stroke: #1b1b1b; stroke-width: .8; cursor: crosshair; }
+#circuit .spot:hover { fill: var(--brass); }
+#circuit .rubber { fill: none; stroke: var(--brass); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
+#circuit.table [data-part], #circuit.table [data-board] { cursor: move; }
+#circuit.table .lead { cursor: pointer; pointer-events: auto; }
+#circuit.table .chosen .edge { stroke: var(--brass); stroke-width: 8; opacity: 1; }
+.carrying, .carrying * { cursor: grabbing !important; }
+.drawing #say, .drawing #hint, .drawing #tip, .drawing #changed, .drawing #placing, .drawing #count, .drawing #openers, .drawing #draw, .drawing #side, .drawing #trouble, .drawing #needs, .drawing #suggest, .drawing #p-measure, .drawing #p-serial, .drawing #restart, .drawing .times, .drawing #search { display: none !important; }
+.drawing.simple #circuit { transition: none; inset: 84px 16px 90px 306px; width: calc(100% - 322px); height: calc(100% - 174px); }
+.drawing.simple.as-text #circuit { left: 442px; width: calc(100% - 458px); }
+.drawing.simple #tools { left: 306px; }
+.drawing.simple.as-text #tools { left: 442px; }
+
+.drawing.advanced main { display: block; padding: 0; }
+.drawing.advanced :is(#side, #tabs, #dock) { display: none; }
+.drawing.advanced #stage { position: absolute; inset: 0; display: block; }
+.drawing.advanced #circuit { position: absolute; inset: 84px 16px 60px 306px; width: calc(100% - 322px); height: calc(100% - 144px); border: 0; }
+.drawing.advanced #tools { position: absolute; left: 306px; bottom: 10px; }
+
 /* A phone: the circuit on top, Run under the thumb */
 @media (max-width: 760px) {
   .b, .zoom .b, #count, #tabs button, .x, #find, #board-bar select, #board-bar input, #parts button, #serial form input { height: 44px; min-width: 44px; }
@@ -342,8 +397,17 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .simple #side { left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; max-height: 52%; }
   .simple.with-serial #p-serial { left: 8px; right: 8px; bottom: 60px; width: auto; max-height: 52%; }
   .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit { width: calc(100% - 16px); height: calc(48% - 84px); }
+  .drawer, .as-text .drawer { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 46%; }
+  #table .bar, .as-text #table .bar { left: 8px; right: 8px; top: 8px; }
+  #table .bar { gap: 4px; }
+  #table .bar .b { padding: 0 9px; }
+  #table .wide { display: none; }
+  #d-says, .as-text #d-says { left: 8px; top: 56px; }
+  #d-choices ul { grid-template-columns: 1fr 1fr 1fr; }
+  .drawing #tools { display: none; }
   .simple.with-measure #p-measure { left: 8px; right: 8px; bottom: 60px; height: 56%; overflow: auto; }
   .simple.with-measure #circuit { height: calc(44% - 146px); }
+  .drawing.simple #circuit, .drawing.simple.as-text #circuit { inset: 104px 8px auto; width: calc(100% - 16px); height: calc(54% - 118px); }
   .kit { gap: 6px 10px; padding: 6px 8px; }
   .bench-top { flex-direction: column-reverse; }
   .bench-top { flex: 1 0 auto; }

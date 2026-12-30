@@ -18,6 +18,7 @@ export function drawBench(svg, diagram, act) {
 
   for (const board of boards) {
     const g = place(board), all = holes(board.type);
+    g.setAttribute('data-board', board.id);
     breadboard(g, board.size, all, board.columns, hole(board.type, '1t.a'));
   }
   // Large boards first: small parts and wires lie on top of them.
@@ -55,7 +56,7 @@ export function drawBench(svg, diagram, act) {
   }
   for (const wire of wires) {
     const d = wire.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join('');
-    const g = draw('g', { class: 'lead', 'data-end': wire.end }, svg);
+    const g = draw('g', { class: 'lead', 'data-end': wire.end, 'data-wire': wire.n }, svg);
     draw('path', { class: 'edge', d }, g);
     draw('path', { d, stroke: wire.color }, g);
     for (const [x, y] of [wire.points[0], wire.points.at(-1)]) draw('circle', { cx: x, cy: y, r: 1.9, fill: wire.color }, g);
