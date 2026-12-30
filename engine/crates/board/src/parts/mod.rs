@@ -6,6 +6,7 @@ mod bh1750;
 mod bipolar;
 mod bmp280;
 mod breakout;
+mod buffers;
 mod charge;
 mod contacts;
 mod converters;
@@ -49,6 +50,7 @@ mod terminal;
 mod tm1637;
 mod tmc2209;
 mod transceiver;
+mod translators;
 
 use crate::design::Part;
 use crate::device::Device;
@@ -338,6 +340,8 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| converters::make(spec, part))
         .or_else(|| bmp280::make(spec, part))
         .or_else(|| hc165::make(spec, part))
+        .or_else(|| buffers::make(spec, part))
+        .or_else(|| translators::make(spec, part))
         .or_else(|| sensor::make(spec, part))
         .or_else(|| logic::make(spec, part))
         .or_else(|| tm1637::make(spec, part))

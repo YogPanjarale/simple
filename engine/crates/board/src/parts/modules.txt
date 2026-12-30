@@ -187,3 +187,29 @@ module ULN2003-Driver-Module | *ULN2003*MODULE* *ULN2003*BOARD* *ULN2003*DRIVER*
   part D3 Device:LED red A=LC K=OUT3
   part R4 Device:R 1k 1=5V 2=LD
   part D4 Device:LED red A=LD K=OUT4
+
+module Level-Shifter-BSS138 | *LEVEL*SHIFT*BSS138* *BSS138*LEVEL* *LOGIC*LEVEL*CONVERTER* f:*Level*Shifter*BSS138* | the four channel module of Philips application note AN10441: a BSS138 and 10 kohm on each side of each channel. Order of the pads assumed
+  net HV = HV
+  net LV = LV
+  net GND = GND
+  net HV1 = HV1
+  net HV2 = HV2
+  net HV3 = HV3
+  net HV4 = HV4
+  net LV1 = LV1
+  net LV2 = LV2
+  net LV3 = LV3
+  net LV4 = LV4
+  pads 1=LV1 2=LV2 3=LV 4=GND 5=LV3 6=LV4 7=HV1 8=HV2 9=HV 10=GND 11=HV3 12=HV4
+  part Q1 Transistor_FET:BSS138 BSS138 G=LV S=LV1 D=HV1
+  part RL1 Device:R 10k 1=LV 2=LV1
+  part RH1 Device:R 10k 1=HV 2=HV1
+  part Q2 Transistor_FET:BSS138 BSS138 G=LV S=LV2 D=HV2
+  part RL2 Device:R 10k 1=LV 2=LV2
+  part RH2 Device:R 10k 1=HV 2=HV2
+  part Q3 Transistor_FET:BSS138 BSS138 G=LV S=LV3 D=HV3
+  part RL3 Device:R 10k 1=LV 2=LV3
+  part RH3 Device:R 10k 1=HV 2=HV3
+  part Q4 Transistor_FET:BSS138 BSS138 G=LV S=LV4 D=HV4
+  part RL4 Device:R 10k 1=LV 2=LV4
+  part RH4 Device:R 10k 1=HV 2=HV4
