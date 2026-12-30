@@ -6,8 +6,9 @@ import { PROJECTS } from '../projects.js';
 import { addSlider, controlsOf } from '../sliders.js';
 import { createSound, tones } from '../sound.js';
 import { coverageText, playText, stepStates, stepText } from '../steps.js';
-import { cause, findingText, gaps, rgbToRgba, serialShown, timeText } from '../view.js';
+import { findingText, gaps, rgbToRgba, serialShown, timeText } from '../view.js';
 import { drawBoxes } from './boxes.js';
+import { changeable, gather, valueOf, valueText } from './findings.js';
 import { keepRom, keptRom, read, remember, remembered, walk } from './files.js';
 import { createSession } from './session.js';
 import { called, doing, sentence, suggestion } from './words.js';
@@ -32,7 +33,7 @@ let back = false, factor = 1, suggested = false;
 /** Pictures of the displays, for when the board is turned over. */
 let pictures = new Map();
 const boards = { base: null, piece: null };
-const findings = new Map(), causes = new Map(), rows = new Map(), canvases = new Map(), serials = new Map();
+const findings = new Map(), notes = new Set(), rows = new Map(), canvases = new Map(), serials = new Map();
 /** Serial boxes in which the reader has scrolled up. */
 const left = new WeakSet();
 
@@ -44,7 +45,7 @@ const { now, act } = session;
 
 function cleared() {
   sound.clear();
-  for (const map of [findings, causes, rows, canvases, serials, pictures]) map.clear();
+  for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
   for (const id of ['findings', 'notes', 'parts', 'names', 'sensors', 'displays', 'serial', 'steps']) $(id).replaceChildren();
   for (const id of ['sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow']) $(id).hidden = true;
   for (const id of ['no-serial', 'no-play', 'no-notes', 'no-findings']) $(id).hidden = false;
@@ -121,7 +122,7 @@ function opened() {
     drawing();
     $('board-text').textContent = describe.imported.board;
     $('text-box').hidden = false;
-    for (const words of describe.imported.missing) finding(words, { severity: 'Warning', text: `${words} cannot be simulated yet and does nothing here.`, where: '' });
+    for (const words of describe.imported.missing) add({ key: words, severity: 'Warning', title: `${words} is not known`, text: 'It cannot be simulated yet and does nothing here.' });
     for (const words of describe.imported.notes) note(words);
   } else {
     controls();
@@ -134,8 +135,8 @@ function opened() {
       $('supply-net').value = supply?.net ?? '';
       $('supply-volts').value = supply?.volts ?? 5;
       $('supply-volts').disabled = !supply;
-      if (chips.length && !settings?.firmware) finding('program', { severity: 'Warning', text: `${chips.join(', ')} has no program yet. Add the finished .bin, .elf or .uf2 file.`, where: '' });
-      if (line) finding('cut', { severity: 'Warning', text: `The board file ends early: from line ${line} on it was not read.`, where: '' });
+      if (chips.length && !settings?.firmware) add({ key: 'program', severity: 'Warning', title: `${chips.join(', ')} has no program yet`, text: 'So nothing on the board is switched on by it.', advice: 'Add the finished .bin, .elf or .uf2 file: drop it on this page.' });
+      if (line) add({ key: 'cut', severity: 'Warning', title: 'The board file ends early', text: `From line ${line} on it was not read.`, advice: 'Save it again in KiCad and open it again.' });
     } else {
       const show = drawBoxes(svg, describe, view.parts, act);
       update = () => { show(now.view.parts); sliders(); };
@@ -162,7 +163,7 @@ function table() {
     const row = make('tr', '', $('parts'));
     const button = make('button', id, make('th', '', row));
     button.type = 'button';
-    button.addEventListener('click', () => find(id));
+    button.addEventListener('click', () => { find(id); edit(part, id, row); });
     make('td', called(part), row);
     rows.set(part.id, { row, id, cell: make('td', part.status === 'not simulated' ? 'not simulated' : '', row) });
     make('option', '', $('names')).value = id;
@@ -171,20 +172,117 @@ function table() {
 
 /* What it does */
 
-function finding(key, { severity, text, where }) {
-  let item = findings.get(key);
-  if (!item) findings.set(key, item = make('li', '', $('findings')));
-  item.className = severity;
+/** A finding that the page itself makes. */
+function add(entry) {
+  const full = { parts: [], advice: '', ...entry };
+  findings.set(full.key, full);
+  show(full);
+}
+
+/** What an engine's name is for the person, and what a net is. */
+function about(volts) {
+  const names = given(), name = id => names.get(id) ?? id;
+  const wire = net => {
+    // The nets of a diagram are called after one of the pins on them.
+    const part = now.diagram && [...names.keys()].find(id => net.startsWith(`${id}-`));
+    return part ? `the wire at ${name(part)}, pin ${net.slice(part.length + 1)}` : net;
+  };
+  return { parts: now.describe.parts, states: now.view.parts, volts, name, wire };
+}
+
+const items = new WeakMap();
+function show(entry) {
+  const names = given(), called = entry.parts.map(id => names.get(id) ?? id);
+  let item = items.get(entry);
+  if (!item) items.set(entry, item = make('li', '', $('findings')));
+  item.className = entry.severity;
   item.replaceChildren();
-  make('b', severity, item);
-  make('span', text, item);
-  if (where) make('small', where, item);
+  item.tabIndex = -1;
+  make('small', entry.severity, item);
+  make('b', entry.title, item);
+  make('span', entry.text, item);
+  if (called.length > 1) make('span', ` The same for ${called.slice(1).join(', ')}.`, item);
+  if (entry.advice) make('p', entry.advice, item);
+  const part = entry.fix && now.describe.parts.find(({ id }) => id === entry.fix.part);
+  if (part) valueForm(part, names.get(part.id) ?? part.id, entry.fix.value, item);
+  const foot = make('small', '', item);
+  for (const id of called.slice(0, 6)) {
+    const button = make('button', `Show ${id}`, foot);
+    button.type = 'button';
+    button.className = 'link';
+    button.addEventListener('click', () => find(id));
+  }
+  if (entry.t) make('span', `first at ${entry.t.toFixed(3)} s`, foot);
   $('no-findings').hidden = true;
 }
 
+/** Another value for a part, and the circuit runs again with it. */
+function valueForm(part, id, value, parent) {
+  const form = make('form', '', parent), label = make('label', `${id} `, form), input = make('input', '', label);
+  form.className = 'value';
+  input.value = value;
+  input.size = 7;
+  input.autocomplete = 'off';
+  if (part.kind === 'resistor') label.append(' ohm');
+  const wrong = make('span', '', form), button = document.createElement('button');
+  button.className = 'b';
+  button.textContent = 'Set and run again';
+  form.insertBefore(button, wrong);
+  wrong.className = 'wrong';
+  wrong.setAttribute('role', 'alert');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const wanted = valueOf(part.kind, input.value);
+    if (wanted === null) { wrong.textContent = part.kind === 'resistor' ? 'Write it like 220, 4.7k or 1M.' : 'Write it like 100n or 10u.'; return; }
+    session.change(id, wanted);
+    $('go').focus();
+  });
+  return input;
+}
+
+/** The value of the chosen part, below its row. */
+function edit(part, id, row) {
+  const open = row.nextElementSibling?.classList.contains('edit');
+  $('parts').querySelector('.edit')?.remove();
+  if (open || !changeable(part)) return;
+  const line = document.createElement('tr');
+  line.className = 'edit';
+  row.after(line);
+  const cell = make('td', '', line);
+  cell.colSpan = 3;
+  valueForm(part, id, part.value, cell).select();
+}
+
+/** A tag on each part that has a finding. */
+function mark() {
+  for (const old of svg.querySelectorAll('.tag')) old.remove();
+  if (!boards.base) return;
+  const names = given(), size = boards.base.w / (phone.matches ? 16 : 34), tagged = new Map();
+  for (const entry of findings.values()) for (const id of entry.parts) if (!tagged.has(id) || entry.severity === 'Error') tagged.set(id, entry);
+  for (const [id, entry] of tagged) {
+    const item = drawn(names.get(id) ?? id);
+    if (!item) continue;
+    const { x, y, w } = boxOf(item);
+    const tag = shape('g', { class: `tag ${entry.severity}`, transform: `translate(${x + w} ${y}) scale(${size / 20})` });
+    shape('circle', { r: 14, class: 'touch' }, tag);
+    shape('path', { d: entry.severity === 'Error' ? 'M-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0' : 'M0 -10L11 9H-11Z' }, tag);
+    shape('text', { y: entry.severity === 'Error' ? 5 : 7 }, tag).textContent = '!';
+    // The list has the same with keys; here it is for the pointer.
+    tag.addEventListener('click', () => open(entry));
+  }
+}
+function open(entry) {
+  if (phone.matches || body.classList.contains('simple')) Object.keys(openers).forEach(shut);
+  if (body.classList.contains('advanced')) { if (phone.matches) tab('findings'); } else card('findings', true);
+  const item = items.get(entry);
+  item.focus();
+  item.scrollIntoView({ block: 'nearest' });
+}
+
 function note(text) {
-  if (findings.has(text)) return;
-  findings.set(text, make('li', text, $('notes')));
+  if (notes.has(text)) return;
+  notes.add(text);
+  make('li', text, $('notes'));
   $('no-notes').hidden = true;
 }
 
@@ -279,15 +377,11 @@ function shown({ snapshot, screens, sounds, pace }, waiting) {
   }
   serial(snapshot.serial ?? [], waiting);
   for (const found of snapshot.findings ?? []) {
-    const words = findingText(found);
-    if (words.severity === 'Note') { note([words.text, words.where].filter(Boolean).join(' ')); continue; }
-    // Findings with one cause are shown as one.
-    const { key, named } = cause(found, now.view.parts);
-    const group = causes.get(key) ?? { words, named: new Set(named), more: new Set() };
-    causes.set(key, group);
-    for (const part of named) if (!group.named.has(part)) group.more.add(part);
-    finding(key, { ...group.words, where: [group.words.where, group.more.size ? `the same for ${[...group.more].join(', ')}` : ''].filter(Boolean).join('; ') });
+    const { severity, text } = findingText(found);
+    if (severity === 'Note') note(`${found.part ? `${found.part}: ` : ''}${text}`);
+    else show(gather(findings, found, about(snapshot.volts ?? {})));
   }
+  if (snapshot.findings?.some(({ severity }) => severity !== 'note')) mark();
   for (const words of snapshot.notes ?? []) note(words);
   if (snapshot.play) played(snapshot.play);
   const times = timeText(now.view.t, pace);
@@ -302,6 +396,12 @@ function changed() {
   svg.classList.toggle('running', now.running);
   const { project } = now;
   say('name', project?.name ?? 'Projects');
+  const [[id, change] = []] = [...project?.changes ?? []].slice(-1);
+  $('changed').hidden = !change;
+  if (change) {
+    const kind = /^[\d.]+$/.test(change.value) ? 'resistor' : '';
+    say('changed-text', `${id} is now ${valueText({ kind, value: change.value })}, it was ${valueText({ kind, value: change.was })}. Your file stays as it is.`);
+  }
   $('go').textContent = now.running ? 'Pause' : 'Run';
   $('go').disabled = !now.open;
   $('restart').disabled = !session.canRestart();
@@ -315,10 +415,10 @@ function changed() {
 
 /** The sentence, the count and the advice about the other view. */
 function words() {
-  const errors = $('findings').querySelectorAll('.Error').length, warnings = $('findings').querySelectorAll('.Warning').length, all = errors + warnings;
+  const all = findings.size, errors = [...findings.values()].filter(({ severity }) => severity === 'Error').length, warnings = all - errors;
   const problem = now.problem && ($('rom').hidden ? 'This did not work.' : 'One file is missing.');
   say('say', sentence({ ...now, problem, t: now.view.t, errors, warnings }));
-  say('hint', now.view.t || now.problem ? '' : now.project?.hint ?? '');
+  say('hint', now.view.t || now.problem || now.project?.changes?.size ? '' : now.project?.hint ?? '');
   if (now.view.t && !all) say('no-findings', 'No mistakes so far. Checked: currents, voltages, levels and supplies.');
   else if (!all) say('no-findings', 'Nothing checked yet. Press Run.');
   $('count').hidden = !all;
@@ -349,9 +449,21 @@ function pointOf(event) {
   return { x: at.x, y: at.y };
 }
 
+const drawn = name => [...svg.querySelectorAll('[data-part]')].find(part => part.dataset.part.toLowerCase() === name.trim().toLowerCase());
+/** Where a part is in the drawing. It may be turned over: the screen knows. */
+function boxOf(item) {
+  const edge = item.getBoundingClientRect(), a = pointOf({ clientX: edge.left, clientY: edge.top }), b = pointOf({ clientX: edge.right, clientY: edge.bottom });
+  return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+}
+function shape(name, facts, parent = svg) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(facts)) element.setAttribute(key, value);
+  parent.append(element);
+  return element;
+}
+
 function find(name) {
-  const wanted = name.trim().toLowerCase();
-  const item = [...svg.querySelectorAll('[data-part]')].find(part => part.dataset.part.toLowerCase() === wanted);
+  const wanted = name.trim().toLowerCase(), item = drawn(name);
   svg.querySelector('.ring')?.remove();
   for (const { row, id } of rows.values()) row.classList.toggle('on', id.toLowerCase() === wanted);
   if (!item) {
@@ -359,12 +471,8 @@ function find(name) {
     return;
   }
   say('lost', '');
-  // The drawing may be turned over: ask the screen where the part is.
-  const shape = item.getBoundingClientRect(), a = pointOf({ clientX: shape.left, clientY: shape.top }), b = pointOf({ clientX: shape.right, clientY: shape.bottom });
-  const box = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
-  const ring = document.createElementNS('http://www.w3.org/2000/svg', 'rect'), room = Math.max(box.w, box.h) * 0.12;
-  for (const [key, value] of Object.entries({ class: 'ring', x: box.x - room, y: box.y - room, width: box.w + 2 * room, height: box.h + 2 * room, rx: room })) ring.setAttribute(key, value);
-  svg.append(ring);
+  const box = boxOf(item), room = Math.max(box.w, box.h) * 0.12;
+  shape('rect', { class: 'ring', x: box.x - room, y: box.y - room, width: box.w + 2 * room, height: box.h + 2 * room, rx: room });
   if (box.w < boards.piece.w / 12 || box.x < boards.piece.x || box.y < boards.piece.y || box.x + box.w > boards.piece.x + boards.piece.w || box.y + box.h > boards.piece.y + boards.piece.h) look(around(boards.base, box));
 }
 
@@ -499,6 +607,11 @@ phone.addEventListener('change', fold);
 
 $('go').addEventListener('click', () => { if (now.running) session.pause(); else { sound.allow(); session.run(); } });
 $('restart').addEventListener('click', () => session.restart());
+$('undo').addEventListener('click', () => {
+  const [id, { was }] = [...now.project.changes].at(-1);
+  session.change(id, was);
+  $('go').focus();
+});
 $('play').addEventListener('click', () => { sound.allow(); session.restart(true); });
 $('sound').addEventListener('click', () => {
   const on = $('sound').textContent === 'Sound off';
@@ -511,6 +624,7 @@ $('turn').addEventListener('click', () => {
   const { piece } = boards;
   board();
   look(piece);
+  mark();
 });
 for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change', () => session.power($('supply-net').value, Number($('supply-volts').value)));
 

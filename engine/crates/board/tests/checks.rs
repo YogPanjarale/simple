@@ -51,6 +51,32 @@ fn led_over_current_and_corrected_resistor() {
     let bad = "V1 5V Symbol=Simulation_SPICE:VDC: 1=5V 2=GND\nR1 10: 5V A\nD1 LED Color=red: A=A K=GND";
     let good = "V1 5V Symbol=Simulation_SPICE:VDC: 1=5V 2=GND\nR1 220: 5V A\nD1 LED Color=red: A=A K=GND";
     twins(&["over-current"], bad, good, &[], 0.1);
+
+    // The page repairs it from these facts.
+    let finding = &run(bad, &[], 0.1).board.findings[0];
+    let measured = finding.measured.as_ref().unwrap();
+    assert_eq!((finding.part.as_deref(), measured.unit), (Some("D1"), "A"));
+    let rest = 5.0 - measured.across.unwrap();
+    assert!((measured.value - rest / 10.0).abs() < 1e-3, "{measured:?}");
+    assert!(measured.value > measured.limit && measured.limit > 0.0);
+}
+
+#[test]
+fn a_value_in_the_project_file_replaces_that_of_the_board() {
+    let board = "V1 5V Symbol=Simulation_SPICE:VDC: 1=5V 2=GND\nR1 10: 5V A\nD1 LED Color=red: A=A K=GND";
+    let mut side = Sidecar::default();
+    side.parts
+        .insert("R1".into(), BTreeMap::from([("value".into(), "220".into())]));
+    let mut session = Session::new(Design::from_text(board).unwrap(), &side, registry()).unwrap();
+    session.run(0.1).unwrap();
+    assert!(codes(&session).is_empty());
+    let parts = session.describe();
+    let part = parts["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|part| part["id"] == "R1");
+    assert_eq!(part.unwrap()["value"], "220");
 }
 
 #[test]

@@ -172,7 +172,7 @@ impl Engine {
             findings.retain(|finding| finding["code"] != "console");
             // A chip with several supply pins reports each of them in the same words.
             let mut seen = HashSet::new();
-            findings.retain(|finding| seen.insert(finding["message"].to_string()));
+            findings.retain(|finding| seen.insert(format!("{} {}", finding["part"], finding["message"])));
             for finding in findings {
                 finding["id"] = json!(self.next_finding);
                 self.next_finding += 1;

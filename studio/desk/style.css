@@ -110,12 +110,25 @@ main { flex: 1; min-height: 0; position: relative; }
 #findings .Error { order: -1; }
 #findings .Error::before { content: '✕' / ''; background: var(--bad); border-radius: 50%; }
 #findings .Warning::before { content: '!' / ''; background: var(--warn); clip-path: polygon(50% 0, 100% 100%, 0 100%); line-height: 22px; }
-#findings b { display: block; }
-#findings .Error b { color: var(--bad); }
-#findings .Warning b { color: var(--warn); }
-#findings small { display: block; margin-top: 3px; font-size: 13px; color: var(--soft); }
+#findings b { display: block; font-size: 16px; line-height: 1.3; }
+#findings p { margin-top: 6px; font-weight: 700; }
+#findings small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 4px; font-size: 13px; color: var(--soft); }
+#findings small:first-child { margin: 0; font-weight: 700; }
+#findings .Error small:first-child { color: var(--bad); }
+#findings .Warning small:first-child { color: var(--warn); }
+.value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 4px; }
+.value input { height: 34px; padding: 0 8px; background: var(--face); border: 1px solid var(--edge); border-radius: 6px; }
+.value .wrong { flex-basis: 100%; color: var(--bad); }
+.value .wrong:empty { display: none; }
+#parts .edit td { padding: 2px 12px 8px; text-align: left; }
+#changed { color: var(--soft); }
+.tag { cursor: pointer; }
+.tag path { fill: var(--warn); stroke: #fff; stroke-width: 2; paint-order: stroke; }
+.tag.Error path { fill: var(--bad); }
+#circuit .tag text { fill: light-dark(#fff, #10181c); font: 700 14px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+.tag .touch { fill: transparent; }
 #parts th { padding: 0; text-align: left; }
-#parts button { width: 100%; min-height: 30px; padding: 4px 8px 4px 12px; text-align: left; font-weight: 700; background: none; border: 0; }
+#parts th button { width: 100%; min-height: 30px; padding: 4px 8px 4px 12px; text-align: left; font-weight: 700; background: none; border: 0; }
 #parts td { padding: 4px 12px 4px 0; overflow-wrap: anywhere; }
 #parts td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #parts tr { border-bottom: 1px solid var(--line); }
@@ -159,6 +172,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .advanced #stage, .advanced #dock, .advanced #side { background-color: var(--face); border: 1px solid var(--line); }
 .advanced #stage { display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
 .advanced #say { padding: 9px 12px; }
+.advanced #changed { padding: 9px 0; }
 .advanced #hint { padding: 9px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .advanced #tools { padding: 4px 6px; }
 .advanced #circuit { grid-column: 1 / -1; width: 100%; height: 100%; padding: 10px; background: var(--desk); border-top: 1px solid var(--line); }
@@ -183,7 +197,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple #count:not([hidden]) + .view { margin-left: 0; }
 .simple #stage { position: absolute; inset: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
 .simple #say { position: absolute; left: 16px; top: 12px; z-index: 2; font-size: 19px; }
-.simple #hint { position: absolute; left: 16px; top: 40px; z-index: 2; }
+.simple #hint, .simple #changed { position: absolute; left: 16px; top: 40px; z-index: 2; }
 .simple #circuit { position: absolute; inset: 70px 24px 90px; width: calc(100% - 48px); height: calc(100% - 160px); transition: width .18s; }
 .simple #tools { position: absolute; left: 16px; bottom: 18px; z-index: 3; }
 .simple .zoom .b, .simple #openers .b, .simple #board-bar > * { height: 40px; }
@@ -223,7 +237,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   #slow { display: none; }
   main { margin-bottom: 66px; }
   .simple #say { left: 12px; top: 10px; font-size: 17px; }
-  .simple #hint { left: 12px; right: 12px; top: 34px; }
+  .simple #hint, .simple #changed { left: 12px; right: 12px; top: 34px; }
   .simple #circuit { inset: 78px 8px 62px; width: calc(100% - 16px); height: calc(100% - 140px); }
   .simple #tools { left: 8px; bottom: 8px; }
   .simple #tools { flex-direction: column-reverse; align-items: flex-start; }
@@ -237,6 +251,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .advanced #stage { flex: 0 0 44%; display: flex; flex-direction: column; border-width: 0 0 1px; }
   .advanced #say { padding: 6px 12px 2px; }
   .advanced #hint, #lost { display: none; }
+  .advanced #changed { padding: 0 12px 4px; }
   .advanced #tools { flex-wrap: wrap; padding: 2px 8px; }
   .advanced #search { flex: 1; }
   .advanced #find { width: 100%; }

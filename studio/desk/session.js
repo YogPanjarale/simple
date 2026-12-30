@@ -1,5 +1,6 @@
 // What is open and what it does, without a word about how it looks. The page listens through `on`.
 import { createEngine } from '../engine.js';
+import { withBoardValue, withDiagramValue } from './findings.js';
 import { missing } from '../projects.js';
 import { supplyOf, withSupply } from '../pcb.js';
 import { applySnapshot, createView } from '../view.js';
@@ -26,7 +27,9 @@ export function createSession(worker, on, fetchFile = load) {
     view: createView(), describe: { parts: [] }, project: null, diagram: null, rom: null, given: [],
     opening: false, open: false, running: false, problem: '', fatal: false,
   };
-  let loaded = null, playNext = false;
+  let loaded = null, next = '';
+  /** All files of the project, also those that the engine does not need. */
+  let whole = [];
 
   function clear() {
     Object.assign(now, { view: createView(), describe: { parts: [] }, open: false, running: false, problem: '', fatal: false });
@@ -45,11 +48,9 @@ export function createSession(worker, on, fetchFile = load) {
       take(message);
       for (const [id, time] of now.diagram ? clockStarts(now.diagram, new Date()) : []) act(id, 'time', time);
       on.changed();
-      if (playNext) {
-        engine.command(undefined, 'play');
-        engine.run();
-      }
-      playNext = false;
+      if (next === 'play') engine.command(undefined, 'play');
+      if (next) engine.run();
+      next = '';
     },
     snapshot: take,
     state(message) {
@@ -69,10 +70,11 @@ export function createSession(worker, on, fetchFile = load) {
     on.shown(message, waiting);
   }
 
-  async function choose(project) {
+  /** `after` is what happens as soon as it is open: 'run', 'play' or nothing. */
+  async function choose(project, after = '') {
     Object.assign(now, { project, diagram: null, opening: true });
     loaded = null;
-    playNext = false;
+    next = after;
     engine.drop();
     clear();
     on.changed();
@@ -80,6 +82,7 @@ export function createSession(worker, on, fetchFile = load) {
       let files = project.given ?? await Promise.all(project.files.map(fetchFile));
       // Another project may have been chosen while the files were on their way.
       if (now.project !== project) return;
+      whole = files;
       if (project.wokwi) {
         const { diagram, drawing, program, problem } = pickFiles(files);
         // The drawing is shown even when something is still missing.
@@ -106,10 +109,10 @@ export function createSession(worker, on, fetchFile = load) {
     if (!files.length) return;
     const fresh = files.some(file => file.name.split('/').pop() === 'diagram.json') || pickBoard(files);
     now.given = fresh ? files : [...files, ...now.given.filter(old => !files.some(file => file.name === old.name))];
-    const given = now.given, board = pickBoard(given);
-    if (board) return choose({ id: 'own', name: titleOf(given, '.kicad_pcb', 'Your board'), given, kicad: true, needsRom: board.needsRom });
+    const given = now.given, board = pickBoard(given), changes = fresh ? undefined : now.project?.changes;
+    if (board) return choose({ id: 'own', name: titleOf(given, '.kicad_pcb', 'Your board'), given, changes, kicad: true, needsRom: board.needsRom });
     const { diagram } = pickFiles(given);
-    return choose({ id: 'own', name: titleOf(given, 'diagram.json', 'Your project'), given, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
+    return choose({ id: 'own', name: titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
   }
 
   /** A part of a diagram is operated under its name on the board. */
@@ -119,7 +122,7 @@ export function createSession(worker, on, fetchFile = load) {
 
   function restart(play = false) {
     if (!loaded) return;
-    playNext = play;
+    next = play ? 'play' : '';
     now.opening = true;
     clear();
     on.changed();
@@ -128,6 +131,21 @@ export function createSession(worker, on, fetchFile = load) {
 
   return {
     now, choose, takeFiles, act, restart,
+    /**
+     * Gives a part another value and runs the circuit from the start. `id` is the person's name for it.
+     * Only what is open here changes; `project.changes` keeps what it was.
+     */
+    change(id, value) {
+      const { project } = now;
+      if (!now.open) return;
+      const was = now.describe.parts.find(part => part.id === (now.diagram ? now.describe.imported.names[id] : id))?.value;
+      const given = project.wokwi ? withDiagramValue(whole, id, value) : withBoardValue(whole, now.describe.pcb?.settings, id, value);
+      const changes = new Map(project.changes), first = changes.get(id)?.was ?? was;
+      changes.delete(id);
+      if (first !== value) changes.set(id, { was: first, value });
+      if (project.id === 'own') now.given = given;
+      return choose({ ...project, given, changes }, 'run');
+    },
     run: () => engine.run(),
     pause: () => engine.pause(),
     canRestart: () => loaded !== null && loaded === now.project,

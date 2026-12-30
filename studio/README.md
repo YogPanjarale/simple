@@ -36,7 +36,13 @@ open and what was set stays. The browser remembers the choice.
 The circuit is moved by dragging or with the arrow keys, and made larger with the
 wheel, two fingers or `+` and `-`; `0` shows all of it again.
 
-`desk/session.js` knows what is open and what it does, `desk/page.js` shows it.
+A finding says what is wrong, why, and what to do. Findings with one cause are shown
+as one, with a tag on each part. The value of a resistor or capacitor can be changed
+there or in the list of parts; the circuit then runs again from the start. The files
+that were opened stay as they are.
+
+`desk/findings.js` words the findings from the part, net, value and limit that the
+engine reports. `desk/session.js` knows what is open and what it does, `desk/page.js` shows it.
 `circuit.css` holds the look of the drawings for both pages. The font is Atkinson
 Hyperlegible Next; its licence lies beside it.
 

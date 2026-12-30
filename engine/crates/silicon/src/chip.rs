@@ -82,6 +82,23 @@ pub struct Finding {
     pub severity: Severity,
     pub code: &'static str,
     pub message: String,
+    /// The part it is about, by its name on the board.
+    pub part: Option<String>,
+    /// The net it was measured on.
+    pub net: Option<String>,
+    pub measured: Option<Measured>,
+}
+
+/// What was measured against which limit, both in `unit`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measured {
+    pub value: f64,
+    pub limit: f64,
+    pub unit: &'static str,
+    /// Volts across the part at that moment.
+    pub across: Option<f64>,
+    /// Where the limit comes from.
+    pub source: String,
 }
 
 impl Finding {
@@ -93,7 +110,39 @@ impl Finding {
             severity,
             code,
             message: message.into(),
+            part: None,
+            net: None,
+            measured: None,
         }
+    }
+
+    /// Names the part, unless it is named already.
+    pub fn of(mut self, part: &str) -> Self {
+        self.part.get_or_insert_with(|| part.into());
+        self
+    }
+
+    pub fn on(mut self, net: impl Into<String>) -> Self {
+        self.net = Some(net.into());
+        self
+    }
+
+    pub fn measured(mut self, value: f64, limit: f64, unit: &'static str, source: &str) -> Self {
+        self.measured = Some(Measured {
+            value,
+            limit,
+            unit,
+            across: None,
+            source: source.into(),
+        });
+        self
+    }
+
+    pub fn across(mut self, volts: f64) -> Self {
+        if let Some(measured) = &mut self.measured {
+            measured.across = Some(volts);
+        }
+        self
     }
 }
 
