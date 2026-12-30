@@ -36,6 +36,9 @@ open and what was set stays. The browser remembers the choice.
 The circuit is moved by dragging or with the arrow keys, and made larger with the
 wheel, two fingers or `+` and `-`; `0` shows all of it again.
 
+**Help**, in the start menu and in the menu at the top right, is `desk/help.html`: first
+steps, findings, measuring and keys on one page.
+
 The first visit begins with a circuit that waits for **Run**. After that the page
 begins with the start menu, which also opens at the project's name: your own folder,
 the last three projects (kept in this browser only; **Forget these** removes them),
@@ -48,9 +51,9 @@ circuit, or choose it from the list. The oscilloscope draws up to four of them, 
 lowest and highest voltage, frequency and the share of time that is high; it holds the
 picture at an edge if one is chosen. The logic analyser shows up to eight as high and
 low and saves them as a VCD file. The bus reader lists what is said on I2C, SPI,
-1-Wire, CAN (on the wire between the transceiver and the chip) or a serial line. Probes only listen: the solver notes the steps it takes anyway, so a run
-with probes gives the same numbers as one without. The last 200,000 changes of each
-line are kept. The browser remembers the probes of each project.
+1-Wire, CAN (on the wire between the transceiver and the chip) or a serial line. Probes
+only listen: the solver notes the steps it takes anyway, so a run with probes gives the
+same numbers as one without. The last 200,000 changes of each line are kept. The browser remembers the probes of each project.
 
 **Change the circuit** opens it for drawing, and **Draw a new circuit** in the start menu
 begins with an empty table. Click a part to place it or drag it to its place; dropped on
