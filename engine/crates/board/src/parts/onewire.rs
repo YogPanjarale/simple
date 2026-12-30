@@ -1,7 +1,7 @@
 //! DS18B20 temperature sensor on a 1-Wire bus.
 
 use super::{Spec, boxed};
-use crate::bus::OpenDrain;
+use crate::bus::{ONE_WIRE_RESET, OpenDrain};
 use crate::design::{NodeId, Part};
 use crate::device::{Build, Context, Control, Device, ElId, ElementDef, Seen};
 use serde_json::{Value, json};
@@ -195,7 +195,7 @@ impl Device for OneWire {
             return;
         }
         let low = context.t - self.fell;
-        if low >= 480 * US {
+        if low >= ONE_WIRE_RESET {
             self.state = State::Rom;
             self.count = 0;
             context.timer(2, 30 * US);

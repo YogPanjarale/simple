@@ -7,11 +7,16 @@ export const SPANS = [1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2
 /** Speeds of a serial line to choose from; without one it is found out. */
 export const BAUDS = [1200, 9600, 19200, 38400, 57600, 74880, 115200, 230400, 460800, 921600];
 
+/** Speeds of CAN. */
+export const CAN_BAUDS = [10000, 20000, 50000, 83333, 100000, 125000, 250000, 500000, 800000, 1000000];
+
 /** The lines of each bus: the engine's name, the page's, whether it may be left out, and how pins are called. */
 export const BUSES = {
   i2c: [['sda', 'SDA', false, /^sda\d*$|^(din|dio)$/i], ['scl', 'SCL', false, /^scl\d*$/i]],
   spi: [['clock', 'Clock', false, /^(sck|sclk|clk|scl)\d*$/i], ['out', 'To the part', true, /^(mosi|sdi|di|din|sda)$/i], ['back', 'From the part', true, /^(miso|sdo|do|dout)$/i], ['select', 'Select', true, /^(n?cs\d*|ss|ce|csn)$/i]],
   serial: [['line', 'Line', false, /^(u\d)?txd?\d*$/i]],
+  onewire: [['line', 'Line', false, /^(dq|1-?w(ire)?|onewire|ow)\d*$/i]],
+  can: [['line', 'From the transceiver', false, /^(can_?rxd?|crx|rxcan|rxd)\d*$/i]],
 };
 
 const split = end => [end.slice(0, end.indexOf(':')), end.slice(end.indexOf(':') + 1)];
@@ -143,13 +148,32 @@ export const BUS_HEAD = {
   i2c: ['Time', 'Address', 'Way', 'Bytes', 'Answered'],
   spi: ['Time', 'To the part', 'From the part', ''],
   serial: ['Time', 'Text', 'Bytes', ''],
+  onewire: ['Time', 'Asked', 'Bytes', 'Answered'],
+  can: ['Time', 'Identifier', 'Bytes', 'Acknowledged'],
 };
+
+// The commands of the DS18B20 (its data sheet); the first of each message are the same for all 1-Wire parts.
+const TO_WHOM = { 0xcc: 'all', 0x33: 'the only one: who are you?', 0x55: 'one', 0xf0: 'search', 0xec: 'search for alarms' };
+const TO_DO = { 0x44: 'measure', 0xbe: 'read', 0x4e: 'set', 0x48: 'keep the settings', 0xb8: 'load the settings', 0xb4: 'how are you fed?' };
+function asked({ bytes: [first, ...rest], back }) {
+  if (first === undefined) return 'is anybody there?';
+  if (!TO_WHOM[first]) return '-';
+  if (back.length) return `search: ${back.map(hex).join(' ')}`;
+  const does = TO_DO[rest[first === 0x55 ? 8 : 0]];
+  return `${TO_WHOM[first]}${does && (first === 0xcc || first === 0x55) ? `: ${does}` : ''}`;
+}
 
 /** A message as the cells of its row. */
 export function busRow(kind, message) {
   const at = `${(message.from * 1000).toFixed(3)} ms`, bytes = message.bytes.map(hex).join(' '), open = message.open ? 'goes on' : '';
   const trouble = [message.trouble, open].filter(Boolean).join(', ');
   if (kind === 'serial') return [at, signs(message.bytes.filter(byte => byte !== 10 && byte !== 13)), bytes, trouble];
+  if (kind === 'onewire') return [at, asked(message), bytes || '-', [message.answered[0] ? 'yes' : 'nobody', trouble].filter(Boolean).join(', ')];
+  if (kind === 'can') {
+    if (message.address === null) return [at, '-', '-', trouble];
+    const id = message.address.toString(16).toUpperCase().padStart(message.extended ? 8 : 3, '0');
+    return [at, `0x${id}`, message.read ? 'asks for it' : bytes || '-', [message.answered[0] ? 'yes' : 'nobody', trouble].filter(Boolean).join(', ')];
+  }
   if (kind === 'spi') return [at, bytes || '-', message.back.map(hex).join(' ') || '-', trouble];
   const [address, ...rest] = message.answered;
   // The reader does not answer the last byte: that is how it ends.
@@ -162,12 +186,14 @@ export function busRow(kind, message) {
 export function busSays(kind, { messages, about, lost }, ran) {
   if (!messages.length) {
     if (!ran) return 'Press Run. What is said on the bus is listed here.';
+    if (kind === 'can') return 'No frame yet. Listen on the wire from the transceiver to the chip, not on CANH or CANL.';
     return kind === 'serial' && !about ? 'Nothing that reads like serial text. Is it the right wire?' : 'Nothing was said yet.';
   }
   const silent = kind === 'i2c' ? [...new Set(messages.filter(({ answered }) => answered[0] === false).map(({ address }) => `0x${hex(address)}`))] : [];
   return [
     `${messages.length} message${messages.length > 1 ? 's' : ''}${lost ? ', older ones are left out' : ''}.`,
     about?.baud ? `${about.baud} baud.` : '',
+    ['onewire', 'can'].includes(kind) && messages.every(({ answered }) => !answered[0]) ? (kind === 'can' ? 'Nobody acknowledges: is a second device on the bus?' : 'Nobody answers.') : '',
     silent.length ? `Nobody answers at ${silent.join(', ')}.` : '',
   ].filter(Boolean).join(' ');
 }

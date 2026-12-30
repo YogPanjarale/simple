@@ -103,7 +103,7 @@ pub fn wire_bits(frame: &Frame) -> (Vec<bool>, usize) {
 }
 
 /// The frame in unstuffed bits, once they are complete; whether its checksum is right.
-fn decode(bits: &[bool]) -> Option<(Frame, bool)> {
+pub(crate) fn decode(bits: &[bool]) -> Option<(Frame, bool)> {
     let number = |from: usize, count: usize| {
         let bits = bits.get(from..from + count)?;
         Some(bits.iter().fold(0u32, |number, &bit| number << 1 | bit as u32))

@@ -1,6 +1,6 @@
 // The measuring tools: oscilloscope, logic analyser and bus reader, on the same probes.
 import { remember, remembered } from './files.js';
-import { BAUDS, BUSES, BUS_HEAD, LINES, PROBES, SPANS, busRow, busSays, endNets, guess, lanePath, linePath, measured, netList, reading, scale, timeOf } from './probes.js';
+import { BAUDS, CAN_BAUDS, BUSES, BUS_HEAD, LINES, PROBES, SPANS, busRow, busSays, endNets, guess, lanePath, linePath, measured, netList, reading, scale, timeOf } from './probes.js';
 
 const WIDTH = 1000, COLUMNS = 500;
 const KEPT = 'simple-probes';
@@ -315,9 +315,9 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
       select.addEventListener('change', () => { bus.lines[line] = select.value; keep(); connect(); });
       return label;
     }));
-    if (bus.kind === 'serial') {
+    if (bus.kind === 'serial' || bus.kind === 'can') {
       const label = make('label', 'Speed ', $('bus-lines')), select = make('select', '', label);
-      select.replaceChildren(new Option('find out', ''), ...BAUDS.map(baud => new Option(`${baud} baud`, baud)));
+      select.replaceChildren(new Option('find out', ''), ...(bus.kind === 'can' ? CAN_BAUDS : BAUDS).map(baud => new Option(`${baud} baud`, baud)));
       select.value = bus.baud ?? '';
       select.addEventListener('change', () => { bus.baud = Number(select.value) || undefined; keep(); show(); });
     }

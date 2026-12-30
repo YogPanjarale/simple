@@ -251,3 +251,143 @@ fn a_part_says_which_of_its_limits_are_watched() {
     // A socket has no limits here, and that is said by saying nothing.
     assert_eq!(checks("J1"), Value::Null);
 }
+
+fn heard(board: &mut Session, bus: Value) -> Vec<Value> {
+    let answer = ask(board, json!({"do": "listen", "bus": bus}));
+    answer["messages"].as_array().unwrap().clone()
+}
+
+const ONE_WIRE: &str = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+U1 script: VDD=3V3 GND=GND IO5=DQ\nR1 4.7k: 3V3 DQ\n";
+const RESET: &str = "od 5 0\nwait 500us\nod 5 1\nwait 250us\n";
+
+/// The lowest bit first. Reading is the same as writing ones.
+fn slots(bits: impl IntoIterator<Item = bool>) -> String {
+    let slot = |bit| {
+        if bit {
+            "od 5 0\nwait 5us\nod 5 1\nwait 60us\n"
+        } else {
+            "od 5 0\nwait 65us\nod 5 1\nwait 5us\n"
+        }
+    };
+    bits.into_iter().map(slot).collect()
+}
+
+fn bits(bytes: &[u8]) -> impl Iterator<Item = bool> {
+    bytes
+        .iter()
+        .flat_map(|byte| (0..8).map(move |bit| byte >> bit & 1 != 0))
+}
+
+fn one_wire(parts: &str, script: &str) -> Vec<Value> {
+    let mut board = session(&format!("{ONE_WIRE}{parts}"), &format!("od 5 1\nwait 1ms\n{script}"));
+    ask(&mut board, json!({"do": "probe", "nets": ["DQ"]}));
+    board.run(0.1).unwrap();
+    heard(&mut board, json!({"kind": "onewire", "line": "DQ"}))
+}
+
+#[test]
+fn one_wire_is_read() {
+    let sensor = "U2 DS18B20: VDD=3V3 GND=GND DQ=DQ";
+    let ask = |bytes: &[u8], read: usize| {
+        let read = std::iter::repeat_n(true, 8 * read);
+        format!("{RESET}{}", slots(bits(bytes).chain(read)))
+    };
+    let script = [ask(&[0x33], 8), ask(&[0xcc, 0xbe], 9)].concat();
+    let messages = one_wire(sensor, &script);
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    for message in &messages {
+        assert_eq!(message["answered"], json!([true]));
+        assert_eq!((&message["trouble"], &message["open"]), (&Value::Null, &json!(false)));
+    }
+    let own: Vec<u8> = serde_json::from_value(messages[0]["bytes"].clone()).unwrap();
+    assert_eq!((own[0], own[1], own.len()), (0x33, 0x28, 9));
+    // 0x0550 stands there before the first measurement: 85 degrees (data sheet, table 1).
+    let pad: Vec<u8> = serde_json::from_value(messages[1]["bytes"].clone()).unwrap();
+    assert_eq!((&pad[..4], pad.len()), (&[0xcc, 0xbe, 0x50, 0x05][..], 11));
+
+    // A search gives the same address: for each bit two are read and one is written.
+    let steps = bits(&own[1..]).flat_map(|bit| [true, true, bit]);
+    let messages = one_wire(sensor, &format!("{RESET}{}", slots(bits(&[0xf0]).chain(steps))));
+    assert_eq!(messages[0]["bytes"], json!([0xf0]));
+    assert_eq!(messages[0]["back"], json!(own[1..]));
+}
+
+#[test]
+fn a_reset_that_a_program_counts_a_little_short_is_one() {
+    // MicroPython on a Pico: 480 ticks of a 1 us clock, begun in the middle of a tick.
+    let short = |us: &str| {
+        one_wire(
+            "U2 DS18B20: VDD=3V3 GND=GND DQ=DQ",
+            &format!("od 5 0\nwait {us}us\nod 5 1\nwait 1ms"),
+        )
+    };
+    assert_eq!(short("479.7")[0]["answered"], json!([true]));
+    assert!(short("300").is_empty());
+}
+
+#[test]
+fn one_wire_says_what_is_wrong() {
+    let script = format!("{RESET}{}", slots(bits(&[0xcc, 0x44])));
+    let messages = one_wire("", &script);
+    assert_eq!(messages[0]["answered"], json!([false]));
+    assert_eq!(messages[0]["bytes"], json!([0xcc, 0x44]));
+    // A DHT22 answers in its own way.
+    let messages = one_wire(
+        "U2 DHT22: VDD=3V3 GND=GND DATA=DQ",
+        "od 5 0\nwait 1200us\nod 5 1\nwait 20ms",
+    );
+    assert!(messages[0]["trouble"].as_str().unwrap().contains("DHT"), "{messages:?}");
+}
+
+const CAN: &str = "V1 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+U1 script: 3V3=3V3 GND=GND IO4=T1 IO5=RX\n\
+U3 SN65HVD230: D=T1 R=RX VCC=3V3 GND=GND CANH=H CANL=L Rs=GND\n\
+U4 SN65HVD230: D=T2 R=R2 VCC=3V3 GND=GND CANH=H CANL=L Rs=GND\nR1 120: H L\nR2 120: H L\n";
+
+#[test]
+fn can_is_read() {
+    let run = |rate: &str, other: bool| {
+        let script = format!(
+            "canon 4 5 {rate}\nwait 1ms\ncan 123 00 00 ff ff\nwait 4ms\ncan 1abcdef0 7e\nwait 4ms\ncan 7ff\nwait 9ms"
+        );
+        let mut side = Sidecar::default();
+        let listener = format!("canon 4 5 {rate}\nwait 30ms");
+        for (part, script) in [("U1", &script), ("U2", &listener)] {
+            side.parts
+                .insert(part.into(), BTreeMap::from([("script".into(), script.as_str().into())]));
+        }
+        // Without the second node nobody acknowledges.
+        let text = if other {
+            format!("{CAN}U2 script: 3V3=3V3 GND=GND IO4=T2 IO5=R2")
+        } else {
+            CAN.replace("D=T2", "D=3V3")
+        };
+        let mut board = Session::new(Design::from_text(&text).unwrap(), &side, &no_chips).unwrap();
+        ask(&mut board, json!({"do": "probe", "nets": ["RX"]}));
+        board.run(0.02).unwrap();
+        ask(
+            &mut board,
+            json!({"do": "listen", "bus": {"kind": "can", "line": "RX"}}),
+        )
+    };
+    for (rate, baud) in [("125k", 125_000), ("500k", 500_000), ("1M", 1_000_000)] {
+        let answer = run(rate, true);
+        assert_eq!(answer["about"]["baud"], baud, "{answer}");
+        let short = |m: &Value| json!([m["address"], m["extended"], m["bytes"], m["answered"], m["trouble"]]);
+        let frames: Vec<_> = answer["messages"].as_array().unwrap().iter().map(short).collect();
+        let wanted = [
+            json!([0x123, false, [0, 0, 0xff, 0xff], [true], null]),
+            json!([0x1abc_def0, true, [0x7e], [true], null]),
+            json!([0x7ff, false, [], [true], null]),
+        ];
+        assert_eq!(frames, wanted, "{rate}");
+    }
+    let alone = run("500k", false);
+    let first = &alone["messages"][0];
+    assert_eq!(
+        (&first["address"], &first["answered"]),
+        (&json!(0x123), &json!([false])),
+        "{first}"
+    );
+}

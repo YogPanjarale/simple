@@ -77,7 +77,7 @@ test('Mistakes are named with their line and what may help', () => {
   assert.deepEqual(said('parts\n  bb breadboard\n  l LED\nwires\n  l.A in bb.99t.a\n  l.C in l.A\ntools\n  radio l.A\n  i2c sda=l.X\npicture\n  l here'), [
     '5: bb has no hole 99t.a. A hole is a number, t or b, and a letter, such as 12t.a, or a rail such as tp.3.',
     '6: l is no breadboard. Write "-" for a wire.',
-    '8: "radio" is not a tool. There are scope, i2c, spi, serial.',
+    '8: "radio" is not a tool. There are scope, i2c, spi, serial, onewire, can.',
     '9: l has no pin X. Did you mean A?',
     '11: This is not a place. Write it like: l at 10 20',
   ]);
