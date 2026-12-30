@@ -32,9 +32,18 @@ source | s:Simulation_SPICE:VDC r:V r:PWR | | 1=+ 2=- | user
 heater | s:Device:Heater* *HeaterCartridge* *HeatedBed* | v=24 w=40 heat=9 loss=0.12 lag=1.5 max=300 | | 40 W cartridge in an aluminium block
 ntc | s:Device:Thermistor_NTC* *NTC* | beta=3950
 encoder | s:Device:RotaryEncoder* s:Device:Rotary_Encoder* f:Rotary_Encoder:* EC11* | | | EC11 datasheet
+dcmotor | s:Motor:Motor_DC* DC_Motor DCMotor | v=6 r=5 l=1m i0=70m rpm=9000 j=1u | 1=+ 2=- | small 6 V hobby motor, typical values
 fan | s:Motor:Fan* Fan | v=24 r=60 l=1.5m i0=50m rpm=5000 j=0.5u | | small 24 V axial fan, typical
 st7920 | *ST7920* *12864B* *LCD12864* *QC12864* | min=2.7 max=5.5 | | ST7920 datasheet
 tmc2209 | *TMC2209* | min=4.75 max=29 rds=170m sense=110m vref=1.13 i=2.8 trip=4 rth=45 warm=4 ohm=1.65 l=2.8m | | TMC2209 datasheet rev 1.08
+# Motor drivers. The pin numbers are those of the usual package.
+# The QFN cases are numbered differently: the names of the board file count.
+drv8833 | *DRV8833RT* | trip=2 | | DRV8833 data sheet (TI SLVSAR1E)
+drv8833 | *DRV8833* | trip=2 | 1=nSLEEP 2=AOUT1 3=AISEN 4=AOUT2 5=BOUT2 6=BISEN 7=BOUT1 8=nFAULT 9=BIN1 10=BIN2 11=VCP 12=VM 13=GND 14=VINT 15=AIN2 16=AIN1 17=GND | DRV8833 data sheet (TI SLVSAR1E)
+tb6612 | *TB6612* | | 1=AO1 2=AO1 3=PGND1 4=PGND1 5=AO2 6=AO2 7=BO2 8=BO2 9=PGND2 10=PGND2 11=BO1 12=BO1 13=VM2 14=VM3 15=PWMB 16=BIN2 17=BIN1 18=GND 19=STBY 20=VCC 21=AIN1 22=AIN2 23=PWMA 24=VM1 | TB6612FNG data sheet (Toshiba)
+l298 | *L298P* | | 1=GND 2=SENSEA 4=OUT1 5=OUT2 6=VS 7=IN1 8=ENA 9=IN2 10=GND 11=GND 12=VSS 13=IN3 14=ENB 15=IN4 16=OUT3 17=OUT4 19=SENSEB 20=GND | L298 data sheet (ST), PowerSO20
+l298 | *L298N* *L298HN* s:Driver_Motor:L298* | | 1=SENSEA 2=OUT1 3=OUT2 4=VS 5=IN1 6=ENA 7=IN2 8=GND 9=VSS 10=IN3 11=ENB 12=IN4 13=OUT3 14=OUT4 15=SENSEB | L298 data sheet (ST)
+uln2003 | *ULN2003* | | 1=I1 2=I2 3=I3 4=I4 5=I5 6=I6 7=I7 8=GND 9=COM 10=O7 11=O6 12=O5 13=O4 14=O3 15=O2 16=O1 | ULN2003A data sheet (TI SLRS027)
 a4988 | *A4988* | vref=0.8 rs=0.1 vmin=8 | | A4988 data sheet (Allegro); VREF and RS as on a module set to 1 A
 steppermotor | s:Motor:Stepper_Motor_bipolar* *17HS* *NEMA17* | nm=0.4 i=1.5 ohm=1.65 l=2.8m j=5.4u steps=200 kg=0.3 load=0.02 mm=40 at=50 trigger=0.5 | | 17HS4401 class motor, 42 mm
 button | s:Switch:SW_Push* f:Button_Switch_*:SW_Push* f:Button_Switch_THT:SW_PUSH* PTS645* PTS810* B3F* | | | datasheet of the switch

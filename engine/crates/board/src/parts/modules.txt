@@ -135,3 +135,33 @@ module WS2812-Strip-7 | *WS2812*STRIP*7* *NEOPIXEL*STRIP*7* | seven WS2812B on a
   part C6 Device:C 100nF 1=5V 2=GND
   part D7 LED:WS2812B WS2812B VDD=5V DOUT=NC VSS=GND DIN=D6
   part C7 Device:C 100nF 1=5V 2=GND
+
+module L298N-Module | *L298N*Module* *L298*Driver*Module* f:*L298N*Module* | the red module sold everywhere: L298N with sense pins on ground, 78M05 with its jumper in place, eight diodes. A jumper on ENA or ENB stands as 10 kohm to 5 V, which a wired pin overrides. Assumed: 1 kohm at the power LED
+  net 12V = 12V VS VMS VCC
+  net GND = GND
+  net 5V = 5V 5V0
+  net ENA = ENA
+  net ENB = ENB
+  net IN1 = IN1
+  net IN2 = IN2
+  net IN3 = IN3
+  net IN4 = IN4
+  net OUT1 = OUT1
+  net OUT2 = OUT2
+  net OUT3 = OUT3
+  net OUT4 = OUT4
+  part U Driver_Motor:L298HN L298N VS=12V VSS=5V GND=GND SENSEA=GND SENSEB=GND IN1=IN1 IN2=IN2 IN3=IN3 IN4=IN4 ENA=ENA ENB=ENB OUT1=OUT1 OUT2=OUT2 OUT3=OUT3 OUT4=OUT4
+  part LDO Regulator_Linear:L7805 L7805 VIN=12V GND=GND VOUT=5V i:500m
+  part D1 Device:D 1N4007 K=12V A=OUT1
+  part D2 Device:D 1N4007 K=12V A=OUT2
+  part D3 Device:D 1N4007 K=12V A=OUT3
+  part D4 Device:D 1N4007 K=12V A=OUT4
+  part D5 Device:D 1N4007 K=OUT1 A=GND
+  part D6 Device:D 1N4007 K=OUT2 A=GND
+  part D7 Device:D 1N4007 K=OUT3 A=GND
+  part D8 Device:D 1N4007 K=OUT4 A=GND
+  part C1 Device:C 100nF 1=5V 2=GND
+  part RA Device:R 10k 1=5V 2=ENA
+  part RB Device:R 10k 1=5V 2=ENB
+  part R1 Device:R 1k 1=5V 2=PA
+  part POWER Device:LED red A=PA K=GND
