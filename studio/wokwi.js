@@ -298,6 +298,11 @@ const RUST = (() => {
   return { size, pins, shape: 'controller', look: 'rust' };
 })();
 
+// Both STM32 boards: order of the pins and outlines from stm32-base.org, rows 15.24 mm apart, seen with
+// the USB socket above.
+const pill = (width, right, look) => ({ ...rows(width * MM, 52.8 * MM, 2.27 * MM, ((width - 15.24) / 2) * MM, 'B12 B13 B14 B15 A8 A9 A10 A11 A12 A15 B3 B4 B5 B6 B7 B8 B9 5V.1 GND.1 3V3.1', right), look });
+const BLUE_PILL = pill(23, 'GND.2 GND.3 3V3.2 R B11 B10 B1 B0 A7 A6 A5 A4 A3 A2 A1 A0 C15 C14 C13 VB', 'bluepill');
+
 // Boards of our own list. Pins on the 2.54 mm grid, outlines about as large as the boards that are sold.
 const edge = (names, width, height, x, y, shape) => ({ size: [width, height], pins: line(names, x, y), shape });
 const sides = (left, right, width, height, x, y, shape) => ({ ...rows(width, height, y, x, left, right), shape });
@@ -370,6 +375,9 @@ const KINDS = {
   'board-xiao-esp32-c3': xiao('xiaoc3'),
   'board-xiao-esp32-s3': xiao('xiaos3'),
   'board-xiao-esp32-c6': xiao('xiaoc6'),
+  'board-stm32-bluepill': BLUE_PILL,
+  'stm32-bluepill': BLUE_PILL,
+  'board-stm32-blackpill': pill(20.8, '5V.2 GND.2 3V3.2 B10 B2 B1 B0 A7 A6 A5 A4 A3 A2 A1 A0 R C15 C14 C13 VB', 'blackpill'),
   'board-esp32-c3-rust-1': RUST,
   'board-esp32-devkit-c-v4': { ...rows(28 * MM, 54.4 * MM, 23, 5, '3V3 EN VP VN 34 35 32 33 25 26 27 14 12 GND.1 13 D2 D3 CMD 5V', 'GND.2 23 22 TX RX 21 GND.3 19 18 5 17 16 4 0 2 15 D1 D0 CLK'), look: 'esp32' },
   'wokwi-esp32-devkit-v1': { ...DEVKIT_V1, look: 'esp32' },

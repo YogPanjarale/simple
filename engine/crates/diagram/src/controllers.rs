@@ -7,7 +7,7 @@ pub(crate) enum Role {
     Volts3,
     Volts5,
     Gpio(u8),
-    /// EN of the ESP32 chips, RUN of the RP2040.
+    /// EN of the ESP32 chips, RUN of the RP2040, NRST of the STM32.
     Reset,
     /// Has no counterpart in the simulation.
     Unused,
@@ -84,6 +84,24 @@ const PICO: Controller = Controller {
     note: None,
     idle: &[],
     last: 29,
+    gaps: &[],
+    names: &[],
+};
+
+// The two small STM32 boards as they are sold, with an LED on PC13 that lights while the pin is low.
+// The resistors at the LEDs are usual values, not read off a schematic.
+const BLUE_PILL: Controller = Controller {
+    value: "STM32F103C8",
+    chip: "stm32f103",
+    supplies: &["VDD", "VDDA", "VBAT"],
+    reset: "NRST",
+    serial: (9, 10),
+    boot: None,
+    lamp: Some((45, "green", "510")),
+    lamp_low: true,
+    note: None,
+    idle: &["VB", "VBAT", "SWDIO", "SWCLK", "SWO"],
+    last: 47,
     gaps: &[],
     names: &[],
 };
@@ -224,6 +242,13 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
             names: &[("TX", 21), ("RX", 20)],
             ..ESP32
         },
+        "board-stm32-bluepill" | "stm32-bluepill" => BLUE_PILL,
+        "board-stm32-blackpill" => Controller {
+            value: "STM32F411CE",
+            chip: "stm32f411",
+            lamp: Some((45, "blue", "1.5k")),
+            ..BLUE_PILL
+        },
         _ => return None,
     })
 }
@@ -236,7 +261,25 @@ impl Controller {
 
     /// Has a USB converter at its first serial port.
     pub fn converter(&self) -> bool {
-        self.chip != "pico"
+        self.chip.starts_with("esp32")
+    }
+
+    /// Name of a GPIO at the chip: the STM32 counts sixteen to a port.
+    pub fn pad(&self, number: u8) -> String {
+        if self.chip.starts_with("stm32") {
+            format!("P{}{}", (b'A' + number / 16) as char, number % 16)
+        } else {
+            format!("GPIO{number}")
+        }
+    }
+
+    /// `PA5` and `A5`, which is what is printed on the boards.
+    fn port_pin(&self, name: &str) -> Option<Role> {
+        let name = name.strip_prefix('P').unwrap_or(name);
+        let port = name.bytes().next()?.checked_sub(b'A')?;
+        let bit = name.get(1..)?.parse::<u8>().ok().filter(|bit| *bit < 16)?;
+        let number = port.checked_mul(16)?.checked_add(bit)?;
+        (number <= self.last).then_some(Role::Gpio(number))
     }
 
     /// `GND.2` and `GND` are two holes of one connection; the part after the dot only counts them.
@@ -249,12 +292,19 @@ impl Controller {
             "GND" | "AGND" => return Some(Role::Ground),
             "3V3" => return Some(Role::Volts3),
             "5V" | "VIN" | "VBUS" | "VSYS" => return Some(Role::Volts5),
-            "EN" | "RST" | "RUN" => return Some(Role::Reset),
+            "EN" | "RST" | "RUN" | "NRST" => return Some(Role::Reset),
             "NC" | "3V3_EN" | "ADC_VREF" => return Some(Role::Unused),
             _ => {}
         }
         if let Some((_, number)) = self.names.iter().find(|entry| entry.0 == name) {
             return Some(Role::Gpio(*number));
+        }
+        if self.chip.starts_with("stm32") {
+            return match name {
+                "G" => Some(Role::Ground),
+                "R" => Some(Role::Reset),
+                _ => self.port_pin(name),
+            };
         }
         let digits = ["GPIO", "GP", "IO", "D"]
             .iter()

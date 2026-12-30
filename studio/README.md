@@ -20,7 +20,7 @@ example is open already: press **Run**. **Pause** takes its place and stops
 simulated time; **Reset** opens the same project again at zero. The server
 listens only on `127.0.0.1`.
 
-The ESP32 projects open immediately. Projects with an RP2040 ask for its
+The ESP32 and STM32 projects open immediately. Projects with an RP2040 ask for its
 boot ROM, a file from the user's own computer. The ROM is not included in the
 source, page or wasm; the page says where Raspberry Pi offers it. A file that
 worked is kept in this browser (IndexedDB) and is not asked for again.
@@ -183,7 +183,8 @@ infrared receiver and remote, HX711 with its load cell, logic gates, 2-to-1
 multiplexer, D flip-flops, clock generator, VCC, GND, junction, text,
 breadboards, Pi Pico and Pico W (without radio), ESP32, ESP32-S3, ESP32-C3 and
 ESP32-C6 boards of Espressif, XIAO ESP32-C3, S3 and C6, and the ESP32-C3 Rust
-board (its pins and LED). The sensors have sliders below the drawing. While the
+board (its pins and LED), and the STM32 boards Blue Pill (F103C8, `board-stm32-bluepill`)
+and Black Pill (F411CE, `board-stm32-blackpill`). The sensors have sliders below the drawing. While the
 board runs, a hand reaches through the wires; paused, a wire tells where it
 goes. Every other part is drawn as a dashed box and named under Findings.
 
@@ -198,7 +199,7 @@ otherwise, and then counts simulated time.
 
 Added to what the diagram says: 3.3 V (and 5 V where it is used) at the
 controller, the 10 kohm resistors on its reset and boot pins, the LED on the
-board of the Pico and the DevKit V1, 4.7 kohm pull-ups on a display module, a
+board of the Pico and the DevKit V1 and at PC13 of the Blue Pill and Black Pill, 4.7 kohm pull-ups on a display module, a
 clock module (to 5 V) and a motion sensor module (to its own 3.3 V), and a
 listener on the serial output. The translation is shown as board text.
 
@@ -215,6 +216,20 @@ is several (`rgb:G`, `stick:button`) and `$serialMonitor` for the serial text.
 Buttons are pressed with the pointer, with Space or Enter, or with the key that
 the diagram gives them (`"key": "b"`). A potentiometer is turned with the
 pointer or the arrow keys.
+
+## STM32
+
+STM32F103 (Cortex-M3) and F405, F407 and F411 (Cortex-M4F) are simulated, on the two
+boards above or on a KiCad board or circuit text (words `Blue-Pill` and `Black-Pill`). On a
+KiCad board a part is recognised by a value that starts with STM32F103x8 or xB, STM32F405,
+STM32F407 or STM32F411. No boot ROM file is needed. A program is an `.elf` or a `.bin`;
+a plain `.bin` is placed at 0x08000000.
+
+Modelled: GPIO, EXTI, RCC, flash programming, DMA, timers with PWM and capture, USART,
+SPI, I2C as master and target on the pins, ADC, DAC (F405 and F407), RTC, watchdogs,
+CRC, the USB device console, stop and standby. Not modelled: CAN, the clock output MCO
+and I2S; a program that uses them gets the note `unmodelled-register`. The factory boot
+program is not included: with BOOT0 high the chip reports `boot-mode`.
 
 ## Python on a Pico
 
@@ -269,6 +284,12 @@ right and the tones last longer.
   builds them with ESP-IDF.
 - `wokwi-fade`, `wokwi-knob` (ESP32-C3) and `wokwi-button` (Pico): Wokwi
   diagrams with a breadboard, opened the same way as your own.
+- `bluepill`: ours, on a Blue Pill: a potentiometer, a PWM LED, a button and the
+  serial port.
+- `blackpill`: ours, on a Black Pill: an MPU-6050 over I2C, printed on the serial
+  port. Both are in `main.c`, use no library and are built by
+  `engine/scripts/stm32-projects.sh` with arm-none-eabi-gcc from `start.c` and
+  `link.ld` in `engine/crates/stm32/programs/`.
 - `mistake`: the diagram of `wokwi-fade` with 10 ohm instead of 220 at the red LED.
 
 The other firmware files are copies of the existing engine fixtures. Project

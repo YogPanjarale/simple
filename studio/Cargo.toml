@@ -15,6 +15,7 @@ esp = { path = "../engine/crates/esp" }
 rp2 = { path = "../engine/crates/rp2" }
 serde_json = "1"
 silicon = { path = "../engine/crates/silicon" }
+stm32 = { path = "../engine/crates/stm32" }
 
 [workspace]
 

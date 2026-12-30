@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "board-stm32-bluepill", "id": "pill", "top": 0, "left": 0, "attrs": {}},
+    {"type": "wokwi-potentiometer", "id": "knob", "top": 40, "left": 150, "attrs": {"value": "500"}},
+    {"type": "wokwi-resistor", "id": "r1", "top": 41.3, "left": -90, "attrs": {"value": "330"}},
+    {"type": "wokwi-led", "id": "led", "top": -10, "left": -130, "attrs": {"color": "yellow"}},
+    {"type": "wokwi-pushbutton", "id": "button", "top": 80, "left": -104, "attrs": {"color": "green"}}
+  ],
+  "connections": [
+    ["pill:A9", "$serialMonitor:RX", "", []],
+    ["pill:A10", "$serialMonitor:TX", "", []],
+    ["pill:A0", "knob:SIG", "green", ["h116.7"]],
+    ["pill:GND.3", "knob:GND", "black", ["h40", "v111.4"]],
+    ["pill:3V3.2", "knob:VCC", "red", ["h30", "v137.2"]],
+    ["pill:A8", "r1:2", "gold", ["h-20"]],
+    ["r1:1", "led:A", "gold", ["h-15"]],
+    ["led:C", "pill:GND.1", "black", ["v149.4"]],
+    ["pill:B12", "button:1.r", "blue", ["h-25"]],
+    ["button:2.r", "pill:GND.1", "black", ["h14"]]
+  ]
+}

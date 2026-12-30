@@ -72,7 +72,7 @@ test('a part is found by its name, a variant of it, or what it is', () => {
   assert.equal(first('SSD1306'), 'SSD1306');
   assert.match(first('AMS1117-3.3V'), /^AMS1117/);
   assert.ok(lookUp(list, 'temperature').length > 2);
-  assert.deepEqual(['', 'a', 'STM32F103', 'nRF52840', 'zzz'].map(typed => lookUp(list, typed)), [[], [], [], [], []]);
+  assert.deepEqual(['', 'a', 'MSP430G2553', 'nRF52840', 'zzz'].map(typed => lookUp(list, typed)), [[], [], [], [], []]);
 });
 
 test('the list of known parts on the page is that of the engine', () => {
