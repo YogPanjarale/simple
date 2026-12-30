@@ -11,7 +11,7 @@ export function createMenuBar({ $, menu, tool, tab }) {
       const button = $(item.dataset.press);
       item.disabled = button.disabled || button.closest('[hidden]') !== null && !button.closest('#library');
     }
-    $('copy-code').disabled = $('code').hidden;
+    $('copy-code').disabled = $('code').hidden && !document.body.classList.contains('drawing');
   }
   function go(at) {
     const head = heads[(at + heads.length) % heads.length];
