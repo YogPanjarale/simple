@@ -47,8 +47,8 @@ is missing, a list says what was found and how to get the rest.
 circuit, or choose it from the list. The oscilloscope draws up to four of them, with
 lowest and highest voltage, frequency and the share of time that is high; it holds the
 picture at an edge if one is chosen. The logic analyser shows up to eight as high and
-low and saves them as a VCD file. The bus reader lists what is said on I2C, SPI or a
-serial line. Probes only listen: the solver notes the steps it takes anyway, so a run
+low and saves them as a VCD file. The bus reader lists what is said on I2C, SPI,
+1-Wire, CAN (on the wire between the transceiver and the chip) or a serial line. Probes only listen: the solver notes the steps it takes anyway, so a run
 with probes gives the same numbers as one without. The last 200,000 changes of each
 line are kept. The browser remembers the probes of each project.
 

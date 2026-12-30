@@ -145,7 +145,7 @@
         <div class="kinds" role="group" aria-label="Tool">
           <button type="button" class="b" data-kit="scope" aria-pressed="true" title="Volts over time">Oscilloscope</button>
           <button type="button" class="b" data-kit="logic" aria-pressed="false" title="High and low over time">Logic</button>
-          <button type="button" class="b" data-kit="bus" aria-pressed="false" title="What is said on I2C, SPI or a serial line">Bus</button>
+          <button type="button" class="b" data-kit="bus" aria-pressed="false" title="What is said on I2C, SPI, 1-Wire, CAN or a serial line">Bus</button>
         </div>
         <div class="feed" id="timing">
           <label>Time <select id="span"></select></label>
@@ -154,7 +154,7 @@
           <button id="save-vcd" class="b" type="button">Save as VCD</button>
         </div>
         <div class="feed" id="bus-form" hidden>
-          <label>Bus <select id="bus-kind"><option value="i2c">I2C</option><option value="spi">SPI</option><option value="serial">Serial</option></select></label>
+          <label>Bus <select id="bus-kind"><option value="i2c">I2C</option><option value="spi">SPI</option><option value="serial">Serial</option><option value="onewire">1-Wire</option><option value="can">CAN</option></select></label>
           <span id="bus-lines"></span>
         </div>
       </div>

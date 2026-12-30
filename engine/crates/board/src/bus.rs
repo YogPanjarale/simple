@@ -2,7 +2,11 @@
 
 use crate::design::NodeId;
 use crate::device::{Build, Context, ElId, ElementDef};
-use silicon::time::{Ps, SEC};
+use silicon::time::{Ps, SEC, US};
+
+/// The shortest reset of 1-Wire. The DS18B20 data sheet asks the master for 480 us; programs
+/// count them with a clock of 1 us and so may end a little sooner, which real sensors accept.
+pub const ONE_WIRE_RESET: Ps = 475 * US;
 
 #[derive(Clone, Debug)]
 pub struct UartRx {

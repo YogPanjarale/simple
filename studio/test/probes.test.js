@@ -76,3 +76,17 @@ test('A row says what is wrong', () => {
   assert.equal(guess('serial', [{ net: 'GND', pins: [] }, { net: 'SERIAL_TX', pins: [{ part: 'U1', pin: 'GPIO21' }] }]).line, 'SERIAL_TX');
   assert.deepEqual(Object.keys(guess('spi', [])), BUSES.spi.map(([line]) => line));
 });
+
+test('1-Wire and CAN are told in words', () => {
+  const message = { from: 0.001, to: 0.002, address: null, read: null, bytes: [], back: [], answered: [true], trouble: null, open: false };
+  const told = bytes => busRow('onewire', { ...message, bytes }).slice(1);
+  assert.deepEqual(told([0xcc, 0x44]), ['all: measure', 'CC 44', 'yes']);
+  assert.equal(told([0x55, 1, 2, 3, 4, 5, 6, 7, 8, 0xbe])[0], 'one: read');
+  assert.equal(told([])[0], 'is anybody there?');
+  assert.equal(busRow('onewire', { ...message, bytes: [0xf0], back: [0x28, 1] })[1], 'search: 28 01');
+  assert.match(busSays('onewire', { messages: [{ ...message, answered: [false] }] }, true), /Nobody answers/);
+  assert.deepEqual(busRow('can', { ...message, address: 0x12, bytes: [7] }), ['1.000 ms', '0x012', '07', 'yes']);
+  assert.deepEqual(busRow('can', { ...message, address: 0x12, extended: true, read: true, answered: [false] }).slice(1), ['0x00000012', 'asks for it', 'nobody']);
+  assert.deepEqual(busRow('can', { ...message, answered: [], trouble: 'broken off by an error' }).slice(1), ['-', '-', 'broken off by an error']);
+  assert.match(busSays('can', { messages: [] }, true), /not on CANH/);
+});

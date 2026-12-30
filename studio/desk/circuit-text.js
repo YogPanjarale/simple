@@ -7,7 +7,7 @@ export const ENDING = '.simple';
 const MONITOR = '$serialMonitor';
 const SECTIONS = ['parts', 'wires', 'tools', 'picture'];
 const ID = /^[\p{L}\p{N}_-]+$/u;
-const TOOLS = { scope: null, i2c: ['sda', 'scl'], spi: ['clock', 'out', 'back', 'select', 'mode'], serial: ['line', 'baud'] };
+const TOOLS = { scope: null, i2c: ['sda', 'scl'], spi: ['clock', 'out', 'back', 'select', 'mode'], serial: ['line', 'baud'], onewire: ['line'], can: ['line', 'baud'] };
 
 /* Reading */
 
