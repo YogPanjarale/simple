@@ -51,7 +51,7 @@ const left = new WeakSet();
 const sound = createSound(() => new AudioContext({ sampleRate: 48000 }));
 const session = createSession(new Worker('worker.js', { type: 'module' }), { cleared, drawing, opened, shown, changed });
 const { now, act } = session;
-const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => (boards.base ? boards.base.w / (phone.matches ? 16 : 34) / 20 : 1) });
+const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => (boards.base ? boards.base.w / (phone.matches ? 16 : 34) / 20 : 1), count: () => findings.size });
 
 /* What is open */
 

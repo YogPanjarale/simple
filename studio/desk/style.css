@@ -228,6 +228,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #probes input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--mine); }
 #p-measure[data-kit=logic] #probes input { display: none; }
 #probes small { grid-column: 1 / -1; color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+#probes small:empty { display: none; }
 #probes .x { min-width: 28px; }
 #put { margin-top: 8px; }
 #put-at { margin-top: 6px; width: 100%; }
@@ -239,10 +240,11 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #plot .zero { stroke: var(--edge); }
 #plot .trace { fill: none; stroke: var(--mine); stroke-width: 1.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 
+#plot .ref { stroke-width: 1.4; stroke-dasharray: 6 4; opacity: .55; }
 #plot .hit { stroke: var(--brass); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 #plot .cursor { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
 #plot .fixed { stroke-dasharray: 2 3; }
-#reading, #bus-says { padding: 4px 10px; min-height: 29px; font-variant-numeric: tabular-nums; }
+#reading, #reference-says, #bus-says { padding: 4px 10px; min-height: 29px; font-variant-numeric: tabular-nums; }
 #bus-scroll { flex: 1; overflow: auto; }
 #bus-box table { width: 100%; border-collapse: collapse; }
 #bus-box th { position: sticky; top: 0; padding: 4px 10px; text-align: left; font-size: 12px; background: var(--bg); }
@@ -559,7 +561,8 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .kit { gap: 6px 10px; padding: 6px 8px; }
   .bench-top { flex-direction: column-reverse; }
   .bench-top { flex: 1 0 auto; }
-  #plot-box { flex: none; height: 190px; }
+  #plot-box { flex: none; }
+  #plot { flex: none; height: 160px; }
   #bus-box { min-height: 200px; }
   #bus-box th, #bus-box td { padding: 3px 5px; }
   #probes-box { width: auto; border: 0; border-top: 1px solid var(--line); }

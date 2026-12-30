@@ -205,6 +205,7 @@
           <label>Span <select id="span"></select></label>
           <label id="trigger-box">Trigger <select id="trigger"></select></label>
           <span id="walk"><button id="earlier" class="b" type="button" aria-label="Earlier">◂</button><button id="later" class="b" type="button" aria-label="Later">▸</button></span>
+          <button id="reference" class="b" type="button" title="Keep this run and compare the next one with it" disabled>Set reference</button>
           <button id="save-vcd" class="b" type="button">Export VCD</button>
         </div>
         <div class="feed" id="bus-form" hidden>
@@ -221,6 +222,7 @@
         <div id="plot-box">
           <svg id="plot" tabindex="0" role="img" aria-label="Voltages over time"></svg>
           <p id="reading" class="soft" role="status"></p>
+          <p id="reference-says" class="soft" hidden></p>
         </div>
         <div id="bus-box" hidden>
           <p id="bus-says" class="soft" role="status"></p>
