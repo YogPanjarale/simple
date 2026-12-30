@@ -137,7 +137,18 @@ impl Device for Tca9548a {
         self.sda = build.pin("SDA");
         self.straps = ["A0", "A1", "A2"].map(|name| build.try_pin(name));
         self.reset = build.try_pin("RESET|NRESET|RST");
-        self.reset_open = self.reset.is_some_and(|node| build.design.nodes[node].pins <= 1);
+        // The usual board pulls RESET and the bus up.
+        if let Some(ohms) = self.spec.opt("pullup") {
+            for node in [Some(self.scl), Some(self.sda), self.reset].into_iter().flatten() {
+                build.add(ElementDef::Resistor {
+                    a: self.supply,
+                    b: node,
+                    ohms,
+                });
+            }
+        } else {
+            self.reset_open = self.reset.is_some_and(|node| build.design.nodes[node].pins <= 1);
+        }
         self.reset = self.reset.filter(|_| !self.reset_open);
         let (min, max) = (self.spec.num("min", 1.65), self.spec.num("max", 5.5));
         build.power(self.supply, self.ground, min, max, source.clone());

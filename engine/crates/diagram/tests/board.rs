@@ -1091,3 +1091,50 @@ fn small_boards_have_their_leds_as_wired() {
         wired.notes
     );
 }
+
+#[test]
+fn boards_of_our_own_list_are_written_for_their_models() {
+    let imported = with_c3(
+        r#"{"id":"mux","type":"simple-tca9548a"},{"id":"tof","type":"simple-vl53l0x","attrs":{"distance":"350"}},
+           {"id":"dac","type":"simple-pcm5102"},{"id":"mic","type":"simple-inmp441","attrs":{"spl":"80"}},
+           {"id":"mp3","type":"simple-dfplayer"},{"id":"amp","type":"simple-max98357a"},{"id":"spk","type":"simple-speaker"}"#,
+        r#"["esp:3V3.1","mux:VIN","",[]],["esp:GND.1","mux:GND","",[]],
+           ["mux:SD2","tof:SDA","",[]],["mux:SC2","tof:SCL","",[]],["esp:3V3.1","tof:VIN","",[]],["esp:GND.1","tof:GND","",[]],
+           ["esp:5V.1","dac:VIN","",[]],["esp:GND.1","dac:GND.2","",[]],["dac:GND","dac:SCK","",[]],["dac:GND","dac:BCK","",[]],["dac:GND","dac:DIN","",[]],["dac:GND","dac:LCK","",[]],
+           ["esp:3V3.1","mic:VDD","",[]],["esp:GND.1","mic:GND","",[]],["esp:GND.1","mic:L/R","",[]],
+           ["esp:5V.1","mp3:VCC","",[]],["esp:GND.1","mp3:GND.2","",[]],
+           ["esp:5V.1","amp:VIN","",[]],["esp:GND.1","amp:GND","",[]],["amp:OUT+","spk:1","",[]],["amp:OUT-","spk:2","",[]]"#,
+    );
+    assert!(imported.missing.is_empty(), "{:?}", imported.missing);
+    let mut session = open(&imported);
+    for start in imported.settings["start"].as_array().into_iter().flatten() {
+        session.command(start).unwrap();
+    }
+    session.run(0.01).unwrap();
+    let states = session.states();
+    for (part, kind) in [
+        ("mux", "i2c-switch"),
+        ("tof", "distance"),
+        ("dac", "pcm5102"),
+        ("mic", "inmp441"),
+        ("mp3", "dfplayer"),
+        ("amp", "max98357a"),
+        ("spk", "speaker"),
+    ] {
+        assert_eq!(states[part]["kind"], kind, "{part}");
+    }
+    close(states["tof"]["distance"].as_f64().unwrap(), 350.0, 0.1);
+    close(states["mic"]["spl"].as_f64().unwrap(), 80.0, 0.1);
+    // The channel idles high from the resistors of the distance sensor's board.
+    let net = line(&imported, "tof")
+        .split("SDA=")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_owned();
+    assert!(volts(&session, &net) > 2.5, "{net}");
+    session.run(0.5).unwrap();
+    assert_sound(&session);
+}

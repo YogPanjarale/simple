@@ -298,7 +298,25 @@ const RUST = (() => {
   return { size, pins, shape: 'controller', look: 'rust' };
 })();
 
+// Boards of our own list. Pins on the 2.54 mm grid, outlines about as large as the boards that are sold.
+const edge = (names, width, height, x, y, shape) => ({ size: [width, height], pins: line(names, x, y), shape });
+const sides = (left, right, width, height, x, y, shape) => ({ ...rows(width, height, y, x, left, right), shape });
+const SWITCH8 = sides('VIN GND SDA SCL RST A0 A1 A2 SD0 SC0 SD1 SC1', 'SC7 SD7 SC6 SD6 SC5 SD5 SC4 SD4 SC3 SD3 SC2 SD2', 76.8, 120, 4.8, 7.2, 'mux');
+const LASER = edge('VIN GND SCL SDA GPIO1 XSHUT', 94, 40, 23, 33.5, 'laser');
+const DAC = { size: [120, 66], pins: { ...line('SCK BCK DIN LCK GND VIN', 36, 60), ...line('LOUT GND.2 ROUT', 50.4, 6) }, shape: 'dac' };
+const MICROPHONE = { size: [56, 56], pins: { ...line('L/R WS SCK', 18.4, 8.8), ...line('SD VDD GND', 18.4, 47.2) }, shape: 'microphone' };
+const PLAYER = sides('VCC RX TX DAC_R DAC_L SPK2 GND SPK1', 'BUSY USB- USB+ ADKEY2 ADKEY1 IO2 GND.2 IO1', 76.8, 78, 4.8, 5.4, 'player');
+const AMPLIFIER = { size: [72, 70], pins: { ...line('LRC BCLK DIN GAIN SD GND VIN', 7.2, 64), 'OUT+': [31.2, 6], 'OUT-': [40.8, 6] }, shape: 'amplifier' };
+const SPEAKER = { size: [120, 132], pins: line('1 2', 55.2, 128), shape: 'speaker' };
+
 const KINDS = {
+  'simple-tca9548a': SWITCH8,
+  'simple-vl53l0x': LASER,
+  'simple-pcm5102': DAC,
+  'simple-inmp441': MICROPHONE,
+  'simple-dfplayer': PLAYER,
+  'simple-max98357a': AMPLIFIER,
+  'simple-speaker': SPEAKER,
   'wokwi-ili9341': TFT,
   'wokwi-max7219-matrix': modules(1),
   'wokwi-led-matrix': panel({}),
@@ -585,6 +603,11 @@ export function keypadKeys(columns) {
 export const SLIDERS = {
   scale: [{ do: 'load', label: 'weight', min: 0, max: 50, step: 0.01, unit: 'kg', start: 0 }],
   sonar: [{ do: 'distance', label: 'distance', min: 2, max: 400, step: 1, unit: 'cm', attr: 'distance', start: 400 }],
+  laser: [{ do: 'distance', label: 'distance', min: 30, max: 2000, step: 1, unit: 'mm', attr: 'distance', start: 200 }],
+  microphone: [
+    { do: 'spl', label: 'loudness', min: 30, max: 120, step: 1, unit: 'dB', attr: 'spl', start: 60 },
+    { do: 'hz', label: 'pitch', min: 60, max: 15000, step: 0.01, unit: 'Hz', attr: 'hz', start: 1000, powers: true },
+  ],
   ntc: [{ do: 'temp', label: 'temperature', min: -24, max: 80, step: 0.1, unit: '°C', attr: 'temperature', start: 24 }],
   // Light is felt by its power of ten.
   light: [{ do: 'lux', label: 'light', min: 0.1, max: 100000, step: 0.05, unit: 'lux', attr: 'lux', start: 500, powers: true }],

@@ -40,6 +40,8 @@ const LIST = [
   ['MPU6050', 'wokwi-mpu6050', 'MPU6050 IMU', 'Sensors'],
   ['HC-SR04', 'wokwi-hc-sr04', 'HC-SR04 ultrasonic', 'Sensors'],
   ['PIR', 'wokwi-pir-motion-sensor', 'PIR motion sensor', 'Sensors'],
+  ['VL53L0X', 'simple-vl53l0x', 'VL53L0X laser distance', 'Sensors'],
+  ['INMP441', 'simple-inmp441', 'INMP441 microphone, I2S', 'Sensors'],
   ['light-sensor', 'wokwi-photoresistor-sensor', 'Photoresistor', 'Sensors'],
   ['gas-sensor', 'wokwi-gas-sensor', 'Gas sensor', 'Sensors'],
   ['flame-sensor', 'wokwi-flame-sensor', 'Flame sensor', 'Sensors'],
@@ -55,13 +57,18 @@ const LIST = [
   ['TM1637', 'wokwi-tm1637-7segment', 'TM1637 4-digit display', 'Displays'],
   ['MAX7219', 'wokwi-max7219-matrix', 'MAX7219 dot matrix', 'Displays', [{ key: 'chain', name: 'Modules', main: true, start: '1' }]],
   ['LED-matrix', 'wokwi-led-matrix', 'NeoPixel matrix', 'Displays'],
-  ['buzzer', 'wokwi-buzzer', 'Buzzer', 'Actuators'],
+  ['buzzer', 'wokwi-buzzer', 'Buzzer', 'Sound'],
+  ['speaker', 'simple-speaker', 'Speaker, 8 ohm', 'Sound'],
+  ['MAX98357A', 'simple-max98357a', 'MAX98357A amplifier, I2S', 'Sound'],
+  ['PCM5102', 'simple-pcm5102', 'PCM5102 DAC, I2S', 'Sound'],
+  ['DFPlayer', 'simple-dfplayer', 'DFPlayer Mini MP3 player', 'Sound'],
   ['servo', 'wokwi-servo', 'Servo', 'Actuators'],
   ['stepper', 'wokwi-stepper-motor', 'Stepper motor', 'Actuators'],
   ['A4988', 'wokwi-a4988', 'A4988 stepper driver', 'Actuators'],
   ['relay', 'wokwi-relay-module', 'Relay', 'Actuators'],
   ['relay-double', 'wokwi-ks2e-m-dc5', 'Relay DPDT', 'Actuators'],
   ['74HC595', 'wokwi-74hc595', '74HC595 shift register', 'ICs'],
+  ['TCA9548A', 'simple-tca9548a', 'TCA9548A I2C switch', 'ICs'],
   ['DS1307', 'wokwi-ds1307', 'DS1307 RTC', 'ICs'],
   ['SD-card', 'wokwi-microsd-card', 'microSD card', 'ICs'],
   ['NOT', 'wokwi-gate-not', 'NOT gate', 'ICs'],
@@ -84,7 +91,7 @@ const SAME = { 'board-pi-pico': 'wokwi-pi-pico', 'wokwi-esp32-devkit-v1': 'board
 
 export const entryOf = type => byType.get(SAME[type] ?? type) ?? null;
 /** The type for a word of a circuit file. A type of a diagram is understood as it is. */
-export const typeOf = word => byWord.get(word.toLowerCase())?.type ?? (/^(wokwi|board)-[\w-]+$/.test(word) ? word : null);
+export const typeOf = word => byWord.get(word.toLowerCase())?.type ?? (/^(wokwi|board|simple)-[\w-]+$/.test(word) ? word : null);
 export const isBoard = type => entryOf(type)?.group === 'Boards' || type === 'board-pi-pico-w' || type === 'wokwi-pi-pico-w' || type === 'board-esp32-c3-rust-1';
 export const isBreadboard = type => /^wokwi-breadboard/.test(type);
 /** The settings of a new part. */
