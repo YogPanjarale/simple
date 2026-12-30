@@ -5,7 +5,7 @@ use super::i2c::{I2cModel, I2cWire};
 use super::spi::{SpiModel, SpiWire};
 use super::{Spec, boxed};
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElId, ElementDef, I2cAddress, Levels, Seen};
+use crate::device::{Build, Context, Control, Device, ElId, ElementDef, I2cAddress, Levels, Seen};
 use serde_json::{Value, json};
 use silicon::chip::Severity;
 use silicon::time::{MS, Ps, US};
@@ -537,6 +537,19 @@ impl Device for Bmp280 {
             .sdo
             .is_some_and(|node| volts[node] - ground >= 0.5 * (volts[self.io] - ground) && volts[self.io] > ground);
         Some(0x76 | high as u8)
+    }
+
+    /// The ranges the sensor works in (BMP280 and BME280 data sheets, section 1).
+    fn controls(&self) -> Vec<Control> {
+        let [temperature, pressure, humidity] = self.values;
+        let mut controls = vec![
+            Control::new("temperature", "temperature", (-40.0, 85.0), 0.1, "°C", temperature),
+            Control::new("pressure", "pressure", (30_000.0, 110_000.0), 100.0, "Pa", pressure),
+        ];
+        if self.humid {
+            controls.push(Control::new("humidity", "humidity", (0.0, 100.0), 0.1, "%", humidity));
+        }
+        controls
     }
 
     fn state(&self, _seen: &Seen) -> Value {

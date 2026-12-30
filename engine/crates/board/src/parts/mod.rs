@@ -259,7 +259,7 @@ impl Table {
         let rule = self.rules.iter().find(|rule| rule.matches(part))?;
         for (number, name) in &rule.pins {
             for pin in part.pins.iter_mut().filter(|pin| pin.number == *number) {
-                if pin.function.is_empty() || pin.function == "~" || pin.function == pin.number {
+                if pin.function == pin.given || pin.function == "~" || pin.function == pin.number {
                     pin.function = name.clone();
                 }
             }

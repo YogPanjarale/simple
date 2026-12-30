@@ -67,6 +67,8 @@ impl Footprint {
 pub struct Pad {
     pub footprint: usize,
     pub number: String,
+    /// What the schematic calls the pin, empty if it says nothing.
+    pub function: String,
     pub net: usize,
     pub position: Point,
     /// Width and height of the hole.
@@ -329,9 +331,12 @@ impl Loader {
             });
         }
         let net = self.net_of(item)?;
+        let number = item.text(0)?;
+        let function = item.find("pinfunction").and_then(|name| name.text(0).ok());
         self.board.pads.push(Pad {
             footprint,
-            number: item.text(0)?.into(),
+            number: number.into(),
+            function: pin_name(function.unwrap_or(""), number).into(),
             net,
             position,
             drill: hole,
@@ -541,6 +546,17 @@ fn oval(width: i64, height: i64) -> Outline {
     (vec![Point { x: -end.x, y: -end.y }, end], radius, false)
 }
 
+/// The name of a pin without what tells nothing: `~`, its number again, `Pin_3` of a connector.
+/// Some versions of KiCad put the number behind the name, `VCC_2`.
+fn pin_name<'a>(name: &'a str, number: &str) -> &'a str {
+    let short = name.strip_suffix(number).and_then(|rest| rest.strip_suffix('_'));
+    let name = short.filter(|rest| !rest.is_empty()).unwrap_or(name);
+    if name == "~" || name == number || name == "Pin" || name.starts_with("Pin_") {
+        return "";
+    }
+    name
+}
+
 /// Copper of a pad around its own middle, not turned.
 fn pad_outlines(item: &Node, kind: &str) -> Result<Vec<Outline>, Error> {
     let (width, height) = size_of(item)?;
@@ -679,4 +695,29 @@ fn drawn_outline(item: &Node) -> Result<Option<Outline>, Error> {
         corners.extend(corners.first().copied());
     }
     Ok(Some((corners, radius, filled)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pin_name;
+
+    #[test]
+    fn a_pin_name_is_kept_only_if_it_says_something() {
+        for (name, number, kept) in [
+            ("VDD", "8", "VDD"),
+            ("VCC_2", "2", "VCC"),
+            ("U0RXD/GPIO3_34", "34", "U0RXD/GPIO3"),
+            ("A_1", "2", "A_1"),
+            ("+", "1", "+"),
+            ("~", "1", ""),
+            ("~_1", "1", ""),
+            ("1_1", "1", ""),
+            ("2", "2", ""),
+            ("Pin_3", "3", ""),
+            ("Pin_3_3", "3", ""),
+            ("", "1", ""),
+        ] {
+            assert_eq!(pin_name(name, number), kept, "{name}");
+        }
+    }
 }

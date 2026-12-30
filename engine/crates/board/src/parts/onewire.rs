@@ -3,7 +3,7 @@
 use super::{Spec, boxed};
 use crate::bus::OpenDrain;
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElId, ElementDef, Seen};
+use crate::device::{Build, Context, Control, Device, ElId, ElementDef, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps, US};
 
@@ -227,6 +227,18 @@ impl Device for OneWire {
             _ => return Err(format!("understands temp, not {name:?}")),
         }
         Ok(())
+    }
+
+    /// The range of the DS18B20 data sheet, as in `command`.
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::new(
+            "temp",
+            "temperature",
+            (-55.0, 125.0),
+            0.1,
+            "°C",
+            self.temp,
+        )]
     }
 
     fn state(&self, _seen: &Seen) -> Value {

@@ -8,7 +8,7 @@
 use super::{Spec, boxed};
 use crate::bus::PushPull;
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, Seen};
+use crate::device::{Build, Context, Control, Device, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps, US};
 
@@ -187,6 +187,10 @@ impl Device for Hx711 {
             }
             _ => Err(format!("understands load with a number, not {name:?}")),
         }
+    }
+
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::new("load", "weight", (0.0, self.most), 0.01, "kg", self.load)]
     }
 
     fn state(&self, _seen: &Seen) -> Value {

@@ -3,7 +3,7 @@
 use super::{Spec, boxed};
 use crate::bus::PushPull;
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElId, ElementDef, Levels, Limit, Seen};
+use crate::device::{Build, Context, Control, Device, ElId, ElementDef, Levels, Limit, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps};
 
@@ -116,6 +116,14 @@ impl Device for Light {
         }
         context.resistance(self.cell, self.ohms());
         Ok(())
+    }
+
+    /// From moonlight to the sun: a choice, as for the light sensor of the Wokwi drawing.
+    fn controls(&self) -> Vec<Control> {
+        vec![Control {
+            powers: true,
+            ..Control::new("lux", "light", (0.1, 100_000.0), 0.05, "lux", self.lux)
+        }]
     }
 
     fn state(&self, _seen: &Seen) -> Value {

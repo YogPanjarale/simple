@@ -375,6 +375,45 @@ pub struct Picture {
     pub rgb: Vec<u8>,
 }
 
+/// A value of a part that a person sets from outside, as a sensor's: the command is `name`
+/// with a number, in `unit`.
+#[derive(Clone, Copy, Debug)]
+pub struct Control {
+    pub name: &'static str,
+    /// The quantity, in words.
+    pub label: &'static str,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub unit: &'static str,
+    /// The value the part has now.
+    pub value: f64,
+    /// Felt by its power of ten, so a slider should be too; `step` then counts decades.
+    pub powers: bool,
+}
+
+impl Control {
+    pub fn new(
+        name: &'static str,
+        label: &'static str,
+        (min, max): (f64, f64),
+        step: f64,
+        unit: &'static str,
+        value: f64,
+    ) -> Self {
+        Self {
+            name,
+            label,
+            min,
+            max,
+            step,
+            unit,
+            value,
+            powers: false,
+        }
+    }
+}
+
 #[allow(unused_variables)]
 pub trait Device: Send {
     fn build(&mut self, build: &mut Build);
@@ -397,6 +436,11 @@ pub trait Device: Send {
     }
     fn state(&self, seen: &Seen) -> Value {
         Value::Null
+    }
+    /// What a person can set, for the page to show; each goes to `command` by its name. A part
+    /// that has any also has a state.
+    fn controls(&self) -> Vec<Control> {
+        Vec::new()
     }
     fn passive(&self) -> bool {
         false
