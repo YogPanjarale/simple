@@ -42,8 +42,18 @@ pub struct Engine {
     heard: HashMap<String, u64>,
 }
 
+/// Defects to build in, from `faults.json`: the command line opens a project once with each.
+fn faults(files: &mut Vec<(String, Vec<u8>)>) -> Result<Vec<Value>, String> {
+    let Some(index) = files.iter().position(|(name, _)| name == "faults.json") else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_slice(&files.remove(index).1).map_err(|error| format!("faults.json: {error}"))
+}
+
 impl Engine {
     pub fn open(mut project: Project) -> Result<Self, String> {
+        // Before a diagram is translated: that leaves only the files of the board.
+        let faults = faults(&mut project.files)?;
         let imported = wokwi::translate(&mut project.files)?;
         let copper = kicad::read(&project.files)?;
         let rom = project.rom.as_deref().unwrap_or_default();
@@ -55,7 +65,7 @@ impl Engine {
                 .flatten()
         };
         let open = |files: &[(String, Vec<u8>)]| {
-            let session = Session::open(files, &registry);
+            let session = Session::open_with(files, &registry, &faults);
             // The board only knows that a chip is missing; the reason matters more.
             trouble.take().map_or(session, Err)
         };
@@ -121,6 +131,15 @@ impl Engine {
             self.play = Some(Play::new(&self.played)?);
             self.stopped = None;
             return Ok(Value::Null);
+        }
+        if command["do"] == "faults" {
+            let kind = command["kind"].as_str().unwrap_or_default();
+            if !["missing", "opens", "shorts"].contains(&kind) {
+                return Err("faults are of the kind missing, opens or shorts".into());
+            }
+            let list = board::faults::propose(&self.session.board, kind);
+            let told = list.iter().map(|fault| json!({"text": board::faults::describe(fault), "spec": fault}));
+            return Ok(told.collect());
         }
         self.session.command(command)
     }
