@@ -237,7 +237,7 @@ test('characters are made of dots, and only changed cells are drawn again', () =
   assert.equal(drawnAgain, 14);
 }));
 
-const MODULES = ['analog-joystick', 'ky-040', 'photoresistor-sensor', 'ntc-temperature-sensor', 'pir-motion-sensor', 'relay-module', '74hc595', 'dip-switch-8', 'microsd-card', 'tilt-switch', 'slide-potentiometer', 'led-bar-graph', 'rgb-led', '7segment', 'led-ring'].map(name => `wokwi-${name}`);
+const MODULES = ['analog-joystick', 'ky-040', 'photoresistor-sensor', 'ntc-temperature-sensor', 'pir-motion-sensor', 'relay-module', '74hc595', 'dip-switch-8', 'microsd-card', 'tilt-switch', 'slide-potentiometer', 'led-bar-graph', 'rgb-led', '7segment', 'led-ring', 'gas-sensor', 'flame-sensor', 'small-sound-sensor', 'big-sound-sensor', 'heart-beat-sensor', 'tm1637-7segment', 'ks2e-m-dc5', 'gate-not', 'gate-and-2', 'gate-or-2', 'gate-nand-2', 'gate-nor-2', 'gate-xor-2', 'gate-xnor-2', 'mux-2', 'flip-flop-d', 'flip-flop-dr', 'flip-flop-dsr', 'clock-generator'].map(name => `wokwi-${name}`);
 
 test('modules: every pin has a place on its part, and all can be drawn without a state', () => withDocument(() => {
   for (const attrs of [{}, { digits: '4', pixels: '60' }]) {
@@ -453,4 +453,24 @@ test('the keys of the remote are held by name and the scale has its slider', () 
   updates.get('kitchen')({ state: { load: 2.5 } });
   assert.ok(all(svg).some(e => e.textContent === '168'));
   assert.ok(all(svg).some(e => e.textContent === '2.5 kg'));
+}));
+
+test('a TM1637 lights the segments of its bytes, only while the display is on', () => withDocument(() => {
+  const [part] = lay([{ id: 'd', type: 'wokwi-tm1637-7segment' }]), g = element('g');
+  const update = SHAPES[part.shape](part, g);
+  const lit = state => { update({ state }); return all(g).filter(e => e.getAttribute('fill')?.startsWith('color-mix')).length; };
+  // "8", "1", nothing, nothing; bit 7 of the second digit is the colon of two dots.
+  assert.equal(lit({ on: true, brightness: 7, segments: [0x7f, 0x86, 0, 0] }), 7 + 2 + 2);
+  assert.equal(lit({ on: false, brightness: 7, segments: [0x7f, 0x86, 0, 0] }), 0);
+}));
+
+test('more boards: pins on the board, drawn, and the Pico W needs the boot ROM too', () => withDocument(() => {
+  const types = ['board-xiao-esp32-c3', 'board-xiao-esp32-s3', 'board-xiao-esp32-c6', 'board-esp32-c3-rust-1', 'board-pi-pico-w'];
+  for (const part of lay(types.map((type, i) => ({ id: `b${i}`, type })))) {
+    assert.equal(part.shape, 'controller', part.type);
+    for (const [name, [x, y]] of Object.entries(part.pins)) assert.ok(x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1], `${part.type} ${name}`);
+    SHAPES.controller(part, element('g'))({ onboard: { kind: 'led', color: 'yellow', light: 1, amps: 0.001 } });
+  }
+  assert.equal(needsRom({ parts: [{ type: 'board-pi-pico-w' }] }), true);
+  assert.equal(needsRom({ parts: [{ type: 'board-xiao-esp32-c3' }] }), false);
 }));

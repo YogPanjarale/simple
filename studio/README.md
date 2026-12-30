@@ -63,16 +63,19 @@ diagram other than programs and `wokwi.toml`.
 
 Simulated: LED, resistor, push button, slide switch, buzzer, potentiometer,
 NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
-LCD2004, analog joystick, KY-040 rotary encoder, RGB LED, 7-segment display,
-LED bar, LED ring, DIP switch, NTC and photoresistor modules, PIR motion
-sensor, relay module, 74HC595, slide potentiometer, tilt switch, microSD card,
-MPU-6050 motion sensor, DS1307 clock, ILI9341 colour TFT (240 x 320, SPI),
-MAX7219 LED matrix modules, WS2812 LED matrix panel, stepper motor, A4988 stepper
-driver, infrared receiver and remote, HX711 with its load cell, breadboards, Pi
-Pico, ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. The sensors have sliders below the
-drawing. While the board runs, a hand reaches through the wires; paused, a wire
-tells where it goes. Every other part is drawn as a dashed box and named under
-Findings.
+LCD2004, analog joystick, KY-040 rotary encoder, RGB LED, 7-segment display, LED
+bar, LED ring, DIP switch, NTC and photoresistor modules, PIR motion sensor,
+gas, flame, sound and heartbeat sensor modules, TM1637 display, relay module,
+DPDT relay, 74HC595, slide potentiometer, tilt switch, microSD card, MPU-6050
+motion sensor, DS1307 clock, ILI9341 colour TFT (240 x 320, SPI), MAX7219 LED
+matrix modules, WS2812 LED matrix panel, stepper motor, A4988 stepper driver,
+infrared receiver and remote, HX711 with its load cell, logic gates, 2-to-1
+multiplexer, D flip-flops, clock generator, VCC, GND, junction, text,
+breadboards, Pi Pico and Pico W (without radio), ESP32, ESP32-S3, ESP32-C3 and
+ESP32-C6 boards of Espressif, XIAO ESP32-C3, S3 and C6, and the ESP32-C3 Rust
+board (its pins and LED). The sensors have sliders below the drawing. While the
+board runs, a hand reaches through the wires; paused, a wire tells where it
+goes. Every other part is drawn as a dashed box and named under Findings.
 
 The A4988 gives the coil currents of its table, without the chopper, and does
 not look at `VMOT`. The remote sends NEC frames without the carrier and repeats

@@ -348,7 +348,7 @@ impl<'a> Translation<'a> {
         self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned())
     }
 
-    fn rail(&mut self, name: &str) -> String {
+    pub(crate) fn rail(&mut self, name: &str) -> String {
         let root = self.root(&rail(name));
         self.nets.get(&root).cloned().unwrap_or_else(|| "-".to_owned())
     }
@@ -415,9 +415,15 @@ impl<'a> Translation<'a> {
         if let Some((number, color, series)) = controller.lamp {
             let net = self.rail(&format!("GPIO{number}"));
             let middle = self.free(format!("{name}-LAMP"));
-            self.resistor(format!("{name}-R"), series, net, middle.clone());
+            // A lamp that is low to light hangs from the supply instead of going to ground.
+            let (from, to) = if controller.lamp_low {
+                ("3V3".to_owned(), net)
+            } else {
+                (net, "GND".to_owned())
+            };
+            self.resistor(format!("{name}-R"), series, from, middle.clone());
             let lamp = self.free(format!("{name}-LED"));
-            let pins = [("A", middle), ("K", "GND".to_owned())];
+            let pins = [("A", middle), ("K", to)];
             self.write(
                 &lamp,
                 color,
@@ -426,6 +432,9 @@ impl<'a> Translation<'a> {
                 json!({"kind": "led", "color": color}),
             );
             self.names.insert(format!("{}:led", part.id), lamp);
+        }
+        if let Some(note) = controller.note {
+            self.notes.push(format!("{}: {note}", label(part)));
         }
         self.serial(part, controller);
     }

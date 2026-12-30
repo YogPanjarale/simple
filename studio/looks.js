@@ -172,6 +172,36 @@ const BOARDS = {
   },
 };
 
+// The Pico W is the Pico with a radio where the lower parts were.
+BOARDS.picow = (g, w, h) => {
+  const led = BOARDS.pico(g, w, h);
+  box(g, 6.4 * MM, 35.5 * MM, 8.2 * MM, 8 * MM, { rx: 1.5, fill: 'url(#metal)', stroke: '#7b8289', 'stroke-width': 0.6 });
+  words(g, 10.5 * MM, 40.2 * MM, 'Pico W', 6, { class: 'print' });
+  return led;
+};
+
+/** A XIAO: USB socket above, the lid of the radio with the chip's name, two keys and the LED. */
+function xiao(g, w, h, name, led) {
+  // Drawn a little small, so that the names beside it stay free.
+  socket(draw('g', { transform: `translate(${(w * MM) / 2} ${-1.2 * MM}) scale(0.72)` }, g), 0, 0, 'c', true);
+  box(g, 5.1 * MM, 8 * MM, 7.6 * MM, 7.6 * MM, { rx: 1.5, fill: 'url(#metal)', stroke: '#7b8289', 'stroke-width': 0.6 });
+  words(g, (w * MM) / 2, 11.6 * MM, 'XIAO', 6, { class: 'print' });
+  words(g, (w * MM) / 2, 14 * MM, name, 5, { class: 'print' });
+  for (const [x, label] of [[6.8, 'R'], [w - 6.8, 'B']]) key(g, x * MM, 19 * MM, label);
+  if (!led) return null;
+  return [(w * MM) / 2, 6.3 * MM];
+}
+BOARDS.xiaoc3 = (g, w, h) => xiao(g, w, h, 'C3', false);
+BOARDS.xiaos3 = (g, w, h) => xiao(g, w, h, 'S3', true);
+BOARDS.xiaoc6 = (g, w, h) => xiao(g, w, h, 'C6', true);
+BOARDS.rust = (g, w, h) => {
+  socket(g, (w * MM) / 2, -1.2 * MM, 'c', true);
+  radio(g, (w * MM) / 2, (h - 17) * MM, { ...MINI, name: 'ESP32-C3-MINI-1' });
+  regulator(g, (w / 2) * MM, 13 * MM);
+  words(g, (w * MM) / 2, 24 * MM, 'RUST-1', 6, { class: 'print' });
+  return [12 * MM, 29 * MM];
+};
+
 /** A voltage regulator with its wide cooling tab. */
 function regulator(g, cx, cy) {
   draw('path', { d: `M${cx - 8} ${cy + 8}v5M${cx} ${cy + 8}v5M${cx + 8} ${cy + 8}v5M${cx - 5} ${cy - 10}h10`, stroke: '#c9ced2', 'stroke-width': 3 }, g);
@@ -286,18 +316,41 @@ function glowing(state, dark, gain = 1) {
   return level > 0.05 ? `color-mix(in srgb, rgb(${rgb.join(' ')}) ${Math.round(100 * level)}%, ${dark})` : dark;
 }
 
+/**
+ * A sensor module with a comparator and the threshold it was set to, leaving the left end for the
+ * sensor. Answers how it follows the state; `say` words what the sensor reads.
+ */
+function comparator(part, g, look, say) {
+  const [w] = part.size;
+  board(part, g, look, w, 62, 0);
+  chip(g, w - 76, 32, 22, 16, 'LM393', 2);
+  box(g, w - 108, 20, 16, 16, { rx: 1, fill: '#2f62d9' });
+  draw('circle', { cx: w - 100, cy: 28, r: 4.5, fill: '#d9b75c' }, g);
+  const lit = lamp(g, w - 48, 48, '#dfe3dc');
+  const read = draw('text', { class: 'sound', x: w - 76, y: 55, 'text-anchor': 'middle' }, g);
+  return ({ state }) => {
+    lit.setAttribute('fill', state.detected ? '#4ade80' : '#dfe3dc');
+    read.textContent = say(state);
+  };
+}
+
+/** Dark letters on a light symbol, whatever the drawing's own colour of text is. */
+const ink = element => { element.style.fill = '#2c3138'; };
+
 /** What each shape looks like. Answers how it follows the state of its part. */
 export const SHAPES = {
   controller(part, g) {
-    const [w, h] = part.size, pico = part.look === 'pico';
+    // The Pico and the XIAO boards have half holes at the rim instead of headers.
+    const [w, h] = part.size, pico = /^(pico|xiao)/.test(part.look);
     draw('rect', { class: `pcb ${part.look}`, width: w, height: h, rx: pico ? 2 : 3 }, g);
-    const [x, y] = BOARDS[part.look](g, w / MM, h / MM);
+    // A board without an LED answers no place for one.
+    const spot = BOARDS[part.look](g, w / MM, h / MM), [x, y] = spot ?? [0, 0];
     const glow = draw('circle', { class: 'glow', cx: x, cy: y, r: 8, opacity: 0 }, g);
-    const plain = ['pico', 'esp32'].includes(part.look);
-    const light = plain ? lamp(g, x, y, '#dfe3dc') : draw('circle', { cx: x, cy: y, r: 3.4, fill: '#dfe3dc', opacity: 0 }, g);
+    const plain = part.look !== 's3' && part.look !== 'c3' && part.look !== 'c6';
+    const light = !spot ? null : plain ? lamp(g, x, y, '#dfe3dc') : draw('circle', { cx: x, cy: y, r: 3.4, fill: '#dfe3dc', opacity: 0 }, g);
     pins(g, part, !pico);
     return ({ onboard }) => {
-      if (!onboard) return;
+      if (!onboard || !light) return;
       const { level, rgb } = ledLight(onboard), on = level > 0.02;
       const shine = on ? `rgb(${rgb.join(' ')})` : '#dfe3dc';
       light.setAttribute('fill', shine);
@@ -845,6 +898,121 @@ export const SHAPES = {
       lit.setAttribute('fill', state.dark === false ? '#4ade80' : '#dfe3dc');
       read.textContent = Number.isFinite(state.lux) ? `${state.lux} lux` : '';
     };
+  },
+  gas(part, g) {
+    const read = comparator(part, g, 'blue', state => (Number.isFinite(state.ppm) ? `${state.ppm} ppm` : ''));
+    // The can of the sensor, with its steel mesh.
+    draw('circle', { cx: 30, cy: 31, r: 24, fill: 'url(#metal)', stroke: '#6d747b' }, g);
+    draw('circle', { cx: 30, cy: 31, r: 17, fill: '#c9a24b', stroke: '#8a6f2a' }, g);
+    draw('path', { d: 'M17 22L43 40M17 40L43 22M30 14V48M13 31H47', stroke: '#6b541c', 'stroke-width': 0.8 }, g);
+    return read;
+  },
+  flame(part, g) {
+    const read = comparator(part, g, 'black', state => (Number.isFinite(state.level) ? `${state.level} %` : ''));
+    // A black infrared photodiode that looks over the edge.
+    draw('path', { class: 'leg', d: 'M22 27H40M22 35H40' }, g);
+    draw('rect', { x: 2, y: 22, width: 24, height: 18, rx: 9, fill: '#14171a', stroke: '#5b6168' }, g);
+    draw('circle', { cx: 11, cy: 31, r: 3, fill: 'url(#gloss)' }, g);
+    return read;
+  },
+  sound(part, g) {
+    const read = comparator(part, g, 'red', state => (Number.isFinite(state.level) ? `${state.level} %` : ''));
+    const wide = part.size[0] > 180 ? 24 : 16;
+    draw('path', { class: 'leg', d: 'M28 27H44M28 35H44' }, g);
+    draw('circle', { cx: 26, cy: 31, r: wide, fill: 'url(#metal)', stroke: '#6d747b' }, g);
+    draw('circle', { cx: 26, cy: 31, r: wide - 4, fill: '#23272b' }, g);
+    return read;
+  },
+  heart(part, g) {
+    board(part, g, 'red', part.size[0], 62, 0);
+    draw('path', { d: 'M36 45C14 30 18 13 28 13C33 13 36 18 36 20C36 18 39 13 44 13C54 13 58 30 36 45Z', fill: '#f4f4f0' }, g);
+    const beat = draw('circle', { cx: 80, cy: 22, r: 5, fill: '#dfe3dc' }, g);
+    chip(g, 80, 42, 16, 12, '', 2);
+    const read = draw('text', { class: 'sound', x: 108, y: 55, 'text-anchor': 'middle' }, g);
+    return ({ state }) => {
+      beat.setAttribute('fill', state.high ? '#4ade80' : '#dfe3dc');
+      read.textContent = Number.isFinite(state.bpm) ? `${state.bpm} bpm` : '';
+    };
+  },
+  tm1637(part, g) {
+    const [w, h] = part.size, colon = part.attrs.type !== 'dp', lit = colour(part.attrs.color, LENS.red);
+    board(part, g, 'black', w, h - 8, 0);
+    const lamps = [];
+    for (let n = 0; n < 4; n++) {
+      const digit = draw('g', { transform: `translate(${14 + 37 * n + (colon && n > 1 ? 8 : 0)} 9) skewX(-5) scale(0.82)` }, g);
+      const flat = y => `M6 ${y}l3 -3h14l3 3l-3 3h-14Z`, tall = (x, y) => `M${x} ${y}l3 3v20l-3 3l-3 -3v-20Z`;
+      [flat(3), tall(28, 5), tall(28, 33), flat(61), tall(4, 33), tall(4, 5), flat(32)].forEach((d, bit) => lamps.push([n, bit, draw('path', { d, fill: '#33383d' }, digit)]));
+      // Bit 7 is the colon after the second digit, or the point of its own digit.
+      if (!colon) lamps.push([n, 7, draw('circle', { cx: 35, cy: 61, r: 2.8, fill: '#33383d' }, digit)]);
+    }
+    if (colon) for (const y of [27, 47]) lamps.push([1, 7, draw('circle', { cx: 90, cy: y, r: 2.6, fill: '#33383d' }, g)]);
+    return ({ state }) => {
+      // Pulse widths of the data sheet for the eight steps of brightness, in sixteenths.
+      const share = [1, 2, 4, 10, 11, 12, 13, 14][state.brightness ?? 0];
+      for (const [n, bit, one] of lamps) {
+        const on = state.on && (state.segments?.[n] ?? 0) & (1 << bit);
+        one.setAttribute('fill', on ? `color-mix(in srgb, ${lit} ${Math.round(55 + (45 * share) / 14)}%, #33383d)` : '#33383d');
+      }
+    };
+  },
+  dpdt(part, g) {
+    const [w, h] = part.size;
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      draw('path', { class: 'leg', d: name.startsWith('COIL') ? `M${x} ${y}H14` : `M${x} ${y}V${h / 2}` }, g);
+    }
+    draw('rect', { class: 'case', x: 12, y: 8, width: w - 16, height: h - 16, rx: 3 }, g);
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      const coil = name.startsWith('COIL');
+      words(g, coil ? 23 : x, coil ? y + 2 : y < 20 ? 16 : h - 12, name, 4.4, { fill: '#c9ced2' });
+    }
+    words(g, w / 2 + 4, h / 2 + 2, 'KS2E-M-DC5', 6, { fill: '#c9ced2' });
+    const arms = [33.6, 72].map(() => draw('path', { d: '', stroke: '#e9ecee', 'stroke-width': 1.6, fill: 'none', 'stroke-linecap': 'round' }, g));
+    return ({ state }) => arms.forEach((arm, i) => {
+      const x = [33.6, 72][i];
+      arm.setAttribute('d', `M${x} 54L${x + (state.on ? 14.4 : 0)} 22`);
+    });
+  },
+  gate(part, g) {
+    const kind = part.type.replace(/^wokwi-(gate-)?/, '').replace(/-2$/, '');
+    // The outlines of the usual symbols: a triangle, a D, a shield and a trapezium.
+    const outlines = { not: 'M22 10L54 24L22 38Z', and: 'M20 6H38A18 18 0 0 1 38 42H20Z', or: 'M18 6H32Q50 9 58 24Q50 39 32 42H18Q28 24 18 6Z', mux: 'M22 2L54 12V36L22 46Z' };
+    const base = { nand: 'and', nor: 'or', xor: 'or', xnor: 'or' }[kind] ?? kind;
+    const inverted = ['not', 'nand', 'nor', 'xnor'].includes(kind), end = { not: 54, and: 56, or: 58, mux: 54 }[base];
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      const to = name === 'OUT' ? end + (inverted ? 6 : 0) : name === 'SEL' ? x : base === 'or' ? 24 : 22;
+      draw('path', { class: 'leg', d: name === 'SEL' ? `M${x} ${y}V40` : `M${x} ${y}H${to}` }, g);
+    }
+    draw('path', { d: outlines[base], fill: '#f7f4ec', stroke: '#2c3138', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, g);
+    if (kind === 'xor' || kind === 'xnor') draw('path', { d: 'M13 6Q23 24 13 42', fill: 'none', stroke: '#2c3138', 'stroke-width': 1.6 }, g);
+    if (inverted) draw('circle', { cx: end + 3, cy: 24, r: 3, fill: '#f7f4ec', stroke: '#2c3138', 'stroke-width': 1.4 }, g);
+    if (base === 'mux') {
+      ink(words(g, 29, 18, 'A', 6));
+      ink(words(g, 29, 36, 'B', 6));
+    }
+    const dot = draw('circle', { cx: 38, cy: 24, r: 3.2, fill: '#cfcabd' }, g);
+    return ({ state }) => dot.setAttribute('fill', state.out ? '#22a559' : '#cfcabd');
+  },
+  flipflop(part, g) {
+    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} ${y}L${Math.min(58, Math.max(18, x))} ${Math.min(42, Math.max(6, y))}` }, g);
+    draw('rect', { x: 18, y: 4, width: 40, height: 40, rx: 2, fill: '#f7f4ec', stroke: '#2c3138', 'stroke-width': 1.6 }, g);
+    for (const [name, [x, y]] of Object.entries(part.pins)) {
+      const at = x === 0 ? [name === 'CLK' ? 30 : 24, y + 2] : x > 70 ? [name === 'NOTQ' ? 49 : 52, y + 2] : [x, y ? 41 : 11];
+      ink(words(g, ...at, name === 'NOTQ' ? 'Q\u0305' : name === 'CLK' ? '' : name, 6.5));
+    }
+    // The mark of an edge-triggered input.
+    const [, y] = part.pins.CLK;
+    draw('path', { d: `M18 ${y - 4}L26 ${y}L18 ${y + 4}`, fill: 'none', stroke: '#2c3138', 'stroke-width': 1.2 }, g);
+    const dot = draw('circle', { cx: 38, cy: 24, r: 3.2, fill: '#cfcabd' }, g);
+    return ({ state }) => dot.setAttribute('fill', state.out ? '#22a559' : '#cfcabd');
+  },
+  clock(part, g) {
+    draw('path', { class: 'leg', d: 'M38 19.2H48' }, g);
+    draw('rect', { class: 'case', x: 1, y: 1, width: 38, height: 36, rx: 3 }, g);
+    draw('path', { d: 'M7 19H12V11H20V19H28V11H33', fill: 'none', stroke: '#8fe3a9', 'stroke-width': 1.8 }, g);
+    const read = draw('text', { x: 20, y: 31, 'text-anchor': 'middle', fill: '#c9ced2' }, g);
+    read.style.fontSize = '6px';
+    const hertz = text => (text >= 1e6 ? `${text / 1e6} MHz` : text >= 1e3 ? `${text / 1e3} kHz` : `${text} Hz`);
+    return ({ state }) => { read.textContent = Number.isFinite(state.hz) ? hertz(state.hz) : ''; };
   },
   ntc(part, g) {
     board(part, g, 'blue', 122, 72, 0, 14);

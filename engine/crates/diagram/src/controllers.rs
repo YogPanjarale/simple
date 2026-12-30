@@ -26,6 +26,12 @@ pub(crate) struct Controller {
     pub boot: Option<u8>,
     /// LED on the board: pin, colour, series resistor.
     pub lamp: Option<(u8, &'static str, &'static str)>,
+    /// The LED hangs from the supply and lights while its pin is low.
+    pub lamp_low: bool,
+    /// What the person should know about this board in the simulator.
+    pub note: Option<&'static str>,
+    /// Pins that have a name of another meaning here and do nothing.
+    idle: &'static [&'static str],
     /// Highest GPIO number, and numbers below it that do not exist.
     last: u8,
     gaps: &'static [u8],
@@ -35,6 +41,11 @@ pub(crate) struct Controller {
 
 // Pin names and numbers: the pin tables in the user guides of the boards (ESP32-DevKitC V4,
 // ESP32-S3-DevKitC-1, ESP32-C3-DevKitM-1, ESP32-C6-DevKitC-1) and the Raspberry Pi Pico datasheet.
+// XIAO boards: the pin maps and user LEDs on Seeed's getting-started pages (the pages give no
+// polarity of the C6's LED; RIOT's board page does: it lights while low). Rust board: the header
+// tables of the read-me of esp-rs/esp-rust-board.
+const XIAO_SERIAL: &str = "the serial monitor listens to the first serial port (D6 and D7), not to the USB port";
+
 const ESP32: Controller = Controller {
     value: "ESP32-WROOM-32",
     chip: "esp32",
@@ -43,6 +54,9 @@ const ESP32: Controller = Controller {
     serial: (1, 3),
     boot: Some(0),
     lamp: None,
+    lamp_low: false,
+    note: None,
+    idle: &[],
     last: 39,
     gaps: &[24, 28, 29, 30, 31],
     names: &[
@@ -60,19 +74,30 @@ const ESP32: Controller = Controller {
     ],
 };
 
+const PICO: Controller = Controller {
+    value: "RP2040",
+    chip: "pico",
+    supplies: &["IOVDD", "VREGIN"],
+    reset: "RUN",
+    serial: (0, 1),
+    boot: None,
+    lamp: Some((25, "green", "470")),
+    lamp_low: false,
+    note: None,
+    idle: &[],
+    last: 29,
+    gaps: &[],
+    names: &[],
+};
+
 pub(crate) fn find(kind: &str) -> Option<Controller> {
     Some(match kind {
-        "wokwi-pi-pico" => Controller {
-            value: "RP2040",
-            chip: "pico",
-            supplies: &["IOVDD", "VREGIN"],
-            reset: "RUN",
-            serial: (0, 1),
-            boot: None,
-            lamp: Some((25, "green", "470")),
-            last: 29,
-            gaps: &[],
-            names: &[],
+        "wokwi-pi-pico" => PICO,
+        // Its LED hangs on the radio chip, which is not simulated.
+        "board-pi-pico-w" | "wokwi-pi-pico-w" => Controller {
+            lamp: None,
+            note: Some("the Pico W runs without its radio, and its LED, which hangs on the radio chip, stays dark"),
+            ..PICO
         },
         "board-esp32-devkit-c-v4" => ESP32,
         // The same chip on a board that prints its pin names with a D.
@@ -110,6 +135,100 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
             names: &[("TX", 16), ("RX", 17)],
             ..ESP32
         },
+        "board-xiao-esp32-c3" => Controller {
+            value: "ESP32-C3",
+            chip: "esp32c3",
+            serial: (21, 20),
+            boot: Some(9),
+            note: Some(XIAO_SERIAL),
+            last: 21,
+            gaps: &[],
+            names: &[
+                ("D0", 2),
+                ("D1", 3),
+                ("D2", 4),
+                ("D3", 5),
+                ("D4", 6),
+                ("D5", 7),
+                ("D6", 21),
+                ("D7", 20),
+                ("D8", 8),
+                ("D9", 9),
+                ("D10", 10),
+                ("TX", 21),
+                ("RX", 20),
+            ],
+            ..ESP32
+        },
+        "board-xiao-esp32-s3" => Controller {
+            value: "ESP32-S3",
+            chip: "esp32s3",
+            serial: (43, 44),
+            lamp: Some((21, "yellow", "1.5k")),
+            lamp_low: true,
+            note: Some(XIAO_SERIAL),
+            last: 48,
+            gaps: &[22, 23, 24, 25],
+            names: &[
+                ("D0", 1),
+                ("D1", 2),
+                ("D2", 3),
+                ("D3", 4),
+                ("D4", 5),
+                ("D5", 6),
+                ("D6", 43),
+                ("D7", 44),
+                ("D8", 7),
+                ("D9", 8),
+                ("D10", 9),
+                ("TX", 43),
+                ("RX", 44),
+            ],
+            ..ESP32
+        },
+        "board-xiao-esp32-c6" => Controller {
+            value: "ESP32-C6",
+            chip: "esp32c6",
+            serial: (16, 17),
+            boot: Some(9),
+            lamp: Some((15, "yellow", "1.5k")),
+            lamp_low: true,
+            note: Some(XIAO_SERIAL),
+            last: 30,
+            gaps: &[],
+            names: &[
+                ("D0", 0),
+                ("D1", 1),
+                ("D2", 2),
+                ("D3", 21),
+                ("D4", 22),
+                ("D5", 23),
+                ("D6", 16),
+                ("D7", 17),
+                ("D8", 19),
+                ("D9", 20),
+                ("D10", 18),
+                ("TX", 16),
+                ("RX", 17),
+            ],
+            ..ESP32
+        },
+        "board-esp32-c3-rust-1" => Controller {
+            value: "ESP32-C3",
+            chip: "esp32c3",
+            serial: (21, 20),
+            boot: Some(9),
+            lamp: Some((7, "red", "1k")),
+            note: Some(
+                "of this board only the pins and the LED on GPIO7 are simulated, not its sensors or its RGB LED",
+            ),
+            // This EN is the one of the voltage regulator; the chip's reset is RST.
+            idle: &["EN", "VBAT"],
+            last: 21,
+            gaps: &[],
+            names: &[("TX", 21), ("RX", 20)],
+            ..ESP32
+        },
         _ => return None,
     })
 }
@@ -123,6 +242,9 @@ impl Controller {
     /// `GND.2` and `GND` are two holes of one connection; the part after the dot only counts them.
     pub fn role(&self, pin: &str) -> Option<Role> {
         let name = pin.split('.').next().unwrap_or(pin);
+        if self.idle.contains(&name) {
+            return Some(Role::Unused);
+        }
         match name {
             "GND" | "AGND" => return Some(Role::Ground),
             "3V3" => return Some(Role::Volts3),
