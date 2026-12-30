@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "simple",
+  "parts": [
+    {"type":"simple-ne555","id":"u1","top":0,"left":0,"attrs":{}},
+    {"type":"wokwi-vcc","id":"vcc","top":-139,"left":-70,"attrs":{}},
+    {"type":"wokwi-vcc","id":"vcc2","top":-78,"left":-5.2,"attrs":{}},
+    {"type":"wokwi-vcc","id":"vcc3","top":-2,"left":72,"attrs":{}},
+    {"type":"wokwi-resistor","id":"r1","top":-85.7,"left":-89.5,"rotate":90,"attrs":{"value":"1k"}},
+    {"type":"wokwi-resistor","id":"r2","top":-5.7,"left":-89.5,"rotate":90,"attrs":{"value":"10k"}},
+    {"type":"wokwi-potentiometer","id":"knob","top":0,"left":-190,"attrs":{"value":"512"}},
+    {"type":"simple-capacitor","id":"c1","top":56,"left":-36,"attrs":{"value":"33u"}},
+    {"type":"wokwi-gnd","id":"gnd","top":132,"left":-22,"attrs":{}},
+    {"type":"wokwi-gnd","id":"gnd2","top":46,"left":-52,"attrs":{}},
+    {"type":"wokwi-resistor","id":"r3","top":69.3,"left":90.5,"attrs":{"value":"330"}},
+    {"type":"wokwi-led","id":"led1","top":8,"left":180,"attrs":{"color":"red"}},
+    {"type":"wokwi-gnd","id":"gnd3","top":98,"left":185,"attrs":{}}
+  ],
+  "connections": [
+    ["vcc:VCC","r1:1","red",[]],
+    ["vcc2:VCC","u1:VCC","red",[]],
+    ["vcc3:VCC","u1:RESET","red",["v30","h-48.4"]],
+    ["r1:2","r2:1","gold",[]],
+    ["r2:1","u1:DISCH","gold",["v-10.5","h74.4"]],
+    ["r2:2","knob:VCC","blue",["v62.7","h-81"]],
+    ["knob:SIG","c1:1","green",["v43.5","h119.8"]],
+    ["c1:1","u1:TRIG","green",["v18","h45.6"]],
+    ["u1:TRIG","u1:THRES","green",["v23.6","h37.6","v-78","h-28"]],
+    ["c1:2","gnd:GND","black",[]],
+    ["u1:GND","gnd2:GND","black",["v9.6","h-46.8"]],
+    ["u1:OUT","r3:1","orange",["v42.6"]],
+    ["r3:2","led1:A","orange",["h55.7"]],
+    ["led1:C","gnd3:GND","black",[]]
+  ]
+}

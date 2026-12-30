@@ -1,0 +1,17 @@
+* Models written for this example. The numbers are made up: they are realistic for small
+* transistors, but they belong to no part that can be bought.
+
+* A small NPN transistor.
+.model QDEMO NPN(IS=10f BF=200 BR=4 RB=10 RC=1)
+
+* A diode between emitter and collector, as many Darlington parts have it inside.
+.model DDEMO D(IS=1n N=1.8 RS=0.5)
+
+* Two NPN transistors as a Darlington pair. R1 and R2 turn it off when the base is left open.
+.subckt DARDEMO C B E
+Q1 C B M QDEMO
+Q2 C M E QDEMO
+R1 B M 100k
+R2 M E 10k
+D1 E C DDEMO
+.ends DARDEMO

@@ -1214,6 +1214,45 @@ export const SHAPES = {
     const read = draw('text', { class: 'sound', x: w / 2, y: h / 2 + 8, 'text-anchor': 'middle' }, g);
     return ({ state }) => { read.textContent = Number.isInteger(state.held) ? state.held.toString(2).padStart(8, '0') : ''; };
   },
+  dip8(part, g) {
+    const [w, h] = part.size;
+    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 9, 3.2, 9, { fill: '#c9ced2' });
+    draw('rect', { class: 'case', x: 1, y: 6, width: w - 2, height: h - 12, rx: 0.8, fill: 'url(#plastic)' }, g);
+    // The notch and the dot that mark pin 1.
+    draw('path', { d: `M1 ${h / 2 - 3.5}a3.5 3.5 0 0 1 0 7Z`, fill: '#121416' }, g);
+    draw('circle', { cx: 5.5, cy: h - 10, r: 1.3, fill: '#6d747b' }, g);
+    const name = part.type === 'simple-dip8' ? String(part.attrs.model || 'IC') : part.type.replace('simple-', '').toUpperCase();
+    words(g, w / 2 + 1.5, h / 2 + 2.5, name.slice(0, w > 50 ? 12 : 6), 7, { fill: '#c9ced2' });
+  },
+  diode(part, g) {
+    draw('path', { class: 'leg', d: 'M0 5.7H58.8' }, g);
+    // Glass, with the band at the cathode.
+    box(g, 17, 0.8, 25, 9.8, { rx: 3.5, fill: '#d9633a', stroke: '#8c3a1d', 'stroke-width': 0.6 });
+    box(g, 34.5, 0.8, 3.6, 9.8, { fill: '#1b1d1f' });
+    draw('rect', { x: 17, y: 0.8, width: 25, height: 9.8, rx: 3.5, fill: 'url(#shadow)' }, g);
+    draw('title', {}, g, `${part.id}: ${part.attrs.model ?? '1N4148'}`);
+  },
+  transistor(part, g) {
+    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} ${y}V24` }, g);
+    // TO-92 seen from its flat side.
+    draw('path', { class: 'case', d: 'M1 27V12a13.4 11 0 0 1 26.8 0v15Z', fill: 'url(#plastic)' }, g);
+    words(g, 14.4, 16, String(part.attrs.model ?? (part.type === 'simple-pnp' ? '2N3906' : '2N3904')).slice(0, 7), 5.6, { fill: '#c9ced2' });
+    for (const [name, [x]] of Object.entries(part.pins)) words(g, x, 25, name, 5, { fill: '#8d9299' });
+  },
+  to220(part, g) {
+    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg wide', d: `M${x} ${y}V44` }, g);
+    box(g, 4, 1, 30.4, 18, { rx: 1.5, fill: 'url(#metal)', stroke: '#757c83', 'stroke-width': 0.6 });
+    draw('circle', { cx: 19.2, cy: 8, r: 4, fill: '#4a5057' }, g);
+    box(g, 3, 17, 32.4, 30, { rx: 1.5, fill: 'url(#plastic)' });
+    words(g, 19.2, 31, String(part.attrs.model ?? 'IRLZ44N').slice(0, 8), 6, { fill: '#c9ced2' });
+    for (const [name, [x]] of Object.entries(part.pins)) words(g, x, 43, name, 5.5, { fill: '#8d9299' });
+  },
+  capacitor(part, g) {
+    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} ${y}V30L${x < 14 ? 10 : 18.8} 24` }, g);
+    draw('circle', { class: 'case', cx: 14.4, cy: 14.4, r: 13.4, fill: '#2457b8', stroke: '#14346f', 'stroke-width': 0.8 }, g);
+    draw('circle', { cx: 14.4, cy: 14.4, r: 13.4, fill: 'url(#shadow)' }, g);
+    words(g, 14.4, 17, `${part.attrs.value ?? '100n'}F`, 8, { fill: '#fff' });
+  },
   switches(part, g) {
     const [w, h] = part.size;
     for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 7, 3.2, 7, { fill: '#c9ced2' });

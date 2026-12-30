@@ -33,6 +33,7 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 |---|---|
 | Chips | RP2040 (Raspberry Pi Pico), ESP32, ESP32-S3, ESP32-C3, ESP32-C6, STM32F103, F405, F407, F411 (Blue Pill, Black Pill), SAMD21G18 (Seeed XIAO SAMD21) |
 | Basic parts | resistor, capacitor, coil, diode, LED, transistors, regulators, battery and charger |
+| Chips without a program | NE555, op-amps, comparators, 74HC and CD4000 logic; more from SPICE files (`.lib`, `.mod`): diodes, transistors and subcircuits made of them |
 | Input | button, switch, DIP switch, tilt switch, knob, slider, joystick, rotary encoder, touch pads, keypad |
 | Output | SSD1306, LCD1602 and LCD2004, ST7920, ILI9341 colour screen, MAX7219 and NeoPixel panels, 7-segment digits, LED bar, NeoPixel, buzzer, speaker, PCM5102, DFPlayer Mini, relay, servo, stepper motor with A4988 or TMC2209, fan |
 | Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, VL53L0X, thermistor, light and motion modules, MPU-6050, DS1307, HX711, infrared, INMP441 microphone, EEPROM, flash, SD card, 74HC595 |
@@ -48,7 +49,8 @@ LEDs is too low, and the Studio says so.*
 ## Try it
 
 **[Open the Studio in your browser](https://yogpanjarale.github.io/simple/)**,
-press **Run** and turn a knob. Everything runs on your own computer; your
+press **Run** and turn a knob. *Help > Guided tour* shows the rest in seven steps; what to try and
+what to report is in [studio/TESTING.md](studio/TESTING.md). Everything runs on your own computer; your
 files are not sent anywhere.
 
 To build it yourself you need [Rust](https://rustup.rs), Python 3 and a browser.
@@ -94,7 +96,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 1257 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 1263 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 

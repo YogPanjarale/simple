@@ -19,6 +19,7 @@
       <button type="button" role="menuitem" data-press="blank">New circuit</button>
       <button type="button" role="menuitem" data-press="project">Open...</button>
       <button type="button" role="menuitem" id="export">Export project...</button>
+      <button type="button" role="menuitem" id="import-spice">Import SPICE model</button>
       <button type="button" role="menuitem" data-press="open-report">Report...</button>
     </div>
   </div>
@@ -68,6 +69,7 @@
     <button class="head" type="button" aria-haspopup="menu" aria-expanded="false">Help</button>
     <div class="menu" role="menu" aria-label="Help" hidden>
       <a href="desk/help.html" target="_blank" role="menuitem">Manual</a>
+      <button type="button" role="menuitem" id="open-tour">Guided tour</button>
     </div>
   </div>
 </nav>
@@ -87,6 +89,12 @@
     <button type="button" data-mode="advanced" title="All panels docked">Advanced</button>
   </div>
 </header>
+<section id="tour" aria-labelledby="h-tour" hidden>
+  <h2 id="h-tour" tabindex="-1">Guided tour</h2>
+  <ol id="tour-steps"></ol>
+  <p id="tour-text" role="status"></p>
+  <button id="tour-shut" class="x" type="button" aria-label="Close guided tour">✕</button>
+</section>
 <main>
   <section id="stage" aria-label="Circuit">
     <p id="hint"></p>
@@ -299,8 +307,8 @@
       <div class="drop">
         <h2 id="h-library" tabindex="-1">Open project</h2>
         <p>KiCad or Wokwi project with compiled firmware. Drop the folder on this page, or:</p>
-        <p class="row"><label class="b file go">Open folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Open files<input id="own" type="file" multiple accept=".simple,.py,.kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
-        <p class="row"><button id="blank" class="b" type="button">New circuit</button></p>
+        <p class="row"><label class="b file go">Open folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Open files<input id="own" type="file" multiple accept=".simple,.lib,.mod,.sub,.spice,.py,.kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
+        <p class="row"><button id="blank" class="b" type="button">New circuit</button> <button id="tour-start" class="b" type="button">Guided tour</button></p>
         <p class="soft">Files are processed locally.</p>
         <p id="own-files" class="soft"></p>
         <details>
@@ -308,6 +316,7 @@
           <p>Circuit: <code>.kicad_pcb</code> (KiCad) or <code>diagram.json</code> (Wokwi).</p>
           <p>Firmware: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>.</p>
           <p>Optional: <code>test.json</code>, a test script.</p>
+          <p>SPICE models: <code>.lib</code>, <code>.mod</code>, <code>.sub</code>, <code>.spice</code>.</p>
           <p>Exported project: <code>.project.json</code>, all in one file.</p>
         </details>
       </div>
@@ -338,6 +347,7 @@
   <p class="soft">To clear recent projects: File > Open.</p>
   <button id="settings-shut" class="b go" type="button">Close</button>
 </dialog>
+<input id="spice-file" type="file" multiple accept=".lib,.mod,.sub,.spice" hidden>
 <p id="drop-here" aria-hidden="true">Drop project files</p>
 <noscript><p>JavaScript is required.</p></noscript>
 </body>

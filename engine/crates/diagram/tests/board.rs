@@ -1138,3 +1138,35 @@ fn boards_of_our_own_list_are_written_for_their_models() {
     session.run(0.5).unwrap();
     assert_sound(&session);
 }
+
+#[test]
+fn a_supply_is_enough_for_a_circuit_without_a_controller() {
+    let parts = r#"{"id":"v","type":"wokwi-vcc"},{"id":"g","type":"wokwi-gnd"},
+        {"id":"r1","type":"wokwi-resistor","attrs":{"value":"1k"}},
+        {"id":"c1","type":"simple-capacitor","attrs":{"value":"33uF"}}"#;
+    let wires = r#"["v:VCC","r1:1","",[]],["r1:2","c1:1","",[]],["c1:2","g:GND","",[]]"#;
+    let imported = import(parts, wires).unwrap();
+    assert_eq!((imported.controller.as_str(), imported.chip.as_str()), ("", ""));
+    assert_eq!(line(&imported, "c1"), "c1 33uF Symbol=Device:C: 1=c1-1 2=GND");
+    let mut session = open(&imported);
+    session.run(0.5).unwrap();
+    // Far longer than 1 k times 33 u: charged to the supply.
+    close(volts(&session, "c1-1"), 5.0, 0.01);
+    let without = import(r#"{"id":"r1","type":"wokwi-resistor"}"#, "").unwrap_err();
+    assert_eq!(without[1], "for a circuit without one, add a 5 V supply");
+}
+
+#[test]
+fn a_part_named_by_its_model_keeps_that_name_and_a_loose_part_is_left_off() {
+    let parts = r#"{"id":"v","type":"wokwi-vcc"},{"id":"g","type":"wokwi-gnd"},
+        {"id":"q1","type":"simple-npn","attrs":{"model":"2N3904"}},
+        {"id":"q2","type":"simple-pnp"},{"id":"u1","type":"simple-ne555"}"#;
+    let wires = r#"["v:VCC","q1:C","red"],["g:GND","q1:E","black"],["v:VCC","q1:B","red"]"#;
+    let imported = import(parts, wires).unwrap();
+    assert_eq!(
+        line(&imported, "model-q1"),
+        "model-q1 2N3904 Symbol=Model:npn: C=5V B=5V E=GND"
+    );
+    assert!(!imported.board.contains("model-q2") && !imported.board.contains("NE555"));
+    open(&imported);
+}

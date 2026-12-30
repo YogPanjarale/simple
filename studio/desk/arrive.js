@@ -2,7 +2,8 @@
 // whether a part is known, and a hint at the right moment. No browser objects.
 import { mainOf, withPython } from './python.js';
 import { asDiagram } from './circuit-text.js';
-import { base, pickBoard, pickFiles, programs, sources } from '../wokwi.js';
+import { SPICE } from './spice.js';
+import { base, pickBoard, pickFiles, programs, sources, standsAlone } from '../wokwi.js';
 
 const BUILD = [
   ['Arduino IDE', 'Sketch > Export Compiled Binary. Output: build/ in the sketch folder.'],
@@ -30,7 +31,8 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
   }
 
   const all = programs(files), kinds = [...new Set(all.map(file => stem(file.name)))], source = sources(files)[0];
-  if (picked?.program) list.push({ state: 'found', what: 'Firmware', detail: base(picked.program.name) });
+  if (picked?.diagram && standsAlone(picked.diagram)) { /* No controller: no firmware. */ }
+  else if (picked?.program) list.push({ state: 'found', what: 'Firmware', detail: base(picked.program.name) });
   else if (kinds.length > 1) list.push({ state: 'missing', what: 'Firmware', detail: 'Several firmware files found. Select one.', choose: kinds.map(kind => all.find(file => stem(file.name) === kind).name) });
   else if (all.length) list.push({ state: 'found', what: 'Firmware', detail: base(all[0].name) });
   else if (main && needsRom && !board) {
@@ -46,6 +48,8 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
       ? { state: 'found', what: 'RP2040 boot ROM', detail: 'stored in this browser' }
       : { state: 'missing', what: 'RP2040 boot ROM', detail: 'Download it from Raspberry Pi, then load it here. It is stored in this browser.', rom: true });
   }
+  const spice = files.filter(file => SPICE.test(file.name));
+  if (spice.length) list.push({ state: 'extra', what: 'SPICE models', detail: spice.map(file => base(file.name)).join(', ') });
   if (files.some(file => base(file.name) === 'test.json')) list.push({ state: 'extra', what: 'Test script', detail: 'test.json' });
   return list;
 }

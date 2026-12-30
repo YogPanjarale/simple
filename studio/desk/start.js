@@ -9,7 +9,7 @@ const MOST = 8;
 
 /** `before()` is called before another project is opened. */
 export function createStart({ $, make, session, body, before }) {
-  const { now } = session, panel = $('library'), button = $('project'), behind = [body.querySelector('main')];
+  const { now } = session, panel = $('library'), button = $('project'), behind = [body.querySelector('main'), $('tour')];
   let recent = [], known = null, went = false, drawn = false;
 
   function open() {

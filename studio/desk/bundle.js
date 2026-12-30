@@ -1,6 +1,6 @@
 // A project in one file: the circuit, its program and all that came with it, as JSON. No browser objects.
 export const ENDING = '.project.json';
-const FORMAT = 'simple-project', VERSION = 1, TEXT = /\.(json|toml|txt|py|c|h|cpp|ino|csv|md|simple|kicad_(pcb|pro|sch|dru))$/i;
+const FORMAT = 'simple-project', VERSION = 1, TEXT = /\.(json|toml|txt|py|c|h|cpp|ino|csv|md|simple|lib|mod|sub|spice|kicad_(pcb|pro|sch|dru))$/i;
 
 function base64(bytes) {
   let text = '';

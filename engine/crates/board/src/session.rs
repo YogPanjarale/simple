@@ -3,6 +3,7 @@
 use crate::board::{Board, Registry, Sidecar, Status};
 use crate::design::Design;
 use crate::device::Picture;
+use crate::spice;
 use serde_json::{Map, Value, json};
 use silicon::time::Ps;
 use std::collections::BTreeMap;
@@ -20,6 +21,12 @@ pub fn text(value: &Value) -> String {
         Value::String(text) => text.clone(),
         value => value.to_string(),
     }
+}
+
+/// A file with SPICE models.
+pub fn is_spice(name: &str) -> bool {
+    let ending = name.rsplit_once('.').map(|(_, ending)| ending.to_ascii_lowercase());
+    ending.is_some_and(|ending| matches!(ending.as_str(), "lib" | "mod" | "sub" | "spice"))
 }
 
 fn utf8(file: &(String, Vec<u8>)) -> Result<&str, String> {
@@ -97,6 +104,16 @@ impl Session {
         });
         let mut side = Sidecar::parse(&configuration)?;
         side.faults.extend_from_slice(faults);
+        let mut notes = Vec::new();
+        for file in files.iter().filter(|file| is_spice(&file.0)) {
+            // Makers of parts write these in all kinds of old encodings; only comments suffer.
+            let converted = spice::convert(&String::from_utf8_lossy(&file.1));
+            // The project's own rules stay first.
+            side.rules += "\n";
+            side.rules += &converted.rules;
+            let lines = converted.notes.iter();
+            notes.extend(lines.map(|(line, what)| format!("{}, line {line}: {what}", file.0)));
+        }
         let design = match board_file {
             Some(file) if file.0.ends_with(".kicad_pcb") => {
                 let board = copper::Board::read(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?;
@@ -111,7 +128,9 @@ impl Session {
             Some(file) => Design::from_text(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?,
             None => return Err("no board text or copper file".into()),
         };
-        Session::new(design, &side, registry)
+        let mut session = Session::new(design, &side, registry)?;
+        session.board.notes.splice(0..0, notes);
+        Ok(session)
     }
 
     pub fn new(design: Design, side: &Sidecar, registry: Registry) -> Result<Self, String> {

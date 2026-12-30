@@ -87,3 +87,8 @@ test('hints come one at a time and stay away when they are used', () => {
   assert.equal(hint({ ...now, findings: 0 }, new Set(['own'])), null);
   assert.equal(hint({ ...now, findings: 0, own: true }, new Set()), null);
 });
+
+test('a circuit with a supply and no controller board needs no firmware', () => {
+  const supplied = file('a/diagram.json', JSON.stringify({ parts: [{ id: 'v', type: 'wokwi-vcc' }], connections: [] }));
+  assert.deepEqual(states([supplied]), ['found: Circuit']);
+});

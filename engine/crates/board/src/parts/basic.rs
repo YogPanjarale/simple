@@ -1,7 +1,7 @@
 //! Passive parts, junctions, contacts and networked voltage sources.
 
 use super::{Spec, boxed, value, with_unit};
-use crate::design::Part;
+use crate::design::{NodeId, Part};
 use crate::device::{Build, Context, Control, Device, ElId, ElementDef, Limit, Seen};
 use serde_json::{Value, json};
 use silicon::chip::Severity;
@@ -256,7 +256,12 @@ fn led(spec: &Spec, part: &Part) -> Result<(Spec, Led), String> {
 impl Device for Junction {
     fn build(&mut self, build: &mut Build) {
         let (anode, cathode) = (build.pin("A|2"), build.pin("K|C|1"));
-        let (saturation, emission, series) = fit(&self.spec.points("f"), 1.8);
+        let (mut saturation, mut emission, mut series) = fit(&self.spec.points("f"), 1.8);
+        // Given as such, for instance by a SPICE model.
+        if let Some(amps) = self.spec.opt("is") {
+            (saturation, emission, series) = (amps, self.spec.num("n", 1.0), self.spec.num("rs", 0.0));
+        }
+        let zener = self.spec.opt("bv").map(|volts| (volts, self.spec.num("ibv", 1e-3)));
         let reverse = self.spec.num("vr", if self.led.is_some() { 0.0 } else { 100.0 });
         self.element = build.add(ElementDef::Diode {
             anode,
@@ -265,7 +270,7 @@ impl Device for Junction {
                 saturation,
                 emission,
                 series: if self.led.is_some() { series } else { series.max(1e-3) },
-                breakdown: (self.led.is_none() && reverse > 0.0).then_some((reverse * 1.2, 1e-3)),
+                breakdown: zener.or((self.led.is_none() && reverse > 0.0).then_some((reverse * 1.2, 1e-3))),
             },
         });
         build.limit(
@@ -302,13 +307,31 @@ impl Device for Junction {
     }
 }
 
+/// The node behind a pin: the pin itself, or one behind the resistance that the rule gives it.
+fn behind(build: &mut Build, spec: &Spec, pin: &str, ohms: &str) -> NodeId {
+    let outside = build.pin(pin);
+    match spec.opt(ohms).filter(|ohms| *ohms > 0.0) {
+        Some(ohms) => {
+            let inside = build.fresh();
+            build.add(ElementDef::Resistor {
+                a: outside,
+                b: inside,
+                ohms,
+            });
+            inside
+        }
+        None => outside,
+    }
+}
+
 struct BipolarPart {
     spec: Spec,
 }
 
 impl Device for BipolarPart {
     fn build(&mut self, build: &mut Build) {
-        let (collector, base, emitter) = (build.pin("C|3"), build.pin("B|1"), build.pin("E|2"));
+        let pins = [("C|3", "rc"), ("B|1", "rb"), ("E|2", "re")];
+        let [collector, base, emitter] = pins.map(|(pin, ohms)| behind(build, &self.spec, pin, ohms));
         build.add(ElementDef::Bipolar {
             collector,
             base,
@@ -321,7 +344,7 @@ impl Device for BipolarPart {
                 },
                 saturation: self.spec.num("is", 1e-14),
                 forward_gain: self.spec.num("bf", 200.0),
-                reverse_gain: 3.0,
+                reverse_gain: self.spec.num("br", 3.0),
                 early: self.spec.num("vaf", 80.0),
                 knee: self.spec.num("ikf", 0.1),
             },
@@ -339,10 +362,16 @@ struct MosfetPart {
 
 impl Device for MosfetPart {
     fn build(&mut self, build: &mut Build) {
-        let (drain, gate, source) = (build.pin("D|3"), build.pin("G|1"), build.pin("S|2"));
+        let drain = behind(build, &self.spec, "D|3", "rd");
+        let gate = build.pin("G|1");
+        let source = behind(build, &self.spec, "S|2", "rs");
         let threshold = self.spec.num("vt", 1.5);
         let (on_resistance, gate_volts) = self.spec.points("rds").first().copied().unwrap_or((0.05, 4.5));
-        let (saturation, emission, series) = fit(&[(0.55, 3e-4), (0.65, 3e-3), (0.95, 0.3)], 1.3);
+        let (mut saturation, mut emission, mut series) = fit(&[(0.55, 3e-4), (0.65, 3e-3), (0.95, 0.3)], 1.3);
+        if let Some(amps) = self.spec.opt("bis") {
+            (saturation, emission, series) = (amps, self.spec.num("bn", 1.0), self.spec.num("brs", 0.0));
+        }
+        let of_resistance = || 1.0 / (on_resistance * (gate_volts - threshold).abs().max(0.1));
         build.add(ElementDef::Mosfet {
             drain,
             gate,
@@ -354,13 +383,15 @@ impl Device for MosfetPart {
                     Polarity::N
                 },
                 threshold,
-                transconductance: 1.0 / (on_resistance * (gate_volts - threshold).abs().max(0.1)),
-                modulation: 0.01,
+                transconductance: self.spec.opt("kp").unwrap_or_else(of_resistance),
+                modulation: self
+                    .spec
+                    .num("lambda", if self.spec.opt("kp").is_some() { 0.0 } else { 0.01 }),
                 body: Diode {
                     saturation,
                     emission,
                     series,
-                    breakdown: None,
+                    breakdown: self.spec.opt("bbv").map(|volts| (volts, self.spec.num("bibv", 1e-3))),
                 },
             },
         });

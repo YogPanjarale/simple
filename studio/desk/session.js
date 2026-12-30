@@ -9,6 +9,7 @@ import { missing } from '../projects.js';
 import { supplyOf, withSupply } from '../pcb.js';
 import { applySnapshot, createView } from '../view.js';
 import { cardFiles, clockStarts, needsRom, pickBoard, pickFiles, scriptFiles } from '../wokwi.js';
+import { SPICE, modelNames } from './spice.js';
 
 /** What an own project is called: its board file, or the folder of its diagram. */
 export function titleOf(files, ending, other) {
@@ -43,7 +44,7 @@ function withCircuitValue(files, circuit, id, value) {
 export function createSession(worker, on, fetchFile = load) {
   const now = {
     view: createView(), describe: { parts: [] }, project: null, diagram: null, circuit: null, rom: null, python: null, program: null, given: [],
-    opening: false, open: false, running: false, problem: '', fatal: false,
+    opening: false, open: false, running: false, problem: '', fatal: false, acted: 0,
   };
   let loaded = null, next = '';
   /** All files of the project, also those that the engine does not need. */
@@ -115,12 +116,12 @@ export function createSession(worker, on, fetchFile = load) {
         if (own.problems.length) return stop(`Line ${own.problems[0].line} of the circuit: ${own.problems[0].text} ${own.problems[0].advice}`.trim());
         if (problem) return stop(problem);
         // The script may also be one of the files on the card.
-        files = [...new Set([drawing, program, ...pythonFiles(files, program), ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program)])];
+        files = [...new Set([drawing, program, ...pythonFiles(files, program), ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program), ...whole.filter(isSpice)])].filter(Boolean);
       }
       if (project.kicad) {
         const board = pickBoard(files);
         if (board.several) return stop('There is more than one board.');
-        files = board.files;
+        files = [...board.files, ...whole.filter(isSpice)];
       }
       const why = missing(project, now.rom);
       if (why) return stop(why);
@@ -154,6 +155,19 @@ export function createSession(worker, on, fetchFile = load) {
     return choose({ id: 'own', name: project?.name || own.circuit?.name || titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
   }
 
+  const isSpice = ({ name }) => SPICE.test(name);
+  const baseOf = name => name.split('/').pop();
+  /**
+   * Puts these model files beside what is open; a file of the same name is replaced. With `run`
+   * the project opens again as one of the person, called `name`.
+   */
+  function addModels(files, name, run = true) {
+    const { project } = now, added = new Set(files.map(file => baseOf(file.name)));
+    whole = [...whole.filter(file => !(isSpice(file) && added.has(baseOf(file.name)))), ...files];
+    now.given = whole;
+    if (run && project) return choose({ ...project, id: 'own', name, given: whole });
+  }
+
   /** Opens a project of the person as it was kept. */
   function again(project, after = '') {
     now.given = project.given;
@@ -162,7 +176,9 @@ export function createSession(worker, on, fetchFile = load) {
 
   /** A part of a diagram is operated under its name on the board. */
   function act(id, action, value) {
-    if (now.open) engine.command(now.diagram ? now.describe.imported.names[id] : id, action, value);
+    if (!now.open) return;
+    now.acted += 1;
+    engine.command(now.diagram ? now.describe.imported.names[id] : id, action, value);
   }
 
   function restart(play = false) {
@@ -175,7 +191,9 @@ export function createSession(worker, on, fetchFile = load) {
   }
 
   return {
-    now, choose, takeFiles, again, act, restart,
+    now, choose, takeFiles, addModels, again, act, restart,
+    /** The names of models that the files of this project hold. */
+    models: () => modelNames(whole),
     /**
      * Gives a part another value and runs the circuit from the start. `id` is the person's name for it.
      * Only what is open here changes; `project.changes` keeps what it was.
@@ -205,7 +223,7 @@ export function createSession(worker, on, fetchFile = load) {
     drawn: () => (now.circuit ? structuredClone(now.circuit) : now.diagram ? { name: now.project.id === 'own' ? now.project.name : `${now.project.name}, mine`, parts: structuredClone(now.diagram.parts), wires: structuredClone(now.diagram.wires.filter(({ from, to }) => !`${from}${to}`.includes('$'))), tools: [] } : null),
     /** The project with this circuit in place of its own. The program and the other files stay. */
     withCircuit(circuit) {
-      const given = [circuitFile(circuit), ...(now.project ? whole : []).filter(({ name }) => !/(^|\/)(diagram\.json|wokwi\.toml)$|\.simple$|\.kicad_pcb$/i.test(name))];
+      const given = [circuitFile(circuit), ...(now.project ? whole : whole.filter(isSpice)).filter(({ name }) => !/(^|\/)(diagram\.json|wokwi\.toml)$|\.simple$|\.kicad_pcb$/i.test(name))];
       return { id: 'own', name: circuit.name || 'My circuit', given, wokwi: true, needsRom: needsRom(circuit) };
     },
     /** Forgets what is open, for an empty table. */

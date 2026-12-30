@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { readCircuit, toDiagram } from '../desk/circuit-text.js';
 import { PROJECTS } from '../projects.js';
 import { createWasmEngine } from '../wasm-engine.js';
 import { module, start } from './start.js';
@@ -37,6 +38,49 @@ test('the code lock opens for its code only, and closes again', async () => {
   assert.match(now.lcd.lines[0], /^Enter the code/);
   assert.ok(now.door.angle < 5);
   assert.deepEqual(errors(findings), []);
+});
+
+// f = 1.44 / ((RA + 2 RB) C), from the data sheet of the NE555.
+test('the 555 flasher flashes at the calculated rate, and the knob changes it', async () => {
+  const { run, act, findings } = await start('flasher');
+  const rate = () => {
+    const rises = [];
+    let lit = true, now = run(1);
+    for (let i = 0; rises.length < 5 && i < 800; i++) {
+      now = run(0.01);
+      const on = now.led1.amps > 0.001;
+      if (on && !lit) rises.push(i);
+      lit = on;
+    }
+    return { hertz: (rises.length - 1) / ((rises.at(-1) - rises[0]) * 0.05), amps: now.led1.amps };
+  };
+  // The knob shortens the resistor RB as it is turned up: 10 k and what is left of 10 k.
+  for (const at of [0, 0.5, 1]) {
+    act('knob', 'turn', at);
+    const expected = 1.44 / ((1000 + 2 * (10000 + (1 - at) * 10000)) * 33e-6), { hertz } = rate();
+    assert.ok(Math.abs(hertz / expected - 1) < 0.1, `knob ${at}: ${hertz} Hz, calculated ${expected} Hz`);
+  }
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
+// IN+ is at 5 V through 10 k and ground through 10 k; 100 k goes to the output, which 4.7 k pulls up.
+test('the light threshold switches at the calculated voltages', async () => {
+  const { run, act, findings } = await start('threshold');
+  const node = (volts, ohms) => (5 / 10e3 + volts / ohms) / (2 / 10e3 + 1 / ohms);
+  const on = node(5, 104.7e3), off = node(0.15, 100e3);
+  const lit = volts => {
+    act('sensor', 'turn', volts / 5);
+    return run(0.1).led1.amps > 0.001;
+  };
+  assert.equal(lit(1.5), false);
+  const sweep = (from, to, wanted) => {
+    for (let mv = from; mv !== to; mv += Math.sign(to - from) * 5) if (lit(mv / 1000) === wanted) return mv / 1000;
+    return NaN;
+  };
+  const up = sweep(2450, 2800, true), down = sweep(2550, 2200, false);
+  assert.ok(Math.abs(up - on) < 0.03, `on at ${up} V, calculated ${on.toFixed(3)} V`);
+  assert.ok(Math.abs(down - off) < 0.03, `off at ${down} V, calculated ${off.toFixed(3)} V`);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
 });
 
 test('the parking sensor changes its light with the distance', async () => {
@@ -139,4 +183,78 @@ test('the XIAO SAMD21 measures the light', async () => {
   run(0.7);
   assert.match(text(), /XIAO is running\r?\nlight 75 %\r?\nlight 3 %/);
   assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
+test('the circuit of the manual, written as text, runs without a microcontroller', async () => {
+  const help = fs.readFileSync(new URL('../desk/help.html', import.meta.url), 'utf8');
+  const text = help.match(/<pre>(circuit Voltage above[^<]*)<\/pre>/)[1];
+  const { circuit, problems } = readCircuit(text);
+  assert.deepEqual(problems, []);
+  const engine = createWasmEngine(module);
+  const bytes = new TextEncoder().encode(JSON.stringify(toDiagram(circuit)));
+  const { imported } = await engine.open({ id: 'own', files: [{ name: 'diagram.json', bytes }], rom: null });
+  assert.equal(imported.controller, '');
+  engine.command({ part: imported.names.knob, do: 'turn', value: 0.8 });
+  for (let i = 0; i < 4; i++) engine.run(0.05);
+  const now = engine.snapshot();
+  assert.ok(now.parts[imported.names.led].amps > 0.001);
+  assert.deepEqual(now.findings?.filter(finding => finding.severity !== 'note') ?? [], []);
+});
+
+// f = 1.44 / ((RA + 2 RB) C), from the data sheet of the NE555; the CD4017 takes one step a period.
+test('the decade counter lights one LED at a time, in order, at the rate of the 555', async () => {
+  const { run, findings } = await start('counter');
+  const changes = [];
+  let now = run(0.3), was = 0;
+  for (let i = 0; i < 160; i++) {
+    now = run(0.05);
+    const lit = [1, 2, 3, 4, 5].filter(n => now[`led${n}`].amps > 0.001);
+    assert.equal(lit.length, 1, `one LED at a time, not ${lit}`);
+    if (lit[0] !== was) changes.push({ led: lit[0], at: i * 0.05 });
+    was = lit[0];
+  }
+  changes.shift();
+  changes.forEach(({ led }, i) => i && assert.equal(led, changes[i - 1].led % 5 + 1, 'in the order Q0 to Q4'));
+  const hertz = (changes.length - 1) / (changes.at(-1).at - changes[0].at), expected = 1.44 / ((10e3 + 2 * 33e3) * 10e-6);
+  assert.ok(Math.abs(hertz / expected - 1) < 0.05, `${hertz} steps a second, calculated ${expected}`);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
+test('the transistors of the model file carry the calculated currents', async () => {
+  const { run, act, findings, describe, last } = await start('transistor');
+  assert.deepEqual(describe.spice.names, ['QDEMO', 'DDEMO', 'DARDEMO']);
+  const close = (got, expected, part, what) => assert.ok(Math.abs(got / expected - 1) < part, `${what}: ${got}, calculated ${expected}`);
+  let now = run(0.5);
+  assert.ok(now.led1.amps < 1e-5 && now.led2.amps < 1e-5, 'both off at the start');
+
+  act('button', 'press', true);
+  now = run(0.5);
+  // QDEMO is not saturated: IC = BF x IB, with IB = (5 V - VBE) / 470 k and VBE = VT ln(IC / IS).
+  let collector = 1e-3;
+  for (let i = 0; i < 8; i++) collector = 200 * (5 - 0.02585 * Math.log(collector / 10e-15)) / 470e3;
+  close(now.led1.amps, collector, 0.02, 'the NPN');
+
+  act('knob', 'turn', 1);
+  now = run(0.5);
+  // The pair is saturated: 0.72 V across it (VBE of Q2 and VCE of Q1) and 1.9 V across the red LED.
+  close(now.led2.amps, (5 - 1.9 - 0.72) / 330, 0.03, 'the Darlington pair');
+  // Its base takes two base-emitter voltages of about 0.66 V each.
+  close((last().volts['knob-SIG'] - last().volts['q2-B']) / 100e3, (5 - 1.32) / 100e3, 0.02, 'its base current');
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
+test('a model that is not known, or is for another kind of part, is named and not guessed', async () => {
+  const change = model => files => files.map(file => (file.name.endsWith('diagram.json') ? { name: file.name, bytes: new TextEncoder().encode(new TextDecoder().decode(file.bytes).replace('"model":"QDEMO"', `"model":"${model}"`)) } : file));
+  for (const [model, why] of [['XY999', /no model called XY999/], ['DDEMO', /is not an NPN transistor/], ['2N3906', /is not an NPN transistor/]]) {
+    const { run, act, describe } = await start('transistor', change(model));
+    assert.match(describe.imported.unknownModels.find(({ id }) => id === 'q1').why, why);
+    act('button', 'press', true);
+    assert.ok(run(0.3).led1.amps < 1e-5, `${model}: the part is not simulated`);
+  }
+  const known = await start('transistor', change('2N3904'));
+  assert.deepEqual(known.describe.imported.unknownModels, []);
+  // A custom IC has no usual model: once it is wired, it says that it needs one.
+  const bare = { version: 1, parts: [['wokwi-vcc', 'v'], ['wokwi-gnd', 'g'], ['simple-dip8', 'u']].map(([type, id]) => ({ type, id, top: 0, left: 0, attrs: {} })), connections: [['v:VCC', 'u:8', 'red', []], ['u:4', 'g:GND', 'black', []]] };
+  const empty = await start('transistor', () => [{ name: 'diagram.json', bytes: new TextEncoder().encode(JSON.stringify(bare)) }]);
+  assert.match(empty.describe.imported.unknownModels[0].why, /it has no model/);
 });

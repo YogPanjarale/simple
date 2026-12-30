@@ -12,7 +12,8 @@ pub struct Imported {
     pub board: String,
     /// The settings file that belongs to it.
     pub settings: Value,
-    /// Name of the part that takes the program, and its chip.
+    /// Name of the part that takes the program, and its chip. Both are empty for a circuit that
+    /// has a supply and no controller.
     pub controller: String,
     pub chip: String,
     /// Names on the board by the ids of the diagram.
@@ -43,10 +44,18 @@ pub fn to_board(diagram: &Diagram) -> Result<Imported, Vec<String>> {
         .iter()
         .filter_map(|part| controllers::find(&part.kind).map(|found| (part, found)))
         .collect();
-    let (part, controller) = match &controllers[..] {
-        [only] => only,
+    // A circuit of its own needs nothing but a supply, if every part of it is known: an unknown
+    // one could be the controller.
+    let known = diagram.parts.iter().all(|part| pins(&part.kind).is_some());
+    let supplied = diagram.parts.iter().any(|part| part.kind == "wokwi-vcc");
+    let controller = match &controllers[..] {
+        [(part, found)] => Some((*part, found)),
+        [] if known && supplied => None,
         [] => {
             let mut problems = vec!["the diagram has no controller board that can be simulated".to_owned()];
+            if known {
+                problems.push("for a circuit without one, add a 5 V supply".to_owned());
+            }
             problems.extend(diagram.parts.iter().map(|part| format!("not known: {}", label(part))));
             return Err(problems);
         }
@@ -58,13 +67,17 @@ pub fn to_board(diagram: &Diagram) -> Result<Imported, Vec<String>> {
         }
     };
     let mut translation = Translation::new(diagram);
-    translation.join_pins(part, controller);
-    translation.name_nets(part, controller);
-    translation.controller(part, controller);
+    translation.join_pins(controller);
+    translation.name_nets(controller);
+    match controller {
+        Some((part, controller)) => translation.controller(part, controller),
+        None if translation.rail("5V") != "-" => translation.supply("5V", "5V"),
+        None => {}
+    }
     for part in &diagram.parts {
         translation.part(part);
     }
-    translation.finish(part, controller)
+    translation.finish(controller)
 }
 
 fn label(part: &Part) -> String {
@@ -150,7 +163,7 @@ fn rail(name: &str) -> Pin {
 }
 
 /// Only signs that the text form can hold.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let sign = |c: char| {
         if c.is_alphanumeric() || "-_.".contains(c) {
             c
@@ -246,8 +259,12 @@ impl<'a> Translation<'a> {
     }
 
     /// Joins what is connected inside the parts, and all grounds and supplies.
-    fn join_pins(&mut self, part: &Part, controller: &Controller) {
-        for pin in self.wired(&part.id) {
+    fn join_pins(&mut self, controller: Option<(&Part, &Controller)>) {
+        for (part, controller, pin) in controller
+            .iter()
+            .flat_map(|&(part, found)| self.wired(&part.id).into_iter().map(move |pin| (part, found, pin)))
+            .collect::<Vec<_>>()
+        {
             match controller.role(&pin.pin) {
                 Some(Role::Ground) => self.join(&pin, &rail("GND")),
                 Some(Role::Volts3) => self.join(&pin, &rail("3V3")),
@@ -296,38 +313,40 @@ impl<'a> Translation<'a> {
     }
 
     /// Supplies by their volts, wires at the controller by its pin, all others by their first part.
-    fn name_nets(&mut self, part: &Part, controller: &Controller) {
+    fn name_nets(&mut self, controller: Option<(&Part, &Controller)>) {
         for name in ["GND", "3V3", "5V"] {
             let root = self.root(&rail(name));
             self.taken.insert(name.to_owned());
             self.nets.entry(root).or_insert_with(|| name.to_owned());
         }
-        let mut numbers: BTreeSet<u8> = self
-            .wired(&part.id)
-            .iter()
-            .filter_map(|pin| match controller.role(&pin.pin) {
-                Some(Role::Gpio(number)) => Some(number),
-                _ => None,
-            })
-            .collect();
-        numbers.extend(controller.boot);
-        numbers.extend(controller.lamp.map(|lamp| lamp.0));
-        numbers.insert(controller.serial.0);
-        if controller.converter() {
-            numbers.insert(controller.serial.1);
-        }
-        for number in numbers {
-            let name = controller.pad(number);
-            let root = self.root(&rail(&name));
+        if let Some((part, controller)) = controller {
+            let mut numbers: BTreeSet<u8> = self
+                .wired(&part.id)
+                .iter()
+                .filter_map(|pin| match controller.role(&pin.pin) {
+                    Some(Role::Gpio(number)) => Some(number),
+                    _ => None,
+                })
+                .collect();
+            numbers.extend(controller.boot);
+            numbers.extend(controller.lamp.map(|lamp| lamp.0));
+            numbers.insert(controller.serial.0);
+            if controller.converter() {
+                numbers.insert(controller.serial.1);
+            }
+            for number in numbers {
+                let name = controller.pad(number);
+                let root = self.root(&rail(&name));
+                if !self.nets.contains_key(&root) {
+                    let name = self.free(name);
+                    self.nets.insert(root, name);
+                }
+            }
+            let root = self.root(&rail("reset"));
             if !self.nets.contains_key(&root) {
-                let name = self.free(name);
+                let name = self.free(controller.reset.to_owned());
                 self.nets.insert(root, name);
             }
-        }
-        let root = self.root(&rail("reset"));
-        if !self.nets.contains_key(&root) {
-            let name = self.free(controller.reset.to_owned());
-            self.nets.insert(root, name);
         }
         for net in &self.diagram.nets {
             let root = self.root(&net.pins[0]);
@@ -356,6 +375,10 @@ impl<'a> Translation<'a> {
     }
 
     pub(crate) fn write(&mut self, name: &str, value: &str, symbol: &str, pins: &[(&str, String)], settings: Value) {
+        // A part with no wire at all is not on the board: its line could not be read.
+        if pins.is_empty() {
+            return;
+        }
         let pins: Vec<_> = pins.iter().map(|(pin, net)| format!("{pin}={net}")).collect();
         self.lines
             .push(format!("{name} {value} Symbol={symbol}: {}", pins.join(" ")));
@@ -369,7 +392,7 @@ impl<'a> Translation<'a> {
         self.write(&name, value, "Device:R", &[("1", from), ("2", to)], settings);
     }
 
-    fn supply(&mut self, volts: &str, net: &str) {
+    pub(crate) fn supply(&mut self, volts: &str, net: &str) {
         let name = self.free(format!("supply-{volts}"));
         let pins = [("1", net.to_owned()), ("2", "GND".to_owned())];
         let value = volts.replace("3V3", "3.3V");
@@ -769,7 +792,7 @@ impl<'a> Translation<'a> {
         wires
     }
 
-    fn finish(mut self, part: &Part, controller: &Controller) -> Result<Imported, Vec<String>> {
+    fn finish(mut self, controller: Option<(&Part, &Controller)>) -> Result<Imported, Vec<String>> {
         if !self.problems.is_empty() {
             return Err(self.problems);
         }
@@ -781,8 +804,8 @@ impl<'a> Translation<'a> {
         Ok(Imported {
             board: self.lines.join("\n") + "\n",
             settings,
-            controller: self.names[&part.id].clone(),
-            chip: controller.chip.to_owned(),
+            controller: controller.map_or_else(String::new, |(part, _)| self.names[&part.id].clone()),
+            chip: controller.map_or_else(String::new, |(_, found)| found.chip.to_owned()),
             names: self.names,
             nets,
             missing: self.missing,

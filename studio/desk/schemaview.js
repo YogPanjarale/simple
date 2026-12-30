@@ -3,6 +3,14 @@ import { draw } from '../looks.js';
 import { schematic } from './schematic.js';
 import { still } from './reporting.js';
 
+/** The symbols of transistors, 40 wide and high around the middle of their box: lines, then filled. The pins are named at the legs. */
+const BIPOLAR = 'M-18 0H-6M-6 -11V11M-6 -4L10 -15V-20M-6 4L10 15V20';
+const THREES = {
+  npn: [BIPOLAR, 'M9 14L1 12L5 7Z'],
+  pnp: [BIPOLAR, 'M-5 5L3 7L-1 12Z'],
+  nmos: ['M-18 8H-8M-8 -10V10M-3 -13V-7M-3 -3V3M-3 7V13M-3 -10H10V-20M-3 10H10V20M-3 0H10V10', 'M-2 0L5 -3.5V3.5Z'],
+};
+
 const SCALES = [0.5, 0.7, 1, 1.4, 2, 2.8];
 /** The symbols of the small parts, lying from 0 to 60 with the first pin at the left. */
 const SYMBOLS = {
@@ -10,6 +18,8 @@ const SYMBOLS = {
   led: ['M0 0H22M38 0H60M38 -9V9', 'M22 -9V9L38 0Z', 'M30 -12L36 -19M33 -19H36.5V-15.5M37 -10L43 -17M40 -17H43.5V-13.5'],
   button: ['M0 0H18M42 0H60M18 -9H42M30 -9V-16M24 -16H36', '', '', [[20, 0], [40, 0]]],
   buzzer: ['M0 0H20M40 0H60M20 8V0A10 10 0 0 1 40 0V8Z'],
+  capacitor: ['M0 0H26M34 0H60M26 -10V10M34 -10V10'],
+  diode: ['M0 0H22M38 0H60M38 -9V9', 'M22 -9V9L38 0Z'],
   speaker: ['M0 0H22M38 0H60M22 -6H38V6H22ZM22 -6L15 -15H45L38 -6'],
 };
 
@@ -58,6 +68,12 @@ function paint(svg, { items, box }) {
       draw('rect', { class: 'box', x, y, width: item.w, height: item.h }, g);
       words(g, x, y - 17, item.id, 'ref', 'start');
       words(g, x, y - 5, item.name, 'worth', 'start');
+      if (item.symbol) {
+        const [lines, solid] = THREES[item.symbol], [cx, cy] = [x + item.w / 2, y + item.h / 2];
+        const body = draw('g', { transform: `translate(${cx} ${cy})` }, g);
+        draw('path', { class: 'body', d: lines }, body);
+        draw('path', { class: 'body solid', d: solid }, body);
+      }
       for (const leg of item.legs) {
         draw('path', { class: 'body', d: `M${leg.x} ${leg.y}h${leg.way * 10}` }, g);
         words(g, leg.x - leg.way * 5, leg.y + 3.5, leg.pin, 'pin-name', leg.way > 0 ? 'end' : 'start');
@@ -71,7 +87,7 @@ function paint(svg, { items, box }) {
 
 /** `circuit()` answers the open circuit as a diagram, or null. */
 export function createSchematic({ $, circuit, body }) {
-  const page = $('schematic'), svg = $('s-sheet'), room = $('s-room'), behind = [$('menubar'), body.querySelector('header'), body.querySelector('main')];
+  const page = $('schematic'), svg = $('s-sheet'), room = $('s-room'), behind = [$('menubar'), body.querySelector('header'), $('tour'), body.querySelector('main')];
   let plan = null, scale = 1, chosen = null, from = null;
   function size(to) {
     scale = to;

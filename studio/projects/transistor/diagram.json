@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "simple",
+  "parts": [
+    {"type":"simple-npn","id":"q1","top":0,"left":0,"attrs":{"model":"QDEMO"}},
+    {"type":"wokwi-led","id":"led1","top":-30,"left":40,"attrs":{"color":"green"}},
+    {"type":"wokwi-resistor","id":"r2","top":20.3,"left":80.5,"attrs":{"value":"330"}},
+    {"type":"wokwi-vcc","id":"vcc1","top":-16,"left":140,"attrs":{}},
+    {"type":"wokwi-gnd","id":"gnd1","top":92,"left":-5.2,"attrs":{}},
+    {"type":"wokwi-pushbutton","id":"button","top":38,"left":-170,"attrs":{"color":"green","key":"1"}},
+    {"type":"wokwi-vcc","id":"vcc3","top":14,"left":-100,"attrs":{}},
+    {"type":"wokwi-resistor","id":"r1","top":64.3,"left":-79.5,"attrs":{"value":"470k"}},
+    {"type":"simple-npn","id":"q2","top":0,"left":260,"attrs":{"model":"DARDEMO"}},
+    {"type":"wokwi-led","id":"led2","top":-30,"left":300,"attrs":{"color":"red"}},
+    {"type":"wokwi-resistor","id":"r4","top":20.3,"left":340.5,"attrs":{"value":"330"}},
+    {"type":"wokwi-vcc","id":"vcc2","top":-16,"left":400,"attrs":{}},
+    {"type":"wokwi-gnd","id":"gnd2","top":92,"left":254.8,"attrs":{}},
+    {"type":"wokwi-potentiometer","id":"knob","top":90,"left":90,"attrs":{"value":"0"}},
+    {"type":"wokwi-vcc","id":"vcc4","top":159,"left":60,"attrs":{}},
+    {"type":"wokwi-gnd","id":"gnd3","top":200,"left":90,"attrs":{}},
+    {"type":"wokwi-resistor","id":"r3","top":64.3,"left":195.5,"attrs":{"value":"100k"}}
+  ],
+  "connections": [
+    ["q1:C","led1:C","blue",["v20","h31"]],
+    ["led1:A","r2:1","gold",["v14"]],
+    ["r2:2","vcc1:VCC","red",["h10.7"]],
+    ["q1:E","gnd1:GND","black",[]],
+    ["vcc3:VCC","button:1.r","red",["v21"]],
+    ["button:2.r","r1:1","green",[]],
+    ["r1:2","q1:B","green",["h35.1"]],
+    ["q2:C","led2:C","blue",["v20","h31"]],
+    ["led2:A","r4:1","gold",["v14"]],
+    ["r4:2","vcc2:VCC","red",["h10.7"]],
+    ["q2:E","gnd2:GND","black",[]],
+    ["knob:VCC","vcc4:VCC","red",["v33.5","h-69"]],
+    ["knob:GND","gnd3:GND","black",["v21.5","h-19"]],
+    ["knob:SIG","r3:1","orange",["v13.5","h51","v-102"]],
+    ["r3:2","q2:B","orange",["h20.1"]]
+  ]
+}
