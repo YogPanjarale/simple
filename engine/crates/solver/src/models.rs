@@ -146,6 +146,12 @@ pub(crate) trait Curved {
 /// Limits a junction voltage where the exponential would run away:
 /// Nagel, UCB/ERL M520, the function SPICE calls PNJLIM.
 fn limit_junction(wanted: f64, used: f64, slope_voltage: f64, saturation: f64) -> f64 {
+    // On the way down a tangent sees no further than one `slope_voltage`, and a diode that turns
+    // off would creep. What it still carries tells at once where it goes.
+    let left = 1.0 + (wanted - used) / slope_voltage;
+    if used > 0.0 && left > 0.0 && left < 0.5 {
+        return used + slope_voltage * left.ln();
+    }
     if (wanted - used).abs() <= 2.0 * slope_voltage {
         return wanted;
     }
@@ -451,5 +457,31 @@ mod tests {
                 check_tangent(&part, [vgs, vds, -vds], [sign * vds, sign * vgs, 0.0]);
             }
         }
+    }
+
+    #[test]
+    fn a_diode_turns_off_in_a_few_rounds() {
+        // From 0.9 V, some 12 mA, to a source of 1 nA: fifteen thermal voltages down.
+        let (part, wanted_current) = (
+            Diode {
+                breakdown: None,
+                ..DIODE
+            },
+            1e-9,
+        );
+        let mut point = [0.9, 0.0, 0.0];
+        let rounds = (1..100).find(|_| {
+            let tangent = part.tangent(point);
+            let volts = [(wanted_current - tangent.offset[0]) / tangent.slope[0][0], 0.0, 0.0];
+            let wanted = part.wanted(volts, point, &tangent);
+            let miss = (wanted[0] - point[0]).abs();
+            point = part.limited(wanted, point);
+            miss < 1e-6
+        });
+        assert!(rounds.is_some_and(|rounds| rounds <= 5), "{rounds:?}");
+        // What leaks past the junction does not flow through it.
+        let through = wanted_current - JUNCTION_LEAK * point[0];
+        let expected = 1.5 * THERMAL_VOLTAGE * (through / 1e-12 + 1.0).ln();
+        assert!((point[0] - expected).abs() < 1e-6, "{} {expected}", point[0]);
     }
 }

@@ -11,6 +11,13 @@ use crate::newton::{Error, Moment};
 /// Both stages span this part of a step: 1 - 1/sqrt(2), from the paper above.
 const STAGE: f64 = 1.0 - std::f64::consts::FRAC_1_SQRT_2;
 
+/// Error of a step, as a multiple of its length cubed times the third derivative: the first term
+/// that the method's answer to y' = y, (1 + (1 - 2 s) h) / (1 - s h)^2, does not share with e^h.
+const MISSED: f64 = STAGE * STAGE * (3.0 - 2.0 * STAGE) - 1.0 / 6.0;
+/// Share of the allowed error that this may use. Own choice: a circuit that swings adds up the
+/// errors of all its steps.
+const MISSED_SHARE: f64 = 0.03;
+
 /// Allowed error of a step, relative and in volts or amperes: defaults of the
 /// options RELTOL and VNTOL (ngspice manual).
 const STEP_RELATIVE: f64 = 1e-3;
@@ -73,8 +80,8 @@ impl Circuit {
             let length = self.step.min(room);
             self.before.clone_from(&self.solution);
             let (error, shorter) = match self.try_step(length) {
-                Ok((miss, _)) if miss <= 1.0 => {
-                    let next = scaled(length, CAUTION / miss.sqrt());
+                Ok((growth, _)) if growth >= 1.0 => {
+                    let next = scaled(length, CAUTION * growth);
                     // A step cut short by `room` says nothing against the longer one.
                     self.step = if length < self.step { self.step.max(next) } else { next };
                     self.time += length;
@@ -85,9 +92,9 @@ impl Circuit {
                     }
                     continue;
                 }
-                Ok((miss, node)) => (
+                Ok((growth, node)) => (
                     Error::StepTooSmall { time: self.time, node },
-                    scaled(length, CAUTION / miss.sqrt()),
+                    scaled(length, CAUTION * growth),
                 ),
                 Err(error) => (error, (length / CUT).max(1)),
             };
@@ -147,12 +154,15 @@ impl Circuit {
     }
 
     /// Solves one step and keeps its result in the memories if it is good
-    /// enough. Returns the largest error estimate, as a multiple of what is
-    /// allowed, and its node.
+    /// enough. Returns by how much the step could grow until its error is all
+    /// that is allowed, below one if it is too long, and the node that says so.
     fn try_step(&mut self, length: u64) -> Result<(f64, Node), Error> {
         let length = length as f64;
         let span = STAGE * length * PICOSECOND;
         let start: Vec<f64> = self.slots.iter().map(|slot| slot.memory).collect();
+        let stores = self.plan.stores.clone();
+        // How far each would get at the pace it has now.
+        let pace: Vec<f64> = stores.iter().map(|&k| self.pace(k) * length * PICOSECOND).collect();
 
         self.solve(
             Moment::Moving {
@@ -162,7 +172,6 @@ impl Circuit {
             },
             0.0,
         )?;
-        let stores = self.plan.stores.clone();
         let mut first = vec![0.0; start.len()];
         let mut base = start.clone();
         for &k in &stores {
@@ -178,22 +187,39 @@ impl Circuit {
             },
             0.0,
         )?;
-        // Both stages move by the same span. The difference of their moves is
-        // the difference to the method of first order that uses the first alone.
-        let (mut largest, mut node) = (0.0, GROUND);
-        for &k in &stores {
+        // Two estimates, and the kinder one counts. The first is the difference to the method of
+        // first order that uses the first stage alone: always safe, but it speaks of a worse
+        // method. The second is the error of this one, from the bend of the three paces; it
+        // means nothing where the pace at the start belongs to a jump that is over.
+        let (mut growth, mut node) = (f64::INFINITY, GROUND);
+        for (&k, pace) in stores.iter().zip(pace) {
             let end = self.stored(k);
-            let miss = (end - base[k] - first[k]).abs() / allowed(start[k], end);
-            if miss > largest {
-                (largest, node) = (miss, self.node_of(k));
+            let allowed = allowed(start[k], end);
+            let second = end - base[k];
+            let plain = (second - first[k]).abs() / allowed;
+            let bend = 2.0 * ((second - first[k]) / STAGE / (1.0 - STAGE) - (first[k] / STAGE - pace) / STAGE);
+            let own = (MISSED / MISSED_SHARE * bend).abs() / allowed;
+            let possible = plain.sqrt().recip().max(own.cbrt().recip());
+            if possible < growth {
+                (growth, node) = (possible, self.node_of(k));
             }
         }
-        if largest <= 1.0 {
+        if growth >= 1.0 {
             for &k in &stores {
                 self.slots[k].memory = self.stored(k);
             }
         }
-        Ok((largest, node))
+        Ok((growth, node))
+    }
+
+    /// Volts per second of a capacitor or amperes per second of a coil in the present solution.
+    fn pace(&self, element: usize) -> f64 {
+        let slot = &self.slots[element];
+        match slot.kind {
+            Kind::Capacitor(farads) => self.solution.currents[element][0] / farads,
+            Kind::Coil(henries) => (self.solution.volts[slot.pins[0]] - self.solution.volts[slot.pins[1]]) / henries,
+            _ => 0.0,
+        }
     }
 
     /// The next time at which a source bends. A step has to end there.

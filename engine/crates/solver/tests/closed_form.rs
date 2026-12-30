@@ -756,3 +756,22 @@ fn a_regulator_fed_from_behind_its_own_output_has_no_solution() {
     let (solved, _) = regulated(false);
     assert!(matches!(solved, Err(Error::NoSolution { .. })), "{solved:?}");
 }
+
+#[test]
+fn a_decay_takes_few_steps() {
+    // 5 V run down through 1 k and 1 nF for five time constants. Every step is two solutions.
+    let mut c = Circuit::new();
+    let (top, out) = (c.node(), c.node());
+    let supply = c.voltage_source(top, GROUND, Wave::Constant(5.0));
+    c.resistor(top, out, 1e3);
+    c.capacitor(out, GROUND, 1e-9);
+    c.settle().unwrap();
+    c.set_source(supply, Wave::Constant(0.0));
+    c.run_to(0).unwrap();
+    let before = c.calculated();
+    c.run_to(5 * US).unwrap();
+    let taken = c.calculated() - before;
+    println!("{taken} solutions");
+    near(c.voltage(out), 5.0 * (-5.0f64).exp(), 5e-4);
+    assert!(taken < 140, "{taken}");
+}
