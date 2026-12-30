@@ -158,6 +158,9 @@ A microSD card starts formatted (FAT16, 64 MB) and holds the files of the
 folder `sdcard` beside `diagram.json`; without that folder, the files beside the
 diagram other than programs and `wokwi.toml`.
 
+Parts of our own, not of Wokwi, have types that begin with `simple-`: TCA9548A, VL53L0X,
+INMP441, PCM5102, DFPlayer Mini, MAX98357A and a speaker.
+
 Simulated: LED, resistor, push button, slide switch, buzzer, potentiometer,
 NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
 LCD2004, analog joystick, KY-040 rotary encoder, RGB LED, 7-segment display, LED
@@ -248,6 +251,8 @@ right and the tones last longer.
   bubble level with an MPU-6050 and an SSD1306, and a stepper motor turned by an
   infrared remote, both on an ESP32-C3, and a kitchen scale with an HX711, an
   LCD1602 and a tare button on an ESP32-S3.
+- `theremin`: ours, an air organ on an ESP32-C3. The distance to a VL53L0X chooses
+  the note, a MAX98357A and a speaker play it.
 - `lock`, `parking`, `climate`: our own programs, with their source in `main.c`:
   a code lock with keypad, text display and servo on an ESP32-S3, a parking
   sensor and a room thermometer on an ESP32-C3. `engine/scripts/studio-projects.sh`

@@ -1,0 +1,10 @@
+{
+  "name": "The hand chooses the note",
+  "steps": [
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "A4"}, "state": {"speaker": {"hz": [430, 450]}}}},
+    {"do": {"part": "hand", "do": "distance", "value": 120}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "D4"}, "state": {"speaker": {"hz": [285, 302]}}}},
+    {"do": {"part": "hand", "do": "distance", "value": 900}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "quiet"}}}
+  ]
+}

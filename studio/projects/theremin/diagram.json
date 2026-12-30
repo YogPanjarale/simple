@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "author": "SIMPLE",
+  "editor": "wokwi",
+  "parts": [
+    {"type": "simple-vl53l0x", "id": "hand", "top": -20, "left": -190, "attrs": {"distance": "270"}},
+    {"type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 0, "left": 0, "attrs": {}},
+    {"type": "simple-max98357a", "id": "amp", "top": 20, "left": 190, "attrs": {}},
+    {"type": "simple-speaker", "id": "speaker", "top": -170, "left": 166, "attrs": {}}
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["esp:3V3.1", "hand:VIN", "red", []],
+    ["esp:GND.1", "hand:GND", "black", []],
+    ["esp:0", "hand:SCL", "gold", []],
+    ["esp:1", "hand:SDA", "blue", []],
+    ["esp:6", "amp:BCLK", "gold", []],
+    ["esp:5", "amp:LRC", "green", []],
+    ["esp:4", "amp:DIN", "blue", []],
+    ["esp:GND.10", "amp:GND", "black", []],
+    ["esp:5V.1", "amp:VIN", "red", []],
+    ["amp:OUT+", "speaker:1", "red", []],
+    ["amp:OUT-", "speaker:2", "black", []]
+  ]
+}

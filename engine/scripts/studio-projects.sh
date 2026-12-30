@@ -4,7 +4,7 @@
 set -e
 projects=$(cd "$(dirname "$0")/../../studio/projects" && pwd)
 work=${ESP_WORK:-/tmp/studio-projects}
-[ $# -gt 0 ] || set -- lock parking climate dial colour tilt remote scale
+[ $# -gt 0 ] || set -- lock parking climate dial colour tilt remote scale theremin
 for name; do
     chip=esp32c3
     case $name in lock | scale) chip=esp32s3 ;; esac
