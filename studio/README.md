@@ -121,6 +121,8 @@ right and the tones last longer.
   firmware reports the falling and rising edges over UART.
 - `display`: `handheld.elf` on an RP2040, wired to an SSD1306 over I2C.
 - `dial`: also ours, a knob and two digits behind a shift register, on an ESP32-C3.
+- `colour`: ours as well, an ILI9341 TFT on an ESP32-C3, written to with DMA at
+  40 MHz.
 - `lock`, `parking`, `climate`: our own programs, with their source in `main.c`:
   a code lock with keypad, text display and servo on an ESP32-S3, a parking
   sensor and a room thermometer on an ESP32-C3. `engine/scripts/studio-projects.sh`

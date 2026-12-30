@@ -83,6 +83,23 @@ test('the room climate is read, and the light warns when it is hot', async () =>
   assert.deepEqual(errors(findings), []);
 });
 
+test('the colour display is filled with rectangles and a gradient', async () => {
+  const engine = createWasmEngine(module);
+  const { files } = PROJECTS.find(project => project.id === 'colour');
+  const { imported } = await engine.open({ id: 'colour', files: files.map(name => ({ name, bytes: fs.readFileSync(new URL(`../${name}`, import.meta.url)) })), rom: null });
+  let text = '';
+  for (let t = 0; t < 2 && !text.includes('drawn'); t += 0.05) {
+    engine.run(0.05);
+    text += (engine.snapshot().serial ?? []).filter(line => line.part === 'monitor').map(line => line.text).join('');
+  }
+  assert.match(text, /drawn/);
+  const { width, height, rgb } = engine.screen(imported.names.tft);
+  assert.deepEqual([width, height], [240, 320]);
+  // A point of the landscape picture on the upright glass, which the drawing turns.
+  const at = (x, y) => [...rgb.subarray(((319 - x) * 240 + y) * 3).subarray(0, 3)];
+  assert.deepEqual([at(5, 5), at(60, 45), at(160, 45), at(260, 45)], [[0, 0, 121], [255, 0, 0], [0, 255, 0], [0, 0, 255]]);
+});
+
 test('the mistake is found: too small a resistor for the red LED', async () => {
   const { run, findings } = await start('mistake');
   run(2);

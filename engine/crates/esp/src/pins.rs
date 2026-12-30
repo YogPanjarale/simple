@@ -300,6 +300,9 @@ pub struct Pins {
     /// A level or the way to the input signals changed: the processor has to look again at its
     /// fast GPIO inputs.
     pub inputs_changed: bool,
+    /// What `driver` says of each pad, kept because every edge of a peripheral asks it of all of
+    /// them. `connect` after each change of the multiplexer or of an output selection.
+    drivers: Vec<Option<usize>>,
 }
 
 impl Pins {
@@ -332,6 +335,7 @@ impl Pins {
             usb: true,
             edges: Vec::new(),
             inputs_changed: true,
+            drivers: vec![None; layout.count],
         };
         pins.defaults();
         pins
@@ -356,6 +360,7 @@ impl Pins {
             self.signals[idle as usize] = true;
         }
         self.usb = true;
+        (0..self.count).for_each(|pad| self.connect(pad));
     }
 
     /// Reset of the digital core. Held pads keep driving.
@@ -391,6 +396,7 @@ impl Pins {
                 self.mux[pad] = 0;
                 let select = self.out_register(pad);
                 self.gpio[select] = self.layout.plain;
+                self.connect(pad);
             }
         }
         self.enable = 0;
@@ -409,7 +415,7 @@ impl Pins {
 
     /// Whether the matrix or a fixed function leads this output signal to any pad.
     pub fn drives(&self, signal: u8) -> bool {
-        (0..self.count).any(|pad| self.driver(pad) == Some(signal as usize))
+        self.drivers.contains(&Some(signal as usize))
     }
 
     pub fn pad(&self, pad: usize) -> Pad {
@@ -418,6 +424,10 @@ impl Pins {
 
     fn function(&self, pad: usize) -> u32 {
         MCU_SEL.get(self.mux[pad])
+    }
+
+    fn connect(&mut self, pad: usize) {
+        self.drivers[pad] = self.driver(pad);
     }
 
     /// The signal that drives a pad, if any.
@@ -441,7 +451,8 @@ impl Pins {
         if pad >= layout.outputs {
             return None;
         }
-        let (signal, enabled) = (self.driver(pad)?, self.enable >> pad & 1 != 0);
+        debug_assert_eq!(self.drivers[pad], self.driver(pad));
+        let (signal, enabled) = (self.drivers[pad]?, self.enable >> pad & 1 != 0);
         let (mut level, mut enable) = match signal == layout.plain as usize {
             true => (self.out >> pad & 1 != 0, enabled),
             false => (self.signals[signal], !self.released[signal]),
@@ -574,7 +585,7 @@ impl Pins {
 
     fn update_signal(&mut self, sys: &mut Sys, signal: u8) {
         for pad in 0..self.count {
-            if self.driver(pad) == Some(signal as usize) {
+            if self.drivers[pad] == Some(signal as usize) {
                 self.update(sys, pad);
             }
         }
@@ -762,6 +773,7 @@ impl Pins {
             self.sense_levels();
         }
         if let Some(pad) = settings.or(output) {
+            self.connect(pad);
             self.update(sys, pad);
         }
     }
@@ -787,6 +799,7 @@ impl Pins {
         if let Some(pad) = pad.filter(|&pad| pad < self.count) {
             self.mux[pad] = value;
             self.inputs_changed = true;
+            self.connect(pad);
             self.update(sys, pad);
             self.sense_levels();
         }

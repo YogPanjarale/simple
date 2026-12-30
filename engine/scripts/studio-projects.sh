@@ -4,7 +4,7 @@
 set -e
 projects=$(cd "$(dirname "$0")/../../studio/projects" && pwd)
 work=${ESP_WORK:-/tmp/studio-projects}
-[ $# -gt 0 ] || set -- lock parking climate dial
+[ $# -gt 0 ] || set -- lock parking climate dial colour
 for name; do
     chip=esp32c3
     [ $name != lock ] || chip=esp32s3

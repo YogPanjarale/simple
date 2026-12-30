@@ -49,6 +49,15 @@ export const PROJECTS = [
     wokwi: true,
   },
   {
+    id: 'colour',
+    name: 'Colour display',
+    chip: 'ESP32-C3',
+    hint: 'Press Run and watch the screen being filled, then the ball. It draws slower here than on a real board.',
+    files: ['projects/colour/diagram.json', 'projects/colour/wokwi.toml', 'projects/colour/colour.bin'],
+    needsRom: false,
+    wokwi: true,
+  },
+  {
     id: 'mistake',
     name: 'Find the mistake',
     chip: 'ESP32-C3',
