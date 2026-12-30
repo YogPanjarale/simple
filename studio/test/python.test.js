@@ -42,7 +42,7 @@ test('Kept MicroPython is added only where it is needed', () => {
 test('The checklist asks for MicroPython once, and offers to write Python', () => {
   const pico = file('lamp.simple', 'circuit Lamp\nparts\n  pico Pico'), more = { needsRom: true, rom: true };
   const states = (files, more) => checklist(files, more).map(({ state, what }) => `${state}: ${what}`);
-  assert.deepEqual(states([pico, file('main.py')], more), ['found: The circuit', 'found: The program', 'missing: MicroPython', 'found: The start file of the Pico']);
+  assert.deepEqual(states([pico, file('main.py')], more), ['found: The circuit', 'found: The program', 'missing: MicroPython', 'found: RP2040 boot ROM']);
   assert.ok(!states([pico, file('main.py')], { ...more, python: uf2('MicroPython').bytes }).some(line => line.startsWith('missing')));
   assert.equal(checklist([pico], more)[1].write, true);
   assert.equal(checklist([file('a.simple', 'parts\n  esp ESP32-C3')])[1].write, false);

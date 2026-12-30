@@ -94,7 +94,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
       item.className = `line-${colour(probe.net)}`;
       box.type = 'checkbox';
       box.checked = probe.drawn;
-      box.title = 'Draw it in the oscilloscope';
+      box.title = 'Show trace';
       box.setAttribute('aria-label', `Draw ${name(probe.net)} in the oscilloscope`);
       box.addEventListener('change', () => {
         probe.drawn = box.checked && probes.filter(({ drawn }) => drawn).length < LINES;
@@ -255,7 +255,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     if (fixed !== null) line(fixed, 'fixed');
     if (at === null) {
       const wait = trigger && until === null && hit === null && now.running ? ' No such edge yet: this is the newest.' : '';
-      $('reading').textContent = probes.length ? `${timeOf(span)} wide, ending at ${to.toFixed(6)} s.${wait}` : 'Put a probe on a pin or a wire, then press Run.';
+      $('reading').textContent = probes.length ? `Span ${timeOf(span)}, end t = ${to.toFixed(6)} s.${wait}` : 'No probes. Add one to a pin or net, then run.';
       return;
     }
     line(at, '');
@@ -316,7 +316,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
       return label;
     }));
     if (bus.kind === 'serial' || bus.kind === 'can') {
-      const label = make('label', 'Speed ', $('bus-lines')), select = make('select', '', label);
+      const label = make('label', 'Baud ', $('bus-lines')), select = make('select', '', label);
       select.replaceChildren(new Option('find out', ''), ...(bus.kind === 'can' ? CAN_BAUDS : BAUDS).map(baud => new Option(`${baud} baud`, baud)));
       select.value = bus.baud ?? '';
       select.addEventListener('change', () => { bus.baud = Number(select.value) || undefined; keep(); show(); });
@@ -340,7 +340,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
 
   let shownRows = '';
   function busList(answer) {
-    const words = answer ? busSays(bus.kind, answer, now.view.t > 0) : 'Choose the lines of the bus.';
+    const words = answer ? busSays(bus.kind, answer, now.view.t > 0) : 'Assign the bus signals.';
     if ($('bus-says').textContent !== words) $('bus-says').textContent = words;
     const rows = (answer?.messages ?? []).slice(-200), key = JSON.stringify([bus.kind, rows.length, rows[0]?.from, rows.at(-1)]);
     if (key === shownRows && $('bus-rows').childElementCount) return;

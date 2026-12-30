@@ -1,5 +1,8 @@
 // The page: two views of the same elements. Which one is shown is a class of the body, so
 // that a change of view cannot change what runs, what is open or what was set.
+import { writeCircuit } from './circuit-text.js';
+import { copied } from './files.js';
+import { createMenuBar } from './menubar.js';
 import { drawBench } from '../bench.js';
 import { drawPcb } from '../pcb.js';
 import { PROJECTS } from '../projects.js';
@@ -107,7 +110,7 @@ function board() {
   const show = drawPcb(svg, pcb, now.view.parts, back, act);
   update = screens => { show(now.view.parts, screens); sliders(); };
   update([...pictures.values()]);
-  $('turn').textContent = back ? 'Show the front' : 'Show the back';
+  $('turn').textContent = back ? 'Flip to front' : 'Flip to back';
 }
 
 /** The engine says in each part's state what can be set on it. */
@@ -143,12 +146,12 @@ function opened() {
       board();
       whole();
       $('board-bar').hidden = false;
-      $('supply-net').replaceChildren(new Option('its own battery or socket', ''), ...nets.map(net => new Option(net, net)));
+      $('supply-net').replaceChildren(new Option('on-board supply', ''), ...nets.map(net => new Option(net, net)));
       $('supply-net').value = supply?.net ?? '';
       $('supply-volts').value = supply?.volts ?? 5;
       $('supply-volts').disabled = !supply;
-      if (chips.length && !settings?.firmware) add({ key: 'program', severity: 'Warning', title: `${chips.join(', ')} has no program yet`, text: 'So nothing on the board is switched on by it.', advice: 'Add the finished .bin, .elf or .uf2 file: drop it on this page.' });
-      if (line) add({ key: 'cut', severity: 'Warning', title: 'The board file ends early', text: `From line ${line} on it was not read.`, advice: 'Save it again in KiCad and open it again.' });
+      if (chips.length && !settings?.firmware) add({ key: 'program', severity: 'Warning', title: `${chips.join(', ')} has no firmware`, text: 'Its outputs stay inactive.', advice: 'Drop the compiled .bin, .elf or .uf2 file on this page.' });
+      if (line) add({ key: 'cut', severity: 'Warning', title: 'Board file is truncated', text: `Not read from line ${line} on.`, advice: 'Save it again in KiCad and reopen it.' });
     } else {
       const show = drawBoxes(svg, describe, view.parts, act);
       update = () => { show(now.view.parts); sliders(); };
@@ -159,9 +162,9 @@ function opened() {
   const ids = new Map([...given()].map(([engine, mine]) => [mine, engine]));
   for (const { what, ids: strange, choices } of unknownParts(describe, now.diagram)) {
     add({
-      key: `unknown ${what}`, severity: 'Warning', title: `${what} is not known`, parts: strange.map(id => ids.get(id) ?? id),
-      text: `${strange[0]} does nothing here: its pins are left open.`, unknown: { what, ids: strange, choices },
-      advice: choices && !choices.length ? 'No known part has the same pins.' : 'If it works like a part that SIMPLE knows, choose that one.',
+      key: `unknown ${what}`, severity: 'Warning', title: `Unknown part: ${what}`, parts: strange.map(id => ids.get(id) ?? id),
+      text: `${strange[0]} is not simulated; its pins are open.`, unknown: { what, ids: strange, choices },
+      advice: choices && !choices.length ? 'No supported part has the same pins.' : 'Substitute an equivalent supported part.',
     });
   }
   table();
@@ -353,7 +356,7 @@ function paint({ part, width, height, rgb }) {
 function typeInto(part, holder) {
   const form = make('form', '', holder), input = make('input', '', form);
   input.setAttribute('aria-label', `Text for ${part}`);
-  input.placeholder = 'Type to the program';
+  input.placeholder = 'Send to UART';
   make('button', 'Send', form).className = 'b';
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -438,7 +441,7 @@ function shown({ snapshot, screens, sounds, pace }, waiting) {
   if (snapshot.play) played(snapshot.play);
   const times = timeText(now.view.t, pace);
   say('t-simulated', times.simulated);
-  say('t-speed', times.speed);
+  say('t-speed', pace?.factor ? times.speed : '-');
   factor = pace?.factor ?? 1;
   words();
 }
@@ -453,12 +456,13 @@ function changed() {
   $('changed').hidden = !change;
   if (change) {
     const kind = /^[\d.]+$/.test(change.value) ? 'resistor' : '';
-    say('changed-text', `${id} is now ${valueText({ kind, value: change.value })}, it was ${valueText({ kind, value: change.was })}. Your file stays as it is.`);
+    say('changed-text', `${id}: ${valueText({ kind, value: change.was })} → ${valueText({ kind, value: change.value })}. Source file unchanged.`);
   }
-  $('go').textContent = now.running ? 'Pause' : 'Run';
+  $('go').textContent = $('m-go').textContent = now.running ? 'Pause' : 'Run';
+  $('go').classList.toggle('on', now.running);
   $('go').disabled = !now.open && !draw.active();
   // Also a circuit without its program can be changed.
-  if (now.diagram && !now.opening) $('draw').hidden = false;
+  if (now.diagram && !now.opening) $('draw').hidden = $('code').hidden = false;
   $('restart').disabled = !session.canRestart();
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
@@ -466,7 +470,7 @@ function changed() {
   needs(own ? checklist(now.given, { needsRom: project.needsRom, rom: now.rom !== null, python: now.python }) : []);
   if (own) $('rom').hidden = true;
   $('trouble').hidden = !now.problem || !$('rom').hidden || !$('needs').hidden;
-  $('trouble').textContent = now.fatal && now.view.t ? `The simulator stopped: ${now.problem.replace(/\.?$/, '.')} Restart tries again.` : now.problem;
+  $('trouble').textContent = now.fatal && now.view.t ? `Simulation aborted: ${now.problem.replace(/\.?$/, '.')} Reset to retry.` : now.problem;
   for (const button of $('projects').querySelectorAll('button')) button.setAttribute('aria-current', button.dataset.id === project?.id);
   words();
 }
@@ -474,13 +478,13 @@ function changed() {
 /** The sentence, the count and the advice about the other view. */
 function words() {
   const all = findings.size, errors = [...findings.values()].filter(({ severity }) => severity === 'Error').length, warnings = all - errors;
-  const problem = now.problem && ($('needs').hidden && $('rom').hidden ? 'This did not work.' : 'Something is missing.');
-  say('say', sentence({ ...now, problem, t: now.view.t, errors, warnings }));
+  const problem = now.problem && ($('needs').hidden && $('rom').hidden ? 'Error' : 'Missing files');
+  say('say', sentence({ ...now, problem, drawing: draw?.active(), t: now.view.t, errors, warnings }));
   say('hint', now.view.t || now.problem || now.project?.changes?.size ? '' : now.project?.hint ?? '');
-  if (now.view.t && !all) say('no-findings', 'No mistakes so far. Checked: currents, voltages, levels and supplies.');
-  else if (!all) say('no-findings', 'Nothing checked yet. Press Run.');
+  if (now.view.t && !all) say('no-findings', 'No violations. Checked: current, voltage, logic levels, supplies.');
+  else if (!all) say('no-findings', 'No results. Run the simulation.');
   $('count').hidden = !all;
-  say('count', all === 1 ? '1 finding' : `${all} findings`);
+  say('count', all === 1 ? '1 violation' : `${all} violations`);
   $('count').classList.toggle('bad', errors > 0);
   say('found', all ? String(all) : '');
   $('slow').hidden = !(now.running && factor < 0.9);
@@ -504,7 +508,7 @@ function needs(list) {
     make('span', detail, item);
     if (ways) {
       const more = make('details', '', item), names = make('dl');
-      make('summary', 'Where do I find it?', more);
+      make('summary', 'Location by toolchain', more);
       more.append(names);
       for (const [name, how] of ways) { make('dt', name, names); make('dd', how, names); }
     }
@@ -524,7 +528,7 @@ function needs(list) {
       label.htmlFor = 'more';
     }
     if (write) {
-      const button = make('button', 'Write it in Python', row);
+      const button = make('button', 'New Python program', row);
       button.type = 'button';
       button.className = 'b';
       button.addEventListener('click', () => session.write(BEGIN));
@@ -598,7 +602,7 @@ function find(name) {
   svg.querySelector('.ring')?.remove();
   for (const { row, id } of rows.values()) row.classList.toggle('on', id.toLowerCase() === wanted);
   if (!item) {
-    say('lost', now.describe.pcb && [...rows.values()].some(({ id }) => id.toLowerCase() === wanted) ? `${name} is on the other side.` : `No part "${name}" here.`);
+    say('lost', now.describe.pcb && [...rows.values()].some(({ id }) => id.toLowerCase() === wanted) ? `${name} is on the other side.` : `No instance "${name}".`);
     return;
   }
   say('lost', '');
@@ -641,7 +645,7 @@ svg.addEventListener('keydown', event => {
   if (way) look(moved(boards.base, boards.piece, ...way));
   else if (event.key === '+' || event.key === '=') nearer(1.4);
   else if (event.key === '-') nearer(1 / 1.4);
-  else if (event.key === '0') look(boards.base);
+  else if (event.key === '0' || event.key.toLowerCase() === 'f') look(boards.base);
   else return;
   event.preventDefault();
 });
@@ -671,11 +675,11 @@ function menu(button, panel) {
   };
   button.addEventListener('click', () => {
     set(panel.hidden);
-    if (!panel.hidden) (panel.querySelector('[aria-checked=true], [aria-current=true]') ?? panel.querySelector('button, input'))?.focus();
+    if (!panel.hidden) (panel.querySelector('[aria-checked=true], [aria-current=true]') ?? panel.querySelector('button:enabled, a, input'))?.focus();
   });
   panel.parentElement.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !panel.hidden) { set(false); button.focus(); }
-    const all = [...panel.querySelectorAll('[role^=menuitem]')], at = all.indexOf(document.activeElement);
+    const all = [...panel.querySelectorAll('[role^=menuitem]:not(:disabled)')], at = all.indexOf(document.activeElement);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
     if (at < 0 || to === undefined) return;
     event.preventDefault();
@@ -684,7 +688,6 @@ function menu(button, panel) {
   addEventListener('pointerdown', event => { if (!panel.parentElement.contains(event.target)) set(false); });
   return { shut: () => { set(false); button.focus(); } };
 }
-const viewMenu = menu($('view'), $('views'));
 const draw = createDraw({
   $, make, shape, session, svg, body, pointOf, whole,
   keepView: view => { const [x, y, w, h] = view.split(' ').map(Number), size = svg.getAttribute('viewBox').split(' ').map(Number); boards.base = { x: Math.min(x, size[0]), y: Math.min(y, size[1]), w: Math.max(w, size[2]), h: Math.max(h, size[3]) }; look({ x, y, w, h }); },
@@ -699,12 +702,20 @@ const draw = createDraw({
     $('go').focus();
   },
 });
-$('draw').addEventListener('click', async () => {
+const drawOn = async code => {
   const circuit = session.drawn(), own = now.project?.id === 'own';
   if (!circuit) return;
   if (now.open) circuit.tools = measure.tools();
   if (!own) circuit.name = await start.free(circuit.name);
-  draw.open(circuit);
+  draw.open(circuit, code);
+};
+$('draw').addEventListener('click', () => drawOn(false));
+$('code').addEventListener('click', () => { if (draw.active()) $('d-text').click(); else drawOn(true); });
+$('copy-code').addEventListener('click', async () => {
+  const circuit = draw.circuit() ?? session.drawn();
+  if (!circuit) return;
+  if (!draw.active() && now.open) circuit.tools = measure.tools();
+  say('say', await copied(writeCircuit(circuit)) ? 'Circuit code copied' : 'The browser refused the clipboard');
 });
 $('blank').addEventListener('click', async () => {
   const name = await start.free('My circuit');
@@ -716,7 +727,7 @@ $('blank').addEventListener('click', async () => {
   changed();
 });
 const start = createStart({ $, make, session, body, before: () => { back = false; edited = false; draw.close(); } });
-for (const choice of $('views').querySelectorAll('[data-mode]')) choice.addEventListener('click', () => { choose(choice.dataset.mode); viewMenu.shut(); });
+for (const choice of $('views').querySelectorAll('[data-mode]')) choice.addEventListener('click', () => { choose(choice.dataset.mode); $('views').hidden = true; $('view').setAttribute('aria-expanded', false); $('view').focus(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });
 
@@ -746,7 +757,7 @@ function python() {
   if (!edited && $('python').value !== text) $('python').value = text;
 }
 let edited = false;
-$('python').addEventListener('input', () => { edited = true; say('python-says', 'Changed, not running yet.'); });
+$('python').addEventListener('input', () => { edited = true; say('python-says', 'Modified, not running'); });
 $('python-save').addEventListener('click', () => {
   const link = document.createElement('a'), name = mainOf(now.given).name.split('/').pop();
   link.href = URL.createObjectURL(new Blob([$('python').value], { type: 'text/x-python' }));
@@ -766,7 +777,7 @@ $('python').addEventListener('keydown', event => {
   box.setRangeText(`\n${room}`, box.selectionStart, box.selectionEnd, 'end');
   box.dispatchEvent(new Event('input'));
 });
-$('python-run').addEventListener('click', () => { edited = false; say('python-says', 'Ctrl+Enter runs it.'); sound.allow(); session.write($('python').value); });
+$('python-run').addEventListener('click', () => { edited = false; say('python-says', 'Ctrl+Enter: run'); sound.allow(); session.write($('python').value); });
 
 const openers = { program: $('open-program'), findings: $('count'), sensors: $('open-sensors'), measure: $('open-measure'), serial: $('open-serial') };
 function card(name, open) {
@@ -866,7 +877,7 @@ $('own-folder').addEventListener('change', async event => {
   event.target.value = '';
   start.shut();
   if (files.length) takeFiles(files);
-  else trouble('In this folder is nothing that SIMPLE can open: no .kicad_pcb, no diagram.json and no program.');
+  else trouble('No supported file in this folder: .kicad_pcb, diagram.json or firmware.');
 });
 $('more').addEventListener('change', async event => {
   const files = await chosen(event.target.files);
@@ -913,6 +924,22 @@ addEventListener('blur', () => {
   for (const id of down) act(id, 'release');
   down.clear();
 });
+
+createMenuBar({
+  $, menu,
+  tool(name, kit) {
+    if (kit) document.querySelector(`[data-kit=${kit}]`).click();
+    if (body.classList.contains('advanced')) { if (name !== 'sensors' || phone.matches) tab(name === 'sensors' ? 'parts' : name); }
+    else if (!body.classList.contains(`with-${name}`)) openers[name].click();
+  },
+  tab,
+});
+/** Where the pointer is: the part below it, and the place in the units of the file. */
+svg.addEventListener('pointermove', event => {
+  const { x, y } = pointOf(event), part = event.target.closest('[data-part]')?.dataset.part;
+  say('where', `${part ? `${part}  ` : ''}X ${x.toFixed(1)}  Y ${y.toFixed(1)}`);
+});
+svg.addEventListener('pointerleave', () => say('where', ''));
 
 setMode(remembered('simple-view') === 'advanced' ? 'advanced' : 'simple');
 tab('serial');

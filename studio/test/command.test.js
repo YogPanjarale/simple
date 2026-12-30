@@ -14,8 +14,8 @@ const FADE = 'projects/wokwi-fade/fade-c3.bin';
 test('run says what is wrong, for people and for programs', async () => {
   const [plain, json] = await Promise.all([ask('run', 'projects/mistake', FADE, '--seconds', '1.3'), ask('run', 'projects/mistake', FADE, '--seconds', '1.3', '--json')]);
   assert.equal(plain.code, 0);
-  assert.match(plain.out, /^mistake\nIt ran for 1\.3 seconds, with 1 warning\./);
-  assert.match(plain.out, /Too much current through led1\. 29\.1 mA flows[\s\S]*What to do: Make r1 larger[\s\S]*Not checked/);
+  assert.match(plain.out, /^mistake\nSimulated 1\.3 s: 1 warning\./);
+  assert.match(plain.out, /Overcurrent: led1\. I = 29\.1 mA[\s\S]*What to do: Increase r1[\s\S]*Not checked/);
   const answer = JSON.parse(json.out);
   assert.deepEqual([answer.passed, answer.findings.length, answer.findings[0].severity], [true, 1, 'Warning']);
 });

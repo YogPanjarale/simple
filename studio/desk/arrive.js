@@ -35,7 +35,7 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
   else if (all.length) list.push({ state: 'found', what: 'The program', detail: base(all[0].name) });
   else if (main && needsRom && !board) {
     list.push({ state: 'found', what: 'The program', detail: base(main.name) });
-    list.push({ state: 'missing', what: 'MicroPython', detail: 'It runs Python on the Pico. Add its .uf2 file once; this browser keeps it.', python: true });
+    list.push({ state: 'missing', what: 'MicroPython', detail: 'Required for .py files. Add its .uf2 file; stored in this browser.', python: true });
   } else {
     const asked = picked?.asked ? `Your wokwi.toml asks for ${picked.asked}. ` : '';
     const detail = source ? `${asked}${base(source.name)} is the source. SIMPLE runs the finished program, so build it once and add that file.` : `${asked}Add the finished program: .bin, .elf or .uf2.`;
@@ -43,8 +43,8 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
   }
   if (needsRom) {
     list.push(rom
-      ? { state: 'found', what: 'The start file of the Pico', detail: 'kept in this browser' }
-      : { state: 'missing', what: 'The start file of the Pico', detail: 'Raspberry Pi offers it. It is needed once; this browser keeps it.', rom: true });
+      ? { state: 'found', what: 'RP2040 boot ROM', detail: 'kept in this browser' }
+      : { state: 'missing', what: 'RP2040 boot ROM', detail: 'Download from Raspberry Pi. Stored in this browser.', rom: true });
   }
   if (files.some(file => base(file.name) === 'test.json')) list.push({ state: 'extra', what: 'A run-through', detail: 'test.json: steps that are played and checked' });
   return list;
@@ -106,7 +106,7 @@ export function lookUp(known, typed) {
 
 /** One hint at a time, each until it was used or put away. */
 export function hint({ findings, looked, seconds, own, running }, gone) {
-  if (findings && !looked && !gone.has('finding')) return ['finding', 'SIMPLE found something. Choose the mark on the part to see why, and what to do.'];
-  if (!findings && running && seconds > 6 && !own && !gone.has('own')) return ['own', 'Your own circuit opens here too: choose the project name at the top left.'];
+  if (findings && !looked && !gone.has('finding')) return ['finding', 'Violation found. Select the marker for details.'];
+  if (!findings && running && seconds > 6 && !own && !gone.has('own')) return ['own', 'File > Open loads your own KiCad or Wokwi project.'];
   return null;
 }

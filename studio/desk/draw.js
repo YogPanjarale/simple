@@ -5,9 +5,12 @@ import { PITCH, lookOf } from '../wokwi.js';
 import { CATALOG, entryOf, isBreadboard, search, startOf } from './catalog.js';
 import { circuitFile, readCircuit, writeCircuit } from './circuit-text.js';
 import { looseEnds } from './missing.js';
+import { lineOf, subject } from './code.js';
 import { WIRES, createDraft } from './draft.js';
+import { createEditor } from './editor.js';
+import { copied } from './files.js';
 
-const HELP = 'Choose a part to place it. Drag from pin to pin for a wire.';
+const HELP = 'Select a part to place it. Drag pin to pin to wire.';
 
 /** `keep(project)` stores what is drawn; `done(run)` is called when drawing ends. */
 export function createDraw({ $, make, shape, session, svg, body, pointOf, whole, keepView, keep, free, done }) {
@@ -15,7 +18,18 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   const active = () => draft !== null;
   const says = text => { if ($('d-says').textContent !== text) $('d-says').textContent = text; };
 
-  function open(circuit) {
+  const wiresOf = () => draft.circuit.wires.map((wire, i) => ({ wire, i })).filter(({ wire: { from, to } }) => !from.startsWith('$') && !to.startsWith('$'));
+  /** The caret is on a line: its part or wire is chosen in the drawing. */
+  function pointed(line) {
+    const what = draft && subject($('d-area').value, line);
+    if (!what) return;
+    if (what.id !== undefined) { if (draft.part(what.id)) choose(what, false); return; }
+    const own = wiresOf()[what.wire];
+    if (own) choose({ wire: own.i }, false);
+  }
+  const editor = createEditor({ box: $('d-area'), back: $('d-paint'), gutter: $('d-numbers'), list: $('d-offers'), make, moved: pointed });
+
+  function open(circuit, code = false) {
     session.pause();
     draft = createDraft(circuit);
     first = writeCircuit(draft.circuit);
@@ -23,12 +37,13 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     changedOnce = false;
     chosen = held = wire = null;
     body.classList.add('drawing');
+    $('say').textContent = 'Editing';
     $('table').hidden = false;
     show(true);
-    textual(false);
-    one();
+    choose(null);
+    textual(code);
     says(HELP);
-    $('d-find').focus({ preventScroll: true });
+    $(code ? 'd-area' : 'd-find').focus({ preventScroll: true });
   }
 
   /** Ends drawing. What was drawn is opened, and run if wanted. */
@@ -86,7 +101,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     show();
     if (what) says(what);
     if (!chosen && document.activeElement !== $('d-one').querySelector('input')) one();
-    if (!$('d-write').hidden && document.activeElement !== $('d-area')) $('d-area').value = writeCircuit(draft.circuit);
+    if (!$('d-write').hidden && document.activeElement !== $('d-area')) editor.set(writeCircuit(draft.circuit));
     clearTimeout(saving);
     saving = setTimeout(store, 800);
   }
@@ -99,8 +114,13 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     stored = name;
   }
 
-  function choose(what) {
+  function choose(what, tell = true) {
     chosen = what;
+    body.classList.toggle('has-chosen', Boolean(what));
+    if (what && tell && !$('d-write').hidden) {
+      const line = lineOf($('d-area').value, what.id !== undefined ? what : { wire: wiresOf().findIndex(({ i }) => i === what.wire) });
+      if (line >= 0) editor.reveal(line);
+    }
     ring();
     bar();
     one();
@@ -111,7 +131,6 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   function one() {
     const box = $('d-one'), own = chosen?.id && draft.part(chosen.id), line = chosen?.wire !== undefined && draft.circuit.wires[chosen.wire];
     box.replaceChildren();
-    box.hidden = false;
     if (line) {
       make('h3', `Wire ${words(line.from)} to ${words(line.to)}`, box);
       const colours = make('div', '', box);
@@ -141,10 +160,10 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
         if (!draft) return;
         draft.name(name);
         input.value = name;
-        changed(`The circuit is called ${name} now.`);
+        changed(`Renamed to ${name}`);
       });
       const loose = looseEnds(draft.circuit);
-      if (loose.length) make('p', `Not connected yet: ${loose.slice(0, 6).join(', ')}${loose.length > 6 ? ` and ${loose.length - 6} more` : ''}.`, box).className = 'soft';
+      if (loose.length) make('p', `Unconnected: ${loose.slice(0, 6).join(', ')}${loose.length > 6 ? ` and ${loose.length - 6} more` : ''}.`, box).className = 'soft';
       return;
     }
     const entry = entryOf(own.type);
@@ -153,7 +172,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
       const wrong = draft.rename(own.id, name.trim());
       if (wrong) { says(wrong); input.value = own.id; return; }
       chosen = { id: name.trim() };
-      changed(`It is called ${name.trim()} now.`);
+      changed(`Renamed to ${name.trim()}`);
       one();
     });
     for (const { key, name, choose: choices } of entry?.settings ?? []) field(name, String(own.attrs[key] ?? ''), value => { draft.set(own.id, key, value.trim()); changed(); }, choices);
@@ -174,7 +193,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     join.addEventListener('click', () => {
       const end = spots.find(({ end }) => words(end) === to.value.trim())?.end;
       if (!end) { says(`There is no pin ${to.value || '(none chosen)'}.`); to.focus(); return; }
-      says(draft.connect(`${own.id}:${from.value}`, end) ? `${own.id}.${from.value} is connected to ${words(end)}.` : 'That wire is there already.');
+      says(draft.connect(`${own.id}:${from.value}`, end) ? `${own.id}.${from.value} – ${words(end)} connected` : 'Already connected.');
       changed();
     });
   }
@@ -215,7 +234,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
       }
       return box;
     }));
-    if (!found.length) make('p', 'There is no such part to draw. Boards from KiCad may still have it.', $('d-choices')).className = 'soft';
+    if (!found.length) make('p', 'No matching part in the drawing library.', $('d-choices')).className = 'soft';
   }
   /** A click places a part beside the others, dragging puts it where it is dropped. */
   function drag(choice, type) {
@@ -223,7 +242,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     choice.addEventListener('pointerdown', event => { at = [event.clientX, event.clientY]; moved = false; });
     choice.addEventListener('pointermove', event => {
       if (!at || event.pointerType === 'touch') return;
-      if (!moved && Math.hypot(event.clientX - at[0], event.clientY - at[1]) > 6) { moved = true; choice.setPointerCapture(event.pointerId); body.classList.add('carrying'); says('Drop it on the table.'); }
+      if (!moved && Math.hypot(event.clientX - at[0], event.clientY - at[1]) > 6) { moved = true; choice.setPointerCapture(event.pointerId); body.classList.add('carrying'); says('Drop to place.'); }
     });
     const end = event => {
       body.classList.remove('carrying');
@@ -239,7 +258,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   }
   function place(type, at) {
     const id = draft.add(type, at);
-    changed(`${entryOf(type).name} is placed as ${id}.${draft.plugs(id).length ? ' It is plugged in.' : ''}`);
+    changed(`${entryOf(type).name} ${id} placed${draft.plugs(id).length ? ', plugged in' : ''}`);
     choose({ id });
     // A part beside the others may be outside the window.
     if (!at) { whole(); show(true); }
@@ -250,7 +269,9 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   const reach = () => 7 / Math.max(0.2, svg.getScreenCTM().a);
   svg.addEventListener('pointerdown', event => {
     if (!draft || event.button !== 0) return;
-    const at = pointOf(event), spot = draft.spotAt(at, Math.max(4.2, Math.min(9, reach())), spots);
+    const at = pointOf(event), near = draft.spotAt(at, Math.max(4.2, Math.min(9, reach())), spots);
+    // A hole below a part cannot be reached, as on a real breadboard.
+    const spot = near?.hole && event.target.closest('[data-part]') ? null : near;
     const stop = () => { event.preventDefault(); event.stopPropagation(); svg.focus({ preventScroll: true }); };
     if (wire && !wire.down) {
       stop();
@@ -262,7 +283,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
       wire = { from: spot.end, at: spot.at, down: true };
       svg.setPointerCapture(event.pointerId);
       shape('path', { class: 'rubber', d: '' });
-      says(`Wire from ${words(spot.end)}. Choose where it ends.`);
+      says(`Wire from ${words(spot.end)}. Select the end pin.`);
       return;
     }
     const item = event.target.closest('[data-part], [data-board], [data-wire]');
@@ -313,7 +334,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     wire = null;
     if (from === end) { drop(); return; }
     const made = draft.connect(from, end);
-    changed(made ? `${words(from)} is connected to ${words(end)}.` : 'That wire is there already.');
+    changed(made ? `${words(from)} – ${words(end)} connected` : 'Already connected.');
     if (made) choose({ wire: draft.circuit.wires.length - 1 });
   }
   function drop() {
@@ -334,7 +355,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   function step(way) {
     if (!draft[way]()) return;
     chosen = null;
-    changed(way === 'undo' ? 'Taken back.' : 'Done again.');
+    changed(way === 'undo' ? 'Undo' : 'Redo');
     one();
   }
   $('d-undo').addEventListener('click', () => step('undo'));
@@ -342,6 +363,8 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
   $('d-turn').addEventListener('click', turn);
   $('d-remove').addEventListener('click', remove);
   $('d-done').addEventListener('click', () => finish());
+  $('d-none').addEventListener('click', () => choose(null));
+  $('d-copy').addEventListener('click', async () => says(await copied($('d-area').value) ? 'Code copied.' : 'The browser refused the clipboard.'));
   $('d-find').addEventListener('input', drawer);
   $('d-save').addEventListener('click', () => {
     const { name, bytes } = circuitFile(draft.circuit), link = document.createElement('a');
@@ -362,6 +385,9 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     else if (mod) return;
     else if (key === 'escape') { if (wire) drop(); else choose(null); } else if (key === 'delete' || key === 'backspace') remove();
     else if (key === 'r') turn();
+    else if (key === 'i') { textual(false); $('d-find').focus(); }
+    else if (key === 'e') { textual(true); $('d-area').focus(); }
+    else if (key === 'f') { whole(); show(true); }
     else if (arrows && chosen?.id) {
       const far = event.shiftKey ? 1 : PITCH;
       draft.move(chosen.id, arrows[0] * far, arrows[1] * far, !event.shiftKey);
@@ -385,11 +411,12 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     $('d-parts').setAttribute('aria-pressed', !on);
     $('d-text').setAttribute('aria-pressed', on);
     $('d-wrong').replaceChildren();
-    if (on) $('d-area').value = writeCircuit(draft.circuit);
+    if (on) { editor.set(writeCircuit(draft.circuit)); editor.reveal(0); }
+    $('d-file').textContent = circuitFile(draft.circuit).name;
     body.classList.toggle('as-text', on);
   }
   $('d-parts').addEventListener('click', () => textual(false));
-  $('d-text').addEventListener('click', () => { textual(true); $('d-area').setSelectionRange(0, 0); $('d-area').scrollTop = 0; $('d-area').focus(); });
+  $('d-text').addEventListener('click', () => { textual(true); $('d-area').focus(); });
   let typed = 0;
   $('d-area').addEventListener('input', () => {
     clearTimeout(typed);
@@ -397,12 +424,14 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
       if (!draft) return;
       const { circuit, problems } = readCircuit($('d-area').value);
       $('d-wrong').replaceChildren(...problems.slice(0, 6).map(({ line, text, advice }) => { const item = make('li'); make('b', `Line ${line}: `, item); item.append(`${text} ${advice}`); return item; }));
-      if (problems.length) { says('The drawing waits until the text is right.'); return; }
+      editor.wrong(problems.map(({ line }) => line));
+      if (problems.length) { says('Netlist has errors; drawing not updated.'); return; }
       draft.replace(circuit);
       choose(null);
-      changed('The drawing follows the text.');
+      changed('Drawing updated from netlist.');
       whole();
       show(true);
+      pointed($('d-area').value.slice(0, $('d-area').selectionStart).split('\n').length - 1);
     }, 350);
   });
 
@@ -417,5 +446,5 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     $('table').hidden = true;
     svg.classList.remove('table');
   }
-  return { active, open, finish, close };
+  return { active, open, finish, close, circuit: () => draft?.circuit ?? null };
 }

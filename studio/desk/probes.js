@@ -13,10 +13,10 @@ export const CAN_BAUDS = [10000, 20000, 50000, 83333, 100000, 125000, 250000, 50
 /** The lines of each bus: the engine's name, the page's, whether it may be left out, and how pins are called. */
 export const BUSES = {
   i2c: [['sda', 'SDA', false, /^sda\d*$|^(din|dio)$/i], ['scl', 'SCL', false, /^scl\d*$/i]],
-  spi: [['clock', 'Clock', false, /^(sck|sclk|clk|scl)\d*$/i], ['out', 'To the part', true, /^(mosi|sdi|di|din|sda)$/i], ['back', 'From the part', true, /^(miso|sdo|do|dout)$/i], ['select', 'Select', true, /^(n?cs\d*|ss|ce|csn)$/i]],
+  spi: [['clock', 'Clock', false, /^(sck|sclk|clk|scl)\d*$/i], ['out', 'MOSI', true, /^(mosi|sdi|di|din|sda)$/i], ['back', 'MISO', true, /^(miso|sdo|do|dout)$/i], ['select', 'Select', true, /^(n?cs\d*|ss|ce|csn)$/i]],
   serial: [['line', 'Line', false, /^(u\d)?txd?\d*$/i]],
   onewire: [['line', 'Line', false, /^(dq|1-?w(ire)?|onewire|ow)\d*$/i]],
-  can: [['line', 'From the transceiver', false, /^(can_?rxd?|crx|rxcan|rxd)\d*$/i]],
+  can: [['line', 'RXD', false, /^(can_?rxd?|crx|rxcan|rxd)\d*$/i]],
 };
 
 const split = end => [end.slice(0, end.indexOf(':')), end.slice(end.indexOf(':') + 1)];
@@ -145,11 +145,11 @@ const hex = value => value.toString(16).toUpperCase().padStart(2, '0');
 /** Text without the codes for colours, which programs send to a terminal. */
 const signs = bytes => bytes.map(byte => (byte > 31 && byte < 127 ? String.fromCharCode(byte) : '·')).join('').replace(/·\[[\d;]*m/g, '');
 export const BUS_HEAD = {
-  i2c: ['Time', 'Address', 'Way', 'Bytes', 'Answered'],
-  spi: ['Time', 'To the part', 'From the part', ''],
-  serial: ['Time', 'Text', 'Bytes', ''],
-  onewire: ['Time', 'Asked', 'Bytes', 'Answered'],
-  can: ['Time', 'Identifier', 'Bytes', 'Acknowledged'],
+  i2c: ['Time', 'Address', 'R/W', 'Data', 'ACK'],
+  spi: ['Time', 'MOSI', 'MISO', ''],
+  serial: ['Time', 'Text', 'Data', ''],
+  onewire: ['Time', 'Command', 'Data', 'ACK'],
+  can: ['Time', 'ID', 'Data', 'ACK'],
 };
 
 // The commands of the DS18B20 (its data sheet); the first of each message are the same for all 1-Wire parts.
@@ -185,15 +185,15 @@ export function busRow(kind, message) {
 /** What a list of messages amounts to, in one sentence. */
 export function busSays(kind, { messages, about, lost }, ran) {
   if (!messages.length) {
-    if (!ran) return 'Press Run. What is said on the bus is listed here.';
-    if (kind === 'can') return 'No frame yet. Listen on the wire from the transceiver to the chip, not on CANH or CANL.';
-    return kind === 'serial' && !about ? 'Nothing that reads like serial text. Is it the right wire?' : 'Nothing was said yet.';
+    if (!ran) return 'No data. Press Run.';
+    if (kind === 'can') return 'No frames. Probe RXD between transceiver and MCU, not CANH or CANL.';
+    return kind === 'serial' && !about ? 'No valid UART frames. Check the net.' : 'No messages.';
   }
   const silent = kind === 'i2c' ? [...new Set(messages.filter(({ answered }) => answered[0] === false).map(({ address }) => `0x${hex(address)}`))] : [];
   return [
     `${messages.length} message${messages.length > 1 ? 's' : ''}${lost ? ', older ones are left out' : ''}.`,
     about?.baud ? `${about.baud} baud.` : '',
-    ['onewire', 'can'].includes(kind) && messages.every(({ answered }) => !answered[0]) ? (kind === 'can' ? 'Nobody acknowledges: is a second device on the bus?' : 'Nobody answers.') : '',
-    silent.length ? `Nobody answers at ${silent.join(', ')}.` : '',
+    ['onewire', 'can'].includes(kind) && messages.every(({ answered }) => !answered[0]) ? (kind === 'can' ? 'No ACK: is a second node on the bus?' : 'No response.') : '',
+    silent.length ? `No response at ${silent.join(', ')}.` : '',
   ].filter(Boolean).join(' ');
 }

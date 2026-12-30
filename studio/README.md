@@ -30,23 +30,23 @@ worked is kept in this browser (IndexedDB) and is not asked for again.
 `http://127.0.0.1:8765/desk/` is the page that will take the place of the first
 one. It has the same engine and the same drawings, in two views: **Simple**, where
 the circuit fills the window, and **Advanced**, with findings, parts and values
-beside it. The menu at the top right changes between them; what runs, what is
+beside it. The **View** menu changes between them; what runs, what is
 open and what was set stays. The browser remembers the choice.
 
 The circuit is moved by dragging or with the arrow keys, and made larger with the
 wheel, two fingers or `+` and `-`; `0` shows all of it again.
 
-**Help**, in the start menu and in the menu at the top right, is `desk/help.html`: first
-steps, findings, measuring and keys on one page.
+**Manual**, in the Help menu, is `desk/help.html`: projects, editor, violations, waveforms
+and keys on one page.
 
 The first visit begins with a circuit that waits for **Run**. After that the page
-begins with the start menu, which also opens at the project's name: your own folder,
+begins with the start page, which File > Open also opens: your own folder,
 the last three projects (kept in this browser only; **Forget these** removes them),
 examples, and a search for the parts that the engine knows. That list is
 `desk/known.json`; `node test/known.js` writes it from the engine's rules. If a file
 is missing, a list says what was found and how to get the rest.
 
-**Measure** has three tools on the same probes. Put a probe on a pin or a wire in the
+**Waveforms** has three tools on the same probes. Put a probe on a pin or a wire in the
 circuit, or choose it from the list. The oscilloscope draws up to four of them, with
 lowest and highest voltage, frequency and the share of time that is high; it holds the
 picture at an edge if one is chosen. The logic analyser shows up to eight as high and
@@ -55,8 +55,9 @@ low and saves them as a VCD file. The bus reader lists what is said on I2C, SPI,
 only listen: the solver notes the steps it takes anyway, so a run with probes gives the
 same numbers as one without. The last 200,000 changes of each line are kept. The browser remembers the probes of each project.
 
-**Change the circuit** opens it for drawing, and **Draw a new circuit** in the start menu
-begins with an empty table. Click a part to place it or drag it to its place; dropped on
+**Edit circuit** opens it for drawing, and **New circuit** in the File menu begins with an
+empty canvas. **Code** shows the same circuit as text beside it, with completion and
+errors by line; the selected line and part go together (`desk/code.js`, `desk/editor.js`). Click a part to place it or drag it to its place; dropped on
 a breadboard it is plugged in. Drag from pin to pin for a wire. R turns, Delete removes,
 the arrow keys move, Tab goes from part to part, Ctrl+Z takes back. Drawings stay in this
 browser, the last 30 of them; **Save as file** gives one to keep or to share.
@@ -213,7 +214,7 @@ Python file there is; other `.py` files beside it can be imported.
 The files are written over the USB serial port through the raw prompt of MicroPython, then
 a soft reset starts the program. That takes simulated time too, before the first line
 runs. **Python** opens the editor. An error that ends the program is a finding with its
-line; after it, the prompt can be typed into under **The program says**.
+line; after it, the prompt can be typed into in the **Console**.
 
 On the command line, put the `.uf2` into the folder. The tests with MicroPython need
 `MICROPYTHON=/path/to/file.uf2 cargo test` and are skipped without it.

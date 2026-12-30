@@ -14,15 +14,15 @@ const tooMuch = { id: 0, t: 1.15, severity: 'warning', code: 'over-current', det
 
 test('too small a resistor: the finding names one that can be bought', () => {
   const words = explain(tooMuch, about([LED, R, CHIP]));
-  assert.equal(words.title, 'Too much current through led1');
-  assert.equal(words.text, '29.1 mA flows, 20 mA is allowed (usual for a small LED).');
+  assert.equal(words.title, 'Overcurrent: led1');
+  assert.equal(words.text, 'I = 29.1 mA, limit 20 mA (usual for a small LED).');
   assert.deepEqual(words.fix, { part: 'r1', value: '150' });
-  assert.equal(words.advice, 'Make r1 larger: with 150 ohm it is about 8.3 mA.');
+  assert.equal(words.advice, 'Increase r1 to 150 ohm: I = about 8.3 mA.');
 });
 
 test('an LED without a resistor gets one advised; nothing is set by itself', () => {
   const words = explain(tooMuch, about([{ ...LED, pins: [['A', 'A', 'GPIO8'], ['K', 'K', 'GND']] }, CHIP]));
-  assert.match(words.advice, /^Put a resistor of 150 ohm in series/);
+  assert.match(words.advice, /^Add 150 ohm in series/);
   assert.equal(words.fix, undefined);
 });
 
