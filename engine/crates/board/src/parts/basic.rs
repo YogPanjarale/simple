@@ -2,7 +2,7 @@
 
 use super::{Spec, boxed, value, with_unit};
 use crate::design::Part;
-use crate::device::{Build, Context, Device, ElId, ElementDef, Limit, Seen};
+use crate::device::{Build, Context, Control, Device, ElId, ElementDef, Limit, Seen};
 use serde_json::{Value, json};
 use silicon::chip::Severity;
 use silicon::time::{MS, Ps};
@@ -408,6 +408,10 @@ impl Device for Potentiometer {
         Ok(())
     }
 
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::new("turn", "position", (0.0, 1.0), 0.01, "", self.at)]
+    }
+
     fn state(&self, _seen: &Seen) -> Value {
         json!({ "kind": "pot", "at": self.at })
     }
@@ -643,6 +647,12 @@ impl Device for Source {
             _ => return Err(format!("understands plug, unplug, soc and volts, not {name:?}")),
         }
         Ok(())
+    }
+
+    /// Only a cell with a capacity has a charge. As a share: `soc` reads more than 1.5 as percent.
+    fn controls(&self) -> Vec<Control> {
+        let charge = |cell: &Cell| Control::new("soc", "charge", (0.0, 1.0), 0.01, "of full", cell.soc);
+        self.cell.iter().map(charge).collect()
     }
 
     fn state(&self, seen: &Seen) -> Value {

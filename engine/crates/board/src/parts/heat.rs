@@ -2,7 +2,7 @@
 
 use super::{Spec, boxed, value};
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElId, ElementDef, Limit, Seen};
+use crate::device::{Build, Context, Control, Device, ElId, ElementDef, Limit, Seen};
 use serde_json::{Value, json};
 use silicon::chip::Severity;
 use silicon::time::{MS, Ps};
@@ -205,6 +205,18 @@ impl Device for Thermistor {
         }
         context.resistance(self.element, self.ohms());
         Ok(())
+    }
+
+    /// The range is a choice: what common NTC thermistors are rated for.
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::new(
+            "temp",
+            "temperature",
+            (-40.0, 125.0),
+            0.1,
+            "°C",
+            self.temperature,
+        )]
     }
 
     fn state(&self, _seen: &Seen) -> Value {

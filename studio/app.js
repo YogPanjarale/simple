@@ -5,6 +5,7 @@ import { PROJECTS, missing } from './projects.js';
 import { applySnapshot, cause, createView, echoes, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
 import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
+import { addSlider, controlsOf } from './sliders.js';
 import { drawPcb, supplyOf, withSupply } from './pcb.js';
 import { coverageText, playText, stepStates, stepText } from './steps.js';
 import { cardFiles, clockStarts, needsRom, pickBoard, pickFiles, wanted, scriptFiles } from './wokwi.js';
@@ -32,6 +33,8 @@ let chosen = null, loaded = null, rom = null, open = false, running = false;
 let imported = null;
 /** Shows the state of the KiCad board on screen, and which side it is seen from. */
 let updatePcb = null, back = false;
+/** The sliders of a board that is not a Wokwi drawing. */
+let boardSliders = [];
 /** The run-through starts as soon as the fresh board is there. */
 let playNext = false;
 /** Pictures of the displays, for when the board is turned over. */
@@ -118,6 +121,7 @@ function clear() {
   $('circuit').classList.remove('bench', 'kicad');
   $('board-bar').hidden = true;
   updatePcb = null;
+  boardSliders = [];
   pictures = new Map();
   for (const id of ['t-simulated', 't-real', 't-speed']) $(id).textContent = '-';
 }
@@ -193,37 +197,23 @@ function showBench() {
 
 /** A slider below the drawing for each thing that a sensor measures. */
 function showSliders({ sliders, updates }) {
-  for (const { id, do: action, label, min, max, step, unit, value, powers } of sliders) {
-    // The place of the handle for a value, and back.
-    const place = powers ? v => Math.log10(Math.max(min, v)) : v => v;
-    const worth = powers ? at => Number((10 ** at).toPrecision(2)) : Number;
-    const row = make('label', '', $('sensors'));
-    make('span', `${id}, ${label}`, row);
-    const input = make('input', '', row);
-    Object.assign(input, { type: 'range', min: place(min), max: place(max), step, value: place(value) });
-    const read = make('output', `${value} ${unit}`, row);
-    let waiting = false, held = false;
-    // Not every browser gives the focus to a slider that a finger moves.
-    input.addEventListener('pointerdown', () => { held = true; });
-    for (const name of ['pointerup', 'pointercancel']) input.addEventListener(name, () => { held = false; });
-    input.addEventListener('input', () => {
-      read.textContent = `${worth(input.value)} ${unit}`;
-      // The hand is faster than the board: one value per picture is enough.
-      if (waiting) return;
-      waiting = true;
-      requestAnimationFrame(() => { waiting = false; act(id, action, worth(input.value)); });
-    });
-    const drawing = updates.get(id);
-    updates.set(id, now => {
+  for (const slider of sliders) {
+    const { row, show } = addSlider($('sensors'), slider, act);
+    const drawing = updates.get(slider.id);
+    updates.set(slider.id, now => {
       drawing(now);
       row.classList.toggle('absent', !now.state);
-      // A value that the board or a run-through changed; not while the slider is in use.
-      const measured = now.state?.[action];
-      if (!Number.isFinite(measured) || waiting || held || document.activeElement === input) return;
-      input.value = place(measured);
-      read.textContent = `${measured} ${unit}`;
+      show(now.state?.[slider.do]);
     });
   }
+}
+
+/** The same for a board: the engine says in each part's state what can be set on it. */
+function showControls() {
+  boardSliders = controlsOf(view.parts).map(control => {
+    const send = (id, action, value) => { if (open) engine.command(id, action, value); };
+    return { ...control, show: addSlider($('sensors'), control, send).show };
+  });
 }
 
 function showPcb() {
@@ -341,6 +331,7 @@ function build(snapshot) {
     for (const words of describe.imported.notes) addFinding(words, { severity: 'Note', text: words, where: '' });
     return;
   }
+  showControls();
   if (describe.pcb) {
     showPcb();
     const { settings, chips, cut_off_at: line } = describe.pcb;
@@ -486,6 +477,7 @@ function show({ snapshot, screens, sounds, pace }) {
   screens.forEach(paint);
   for (const screen of screens) pictures.set(screen.part, screen);
   updatePcb?.(view.parts, screens);
+  for (const { id, do: action, show } of boardSliders) show(view.parts[id]?.controls?.find(control => control.do === action)?.value);
   if (imported && open) {
     const { names } = describe.imported;
     for (const [id, update] of imported.bench.updates) {

@@ -77,6 +77,8 @@ pub struct Part {
 pub struct Pin {
     pub number: String,
     pub function: String,
+    /// The name that the board file gives; the rules know better.
+    pub given: String,
     pub node: NodeId,
 }
 
@@ -181,6 +183,7 @@ impl Design {
                 part.pins.push(Pin {
                     function: if word.contains('=') { pin.clone() } else { String::new() },
                     number: pin,
+                    given: String::new(),
                     node,
                 });
             }
@@ -291,7 +294,8 @@ impl Design {
                 pads.push(pad_index);
                 part.pins.push(Pin {
                     number: pad.number.clone(),
-                    function: String::new(),
+                    function: pad.function.clone(),
+                    given: pad.function.clone(),
                     node,
                 });
             }

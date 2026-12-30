@@ -3,7 +3,7 @@
 use super::{Spec, boxed};
 use crate::bus::OpenDrain;
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElementDef, Seen};
+use crate::device::{Build, Context, Control, Device, ElementDef, Seen};
 use serde_json::{Value, json};
 use silicon::time::{MS, Ps, US};
 
@@ -134,6 +134,19 @@ impl Device for Dht {
             _ => return Err(format!("understands temp and humidity, not {name:?}")),
         }
         Ok(())
+    }
+
+    /// DHT22: the limits of `command`. DHT11 (data sheet): 0 to 50 degrees, 20 to 90 %, in whole numbers.
+    fn controls(&self) -> Vec<Control> {
+        let (temp, humidity, step) = if self.small() {
+            ((0.0, 50.0), (20.0, 90.0), 1.0)
+        } else {
+            ((-40.0, 80.0), (0.0, 100.0), 0.1)
+        };
+        vec![
+            Control::new("temp", "temperature", temp, step, "°C", self.temp),
+            Control::new("humidity", "humidity", humidity, step, "%", self.humidity),
+        ]
     }
 
     fn state(&self, _seen: &Seen) -> Value {

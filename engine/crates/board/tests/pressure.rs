@@ -203,3 +203,31 @@ fn a_bmp280_with_csb_and_sdo_open_is_found() {
     let session = session(parts, "wait 1ms");
     assert_eq!(codes(&session), ["csb-open", "sdo-open"]);
 }
+
+/// The pads of a KiCad board have numbers, and beside them the names of the pins.
+#[test]
+fn a_sensor_on_a_kicad_board_is_wired_by_its_pin_names() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../studio/test/fixtures/weather.kicad_pcb"
+    );
+    let text = std::fs::read_to_string(file).unwrap();
+    // The controller of the board is the scripted one here.
+    let text = text.replace("ESP32-C3", "script").replace("\"GPIO", "\"IO");
+    let open = |text: &str| {
+        let board = copper::Board::read(text).unwrap();
+        let script = i2c(0x76, "w d0 r 1");
+        let mut side = Sidecar::default();
+        side.parts
+            .insert("U1".into(), BTreeMap::from([("script".into(), script)]));
+        let mut session = Session::new(Design::from_copper(&board), &side, &no_chips).unwrap();
+        session.run(0.01).unwrap();
+        session
+    };
+    let session = open(&text);
+    assert_eq!(bytes(log(&session).last().unwrap()), [0x60]);
+    assert!(codes(&session).is_empty(), "{:?}", session.board.findings);
+    // Without the names nobody can know which pad is which.
+    let bare = open(&text.replace("SDI_3", "~").replace("SCK_4", "~"));
+    assert!(log(&bare).last().is_none_or(|line| !line.contains("ok 60")));
+}

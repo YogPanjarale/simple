@@ -3,7 +3,7 @@
 use super::{Spec, boxed};
 use crate::bus::PushPull;
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElementDef, Seen};
+use crate::device::{Build, Context, Control, Device, ElementDef, Seen};
 use serde_json::{Value, json};
 use silicon::time::{Ps, US};
 
@@ -98,6 +98,18 @@ impl Device for Sonar {
             _ => return Err(format!("understands distance in cm, not {name:?}")),
         }
         Ok(())
+    }
+
+    /// What an HC-SR04 hears an echo from (user guide).
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::new(
+            "distance",
+            "distance",
+            (2.0, 400.0),
+            1.0,
+            "cm",
+            self.distance,
+        )]
     }
 
     fn state(&self, _seen: &Seen) -> Value {

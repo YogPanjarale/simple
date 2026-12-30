@@ -6,7 +6,7 @@ use super::i2c::{I2cModel, I2cWire};
 use super::{Spec, boxed};
 use crate::bus::PushPull;
 use crate::design::{NodeId, Part};
-use crate::device::{Build, Context, Device, ElId, ElementDef, I2cAddress, Levels, Seen};
+use crate::device::{Build, Context, Control, Device, ElId, ElementDef, I2cAddress, Levels, Seen};
 use serde_json::{Value, json};
 use silicon::time::{Ps, SEC, US};
 
@@ -401,6 +401,34 @@ impl Device for Mpu6050 {
 
     fn i2c_strap(&self) -> Option<NodeId> {
         Some(self.address_pin)
+    }
+
+    /// The full scales after power-on, 2 g and 250 deg/s, and the temperature range of the
+    /// product specification.
+    fn controls(&self) -> Vec<Control> {
+        let labels = [
+            "acceleration X",
+            "acceleration Y",
+            "acceleration Z",
+            "rotation X",
+            "rotation Y",
+            "rotation Z",
+            "temperature",
+        ];
+        MEASURED
+            .iter()
+            .zip(labels)
+            .zip(self.values)
+            .enumerate()
+            .map(|(index, (((name, _), label), value))| {
+                let (range, step, unit) = match index {
+                    0..3 => ((-2.0, 2.0), 0.01, "g"),
+                    3..6 => ((-250.0, 250.0), 1.0, "°/s"),
+                    _ => ((-40.0, 85.0), 0.1, "°C"),
+                };
+                Control::new(name, label, range, step, unit, value)
+            })
+            .collect()
     }
 
     fn state(&self, _seen: &Seen) -> Value {

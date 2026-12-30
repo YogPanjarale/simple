@@ -162,7 +162,8 @@ impl Module {
                 .map(|(_, net)| net.clone())
                 .or_else(|| gpio(&name).filter(|net| self.has_net(net)))
         };
-        let named = !pin.function.is_empty()
+        let named = pin.function != pin.given
+            && !pin.function.is_empty()
             && pin.function != "~"
             && pin.function != pin.number
             && !pin.function.starts_with("Pin_");
@@ -172,7 +173,8 @@ impl Module {
             // A pad may be called `5V` or `GPIO4` instead of having a number.
             &pin.number
         } else {
-            return self.pads.get(&pin.number).cloned();
+            let pad = self.pads.get(&pin.number).cloned();
+            return pad.or_else(|| known(&pin.given));
         };
         // One of several names will do: `GPIO8/SDA`, `GPIO20_RX`.
         known(name).or_else(|| {
@@ -219,8 +221,8 @@ impl Module {
                 pins: [("1", pin.node), ("2", node)]
                     .map(|(number, node)| Pin {
                         number: number.into(),
-                        function: String::new(),
                         node,
+                        ..Pin::default()
                     })
                     .into(),
                 inside: Some(part),
@@ -236,6 +238,7 @@ impl Module {
                     String::new()
                 },
                 node: nodes[net],
+                ..Pin::default()
             });
             let mut fields = BTreeMap::new();
             if !inner.settings.is_empty() {
@@ -289,7 +292,7 @@ mod tests {
                 .net(&Pin {
                     number: number.into(),
                     function: function.into(),
-                    node: 0,
+                    ..Pin::default()
                 })
                 .unwrap_or_default()
         };

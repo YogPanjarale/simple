@@ -1509,8 +1509,21 @@ impl Board {
         };
         let mut parts = Map::new();
         for device in &self.devices {
-            let state = device.device.state(&seen);
+            let mut state = device.device.state(&seen);
             if !state.is_null() {
+                let controls = device.device.controls();
+                if !controls.is_empty() {
+                    state["controls"] = controls
+                        .iter()
+                        .map(|control| {
+                            json!({
+                                "do": control.name, "label": control.label, "min": control.min,
+                                "max": control.max, "step": control.step, "unit": control.unit,
+                                "value": control.value, "powers": control.powers,
+                            })
+                        })
+                        .collect();
+                }
                 parts.insert(self.design.parts[device.part].id.clone(), state);
             }
         }

@@ -30,6 +30,12 @@ worked is kept in this browser (IndexedDB) and is not asked for again.
 Drop the project's folder on the page, or choose the `.kicad_pcb` file (KiCad 8
 or newer) and the compiled program. The board is drawn from its copper, front
 and back; LEDs shine, and buttons, switches and knobs work with mouse and keys.
+Sensors, cells and thermistors have sliders below the drawing.
+
+A part is known by its value, footprint and symbol. The pins of a chip have the
+names that the schematic gives them; KiCad stores these with the pads. If they
+are missing or say something else, `project.json` can name them:
+`"parts": {"U2": {"pins": {"3": "SDA"}}}`.
 
 A board file does not say where power comes in. A part called `BT1` becomes a
 battery; otherwise the net `VBUS`, or the rail with the highest voltage in its
@@ -158,7 +164,9 @@ the files is a `diagram.json`, `src/wokwi.rs` translates it with the engine's
 parts on the board, what is missing, notes and the board text.
 
 `circuit.js` lays out our own boards. For a diagram, `wokwi.js` picks the files
-and works out places and wires, and `bench.js` draws them.
+and works out places and wires, and `bench.js` draws them. `sliders.js` makes the
+sliders below a drawing: for a diagram from the table in `wokwi.js`, for any other
+board from the `controls` that the engine puts into the state of a part.
 
 The Rust ABI follows the old byte-buffer handoff: JavaScript requests room,
 copies bytes into wasm memory, calls an export, then copies the answer out.

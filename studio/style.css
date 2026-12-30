@@ -53,6 +53,8 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 #sensors input { flex: 1; min-width: 140px; }
 #sensors output { min-width: 5.5em; }
 #sensors .absent { opacity: .4; }
+/* On a phone the value of a board's slider would drop under its name and seem to belong to the next one. */
+@media (max-width: 760px) { #circuit:not(.bench) ~ #sensors span { flex-basis: 100%; } }
 
 #circuit { display: block; width: 100%; max-width: 720px; max-height: 74vh; margin: 0 auto; height: auto; user-select: none; -webkit-user-select: none; }
 #circuit text { fill: var(--ink); font: 11px system-ui, sans-serif; }
