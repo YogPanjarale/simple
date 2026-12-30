@@ -9,6 +9,7 @@ use crate::device::{
 use crate::fake::Scripted;
 use crate::faults::{self, Fault, Noise, Step, Weak};
 use crate::parts::{self, Spec, Table};
+use crate::record::Record;
 use serde_json::{Map, Value, json};
 use silicon::chip::{Chip, Event, Finding, Pad, Severity, Source, Stamped};
 use silicon::elf::Image;
@@ -131,6 +132,8 @@ struct Island {
     elements: Vec<(ElId, Element)>,
     /// The version of the solution that was copied to the board last.
     copied: Option<u64>,
+    /// The probes whose nodes the circuit notes, in its order.
+    probes: Vec<usize>,
 }
 
 /// How much work the board has done so far, to see where time goes.
@@ -191,6 +194,8 @@ pub struct Board {
     pub(crate) audit: Audit,
     /// What fingers add to the nodes they touch, in farads.
     fingers: BTreeMap<NodeId, f64>,
+    /// What probes have seen.
+    pub(crate) record: Record,
 }
 
 fn root(parents: &mut [usize], node: usize) -> usize {
@@ -608,6 +613,7 @@ impl Board {
                         nodes: Vec::new(),
                         elements: Vec::new(),
                         copied: None,
+                        probes: Vec::new(),
                     });
                     entry.insert(island);
                 }
@@ -710,6 +716,7 @@ impl Board {
             logic,
             audit: Audit::default(),
             fingers: BTreeMap::new(),
+            record: Record::default(),
         };
         // What is broken from the start never carried a current.
         board.faults_due();
@@ -963,7 +970,59 @@ impl Board {
         self.run_islands(t)?;
         self.t = t;
         self.refresh();
+        self.keep_record();
         Ok(())
+    }
+
+    /// Puts probes on these nets, and on no others. They listen and change nothing.
+    pub fn probe(&mut self, nets: &[String]) -> Result<(), String> {
+        let mut nodes = Vec::new();
+        for net in nets {
+            let node = (0..self.design.nodes.len())
+                .find(|&node| self.net_name(node) == *net)
+                .or_else(|| self.design.find(net))
+                .ok_or_else(|| format!("no net called {net}"))?;
+            nodes.push((net.clone(), node));
+        }
+        self.record.keep_only(&nodes);
+        for island in &mut self.islands {
+            let (mut places, mut locals) = (Vec::new(), Vec::new());
+            for (place, (_, node)) in nodes.iter().enumerate() {
+                if let Some(&(_, local)) = island.nodes.iter().find(|(at, _)| at == node) {
+                    places.push(place);
+                    locals.push(local);
+                }
+            }
+            island.probes = places;
+            island.circuit.watch(locals);
+        }
+        for (place, (_, node)) in nodes.iter().enumerate() {
+            self.record.add(place, self.t, self.volts[*node], true);
+        }
+        self.keep_record();
+        Ok(())
+    }
+
+    fn keep_record(&mut self) {
+        if self.record.tracks.is_empty() {
+            return;
+        }
+        for island in &mut self.islands {
+            for seen in island.circuit.seen() {
+                self.record
+                    .add(island.probes[seen.place], seen.time, seen.volts, seen.jump);
+            }
+        }
+    }
+
+    /// The supply of the chip on this net, or of the first chip: what high means there.
+    pub(crate) fn logic_volts(&self, node: NodeId) -> f64 {
+        let on = |slot: &&ChipSlot| slot.pads.iter().any(|pad| pad.node == node);
+        let chip = self.chips.iter().find(on).or(self.chips.first());
+        let volts = chip
+            .and_then(|slot| slot.supplies.first())
+            .map_or(0.0, |supply| self.volts[supply.node] - self.volts[self.ground]);
+        if volts > 1.0 { volts } else { 3.3 }
     }
 
     fn run_islands(&mut self, until: Ps) -> Result<(), String> {

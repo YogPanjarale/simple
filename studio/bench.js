@@ -10,7 +10,7 @@ const say = { button: 'push button', pot: 'potentiometer', slider: 'slide potent
  * a key of the keyboard presses, and `sliders`, what the person can set on the sensors.
  */
 export function drawBench(svg, diagram, act) {
-  const { boards, parts, wires, box } = plan(diagram);
+  const { boards, parts, wires, pins, box } = plan(diagram);
   shades(svg);
   svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
   const updates = new Map(), keys = new Map(), sliders = [];
@@ -55,12 +55,13 @@ export function drawBench(svg, diagram, act) {
   }
   for (const wire of wires) {
     const d = wire.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join('');
-    const g = draw('g', { class: 'lead' }, svg);
+    const g = draw('g', { class: 'lead', 'data-end': wire.end }, svg);
     draw('path', { class: 'edge', d }, g);
     draw('path', { d, stroke: wire.color }, g);
     for (const [x, y] of [wire.points[0], wire.points.at(-1)]) draw('circle', { cx: x, cy: y, r: 1.9, fill: wire.color }, g);
     draw('title', {}, g, wire.title);
   }
+  for (const { end, at: [cx, cy] } of pins) draw('title', {}, draw('circle', { class: 'pin', 'data-end': end, cx, cy, r: 4.2 }, svg), end);
   return { updates, keys, sliders };
 }
 

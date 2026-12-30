@@ -11,6 +11,6 @@ mod models;
 mod newton;
 mod transient;
 
-pub use circuit::{Circuit, Element, GROUND, Node, Wave};
+pub use circuit::{Circuit, Element, GROUND, Node, Seen, Wave};
 pub use models::{Bipolar, Diode, Mosfet, Polarity};
 pub use newton::Error;

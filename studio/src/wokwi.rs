@@ -201,6 +201,7 @@ pub fn translate(files: &mut Files) -> Result<Value, String> {
     Ok(json!({
         "controller": imported.controller,
         "names": imported.names,
+        "nets": imported.nets,
         "missing": missing,
         "notes": imported.notes,
         "board": imported.board,

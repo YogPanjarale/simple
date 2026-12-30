@@ -11,6 +11,8 @@ pub mod fake;
 pub mod faults;
 mod modules;
 pub mod parts;
+pub mod protocol;
+pub mod record;
 pub mod script;
 pub mod session;
 mod stray;

@@ -41,6 +41,7 @@
     <p id="say" role="status">Opening.</p>
     <p id="hint"></p>
     <p id="tip" hidden><span id="tip-text" role="status"></span> <button id="tip-yes" class="link" type="button">Got it</button> <button id="tip-no" class="link" type="button">No more hints</button></p>
+    <p id="placing" hidden><span role="status">Choose a pin or a wire.</span> <button id="placing-stop" class="link" type="button">Cancel</button></p>
     <p id="changed" hidden><span id="changed-text"></span> <button id="undo" class="link" type="button">Undo</button></p>
     <div id="tools">
       <div class="zoom" role="group" aria-label="Size of the circuit">
@@ -78,6 +79,7 @@
     <button type="button" role="tab" id="t-findings" data-tab="findings" class="beside">Findings</button>
     <button type="button" role="tab" id="t-parts" data-tab="parts" class="beside">Parts</button>
     <button type="button" role="tab" id="t-serial" data-tab="serial">Serial</button>
+    <button type="button" role="tab" id="t-measure" data-tab="measure">Measure</button>
     <button type="button" role="tab" id="t-play" data-tab="play">Run-through</button>
     <button type="button" role="tab" id="t-notes" data-tab="notes">Notes</button>
   </div>
@@ -106,6 +108,41 @@
       <div id="serial"></div>
       <p id="no-serial" class="soft">No text yet. Many programs print none.</p>
     </section>
+    <section id="p-measure" class="pane" data-tab="measure" aria-labelledby="h-measure">
+      <h2 id="h-measure" tabindex="-1">Measure<button class="x" type="button" data-shut="measure" aria-label="Close the measuring tools">✕</button></h2>
+      <div class="kit">
+        <div class="kinds" role="group" aria-label="Tool">
+          <button type="button" class="b" data-kit="scope" aria-pressed="true" title="Volts over time">Oscilloscope</button>
+          <button type="button" class="b" data-kit="logic" aria-pressed="false" title="High and low over time">Logic</button>
+          <button type="button" class="b" data-kit="bus" aria-pressed="false" title="What is said on I2C, SPI or a serial line">Bus</button>
+        </div>
+        <div class="feed" id="timing">
+          <label>Time <select id="span"></select></label>
+          <label id="trigger-box">Steady at <select id="trigger"></select></label>
+          <span id="walk"><button id="earlier" class="b" type="button" aria-label="Earlier">◂</button><button id="later" class="b" type="button" aria-label="Later">▸</button></span>
+          <button id="save-vcd" class="b" type="button">Save as VCD</button>
+        </div>
+        <div class="feed" id="bus-form" hidden>
+          <label>Bus <select id="bus-kind"><option value="i2c">I2C</option><option value="spi">SPI</option><option value="serial">Serial</option></select></label>
+          <span id="bus-lines"></span>
+        </div>
+      </div>
+      <div class="bench-top">
+        <div id="probes-box">
+          <ul id="probes"></ul>
+          <button id="put" class="b" type="button" aria-pressed="false">Put a probe</button>
+          <select id="put-at" aria-label="Put a probe at"></select>
+        </div>
+        <div id="plot-box">
+          <svg id="plot" tabindex="0" role="img" aria-label="Voltages over time"></svg>
+          <p id="reading" class="soft" role="status"></p>
+        </div>
+        <div id="bus-box" hidden>
+          <p id="bus-says" class="soft" role="status"></p>
+          <div id="bus-scroll" tabindex="0"><table><thead><tr id="bus-head"></tr></thead><tbody id="bus-rows"></tbody></table></div>
+        </div>
+      </div>
+    </section>
     <section id="p-play" class="pane" data-tab="play" aria-labelledby="t-play">
       <p id="no-play" class="soft">This project has no run-through. It is a file <code>test.json</code> with steps such as "press SW1" that are played and checked.</p>
       <div id="play-box" hidden>
@@ -125,7 +162,8 @@
     </section>
   </div>
   <div id="openers">
-    <button id="open-sensors" class="b" type="button" aria-expanded="false" aria-controls="p-sensors" hidden>Set by hand</button>
+    <button id="open-sensors" class="b" type="button" aria-expanded="false" aria-controls="p-sensors" hidden><span class="wide">Set by hand</span><span class="short">Set</span></button>
+    <button id="open-measure" class="b" type="button" aria-expanded="false" aria-controls="p-measure">Measure</button>
     <button id="open-serial" class="b" type="button" aria-expanded="false" aria-controls="p-serial"><span class="wide">The program says</span><span class="short">Text</span></button>
   </div>
 </main>

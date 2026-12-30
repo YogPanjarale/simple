@@ -121,6 +121,13 @@ export function createHost({ makeEngine, post, now, every, cancel }) {
           engine.command({ part: message.part, do: message.do, value: message.value, text: message.do === 'send' ? message.value : undefined });
           send('snapshot', ...look());
           break;
+        case 'measure': {
+          // A question that makes no sense is no reason to stop.
+          let answer = null, problem;
+          try { answer = engine.command(message.command); } catch (error) { problem = String(error.message ?? error); }
+          send('measured', { id: message.id, answer, problem });
+          break;
+        }
         case 'snapshot':
           send('snapshot', ...look());
           break;

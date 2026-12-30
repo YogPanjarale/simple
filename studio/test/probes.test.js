@@ -1,0 +1,78 @@
+// The measuring tools: what they work out, and what they read from running examples.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { BUSES, SPANS, busRow, busSays, endNets, guess, lanePath, linePath, measured, netList, reading, scale, timeOf } from '../desk/probes.js';
+import { readDiagram } from '../wokwi.js';
+import { PROJECTS } from '../projects.js';
+import { start } from './start.js';
+import fs from 'node:fs';
+
+const names = describe => new Map(Object.entries(describe.imported.names).map(([id, name]) => [name, id]));
+
+test('Times and values are short', () => {
+  assert.deepEqual(SPANS.slice(0, 4).map(timeOf), ['10 µs', '20 µs', '50 µs', '100 µs']);
+  assert.deepEqual([0, 0.00099999, -0.0025, 5].map(timeOf), ['0 s', '1 ms', '-2.5 ms', '5 s']);
+  assert.equal(measured(null), 'nothing yet');
+  assert.equal(measured({ min: 3.3, max: 3.3, mean: 3.3 }), 'steady at 3.30 V');
+  assert.equal(measured({ min: 0, max: 3.3, mean: 1, hertz: 5000, duty: 0.25 }), '0.00 V to 3.30 V, 5 kHz, high 25\u00a0%');
+});
+
+test('The scale is round and holds everything', () => {
+  assert.deepEqual(scale([]), { low: 0, high: 1, step: 0.5 });
+  assert.deepEqual(scale([{ spans: [[0, 3.3], null] }]), { low: 0, high: 4, step: 1 });
+  const { low, high } = scale([{ spans: [[-11, 12]] }]);
+  assert.ok(low <= -11 && high >= 12);
+});
+
+test('A step is an upright line, a gap stays a gap', () => {
+  assert.equal(linePath([[0, 0], [0, 2], [2, 2], null, [1, 1]], 5, 50, v => 10 - v), 'M5.0 10.0L15.0 10.0V8.0L25.0 8.0M45.0 9.0');
+  assert.equal(lanePath({ spans: [[0.1, 0.1], [0.1, 3.2]], high: 3.3 }, 2, 20, 0, 10), 'M5.0 10.0L15.0 10.0V0.0');
+  const track = { spans: [[1, 1.1], [0, 3], null], high: 3.3 };
+  assert.deepEqual([0.1, 0.5, 0.9].map(at => reading(track, at, 3)), ['1.05 V', '0.00 to 3.00 V', '']);
+  assert.deepEqual([0.1, 0.5].map(at => reading(track, at, 3, true)), ['low', 'changes']);
+});
+
+test('Every wire of every example has a net on the board', async () => {
+  for (const project of PROJECTS.filter(({ wokwi, needsRom }) => wokwi && !needsRom)) {
+    const { describe } = await start(project.id), file = project.files.find(name => name.endsWith('diagram.json'));
+    const diagram = readDiagram(fs.readFileSync(new URL(`../${file}`, import.meta.url)));
+    const at = endNets(diagram, describe.imported.nets), known = new Set(describe.nets);
+    const skipped = new Set(describe.imported.missing.map(words => words.split(' ')[0]));
+    for (const wire of diagram.wires) {
+      const nets = [at(wire.from), at(wire.to)];
+      assert.equal(nets[0], nets[1], `${project.id}: ${wire.from} to ${wire.to}`);
+      if ([wire.from, wire.to].some(end => skipped.has(end.split(':')[0]) || end.startsWith('$'))) continue;
+      assert.ok(nets[0] === null || known.has(nets[0]), `${project.id}: ${wire.from} has ${nets[0]}`);
+    }
+  }
+});
+
+test('The I2C lines of the climate example are found, and the display is heard', async () => {
+  const board = await start('climate'), list = netList(board.describe, names(board.describe), board.describe.imported.nets);
+  const lines = guess('i2c', list);
+  assert.ok(lines.sda && lines.scl && lines.sda !== lines.scl);
+  assert.match(list.find(({ net }) => net === lines.sda).name, /^esp \d+$/);
+  board.ask({ do: 'probe', nets: Object.values(lines) });
+  board.run(1);
+  const answer = board.ask({ do: 'listen', bus: { kind: 'i2c', ...lines } });
+  const rows = answer.messages.map(message => busRow('i2c', message));
+  assert.deepEqual(rows[0].slice(1, 3), ['0x3C', 'write']);
+  // The first command that every program sends to an SSD1306: display off.
+  assert.match(rows[0][3], /^00 AE/);
+  assert.equal(rows[0][4], 'yes');
+  assert.match(busSays('i2c', answer, true), /^\d+ messages?/);
+});
+
+test('A row says what is wrong', () => {
+  const message = { from: 0.001, to: 0.002, address: 0x27, read: false, bytes: [], back: [], answered: [false], trouble: null, open: false };
+  assert.deepEqual(busRow('i2c', message), ['1.000 ms', '0x27', 'write', '-', 'no answer']);
+  assert.equal(busSays('i2c', { messages: [message], about: null, lost: false }, true), '1 message. Nobody answers at 0x27.');
+  assert.equal(busRow('i2c', { ...message, read: true, bytes: [1, 2], answered: [true, true, false] })[4], 'yes');
+  assert.equal(busRow('i2c', { ...message, bytes: [1, 2], answered: [true, false, true] })[4], 'not byte 1');
+  assert.deepEqual(busRow('serial', { ...message, bytes: [72, 105, 10], trouble: 'x' }), ['1.000 ms', 'Hi', '48 69 0A', 'x']);
+  assert.equal(busRow('serial', { ...message, bytes: [...'\x1b[0;32mI (5) go\x1b[0m'].map(sign => sign.charCodeAt()) })[1], 'I (5) go');
+  assert.match(busSays('i2c', { messages: [] }, false), /Press Run/);
+  assert.equal(guess('serial', [{ net: 'GND', pins: [] }, { net: 'SERIAL_TX', pins: [{ part: 'U1', pin: 'GPIO21' }] }]).line, 'SERIAL_TX');
+  assert.deepEqual(Object.keys(guess('spi', [])), BUSES.spi.map(([line]) => line));
+});

@@ -136,6 +136,9 @@ impl Session {
             self.board.fault(command)?;
             return Ok(Value::Null);
         }
+        if let Some(answer) = crate::record::ask(&mut self.board, action, command) {
+            return answer;
+        }
         let part = command["part"].as_str().ok_or("a part command needs \"part\"")?;
         let chip = self
             .board

@@ -156,6 +156,7 @@ export function createSession(worker, on, fetchFile = load) {
       if (project.id === 'own') now.given = given;
       return choose({ ...project, given, changes }, 'run');
     },
+    measure: command => engine.measure(command),
     run: () => engine.run(),
     pause: () => engine.pause(),
     canRestart: () => loaded !== null && loaded === now.project,
