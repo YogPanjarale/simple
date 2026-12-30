@@ -429,7 +429,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .advanced #tools { padding: 3px 4px; }
 .simple :is(#hint, #changed, #tip, #placing) { left: 12px; top: 10px; }
 .simple #tip:not([hidden]) { top: 30px; }
-.simple #circuit { inset: 44px 16px 50px; width: calc(100% - 32px); height: calc(100% - 94px); }
+.simple #circuit { overflow: visible; inset: 44px 16px 50px; width: calc(100% - 32px); height: calc(100% - 94px); }
 .simple #tools { left: 10px; bottom: 10px; }
 .simple #openers { right: 10px; bottom: 10px; gap: 4px; }
 .simple #side { right: 10px; top: 10px; bottom: 46px; }
