@@ -1,6 +1,7 @@
 // What is open and what it does, without a word about how it looks. The page listens through `on`.
 import { createEngine } from '../engine.js';
 import { ENDING, asDiagram, circuitFile } from './circuit-text.js';
+import { withKnown, withType } from './missing.js';
 import { withBoardValue, withDiagramValue } from './findings.js';
 import { missing } from '../projects.js';
 import { supplyOf, withSupply } from '../pcb.js';
@@ -17,6 +18,13 @@ const load = name => fetch(name).then(async answer => {
   if (!answer.ok) throw new Error(`${name} could not be loaded (${answer.status})`);
   return { name, bytes: new Uint8Array(await answer.arrayBuffer()) };
 });
+
+/** The files with other kinds for these parts of a drawn circuit. */
+function withCircuitType(files, circuit, ids, type) {
+  const other = structuredClone(circuit);
+  for (const part of other.parts) if (ids.includes(part.id)) part.type = type;
+  return files.map(file => (file.name.toLowerCase().endsWith(ENDING) ? { ...file, bytes: circuitFile(other).bytes } : file));
+}
 
 /** The files with another value for this part of a drawn circuit. */
 function withCircuitValue(files, circuit, id, value) {
@@ -165,6 +173,16 @@ export function createSession(worker, on, fetchFile = load) {
       const changes = new Map(project.changes), first = changes.get(id)?.was ?? was;
       changes.delete(id);
       if (first !== value) changes.set(id, { was: first, value });
+      if (project.id === 'own') now.given = given;
+      return choose({ ...project, given, changes }, 'run');
+    },
+    /** Takes these unknown parts for a known one, and runs the circuit from the start. `as` is a type of a diagram or a value on a board. */
+    treat(ids, what, as) {
+      const { project } = now;
+      if (!now.open) return;
+      const given = now.circuit ? withCircuitType(whole, now.circuit, ids, as) : project.wokwi ? withType(whole, ids, as) : withKnown(whole, now.describe.pcb?.settings, ids, as);
+      const changes = new Map(project.changes);
+      for (const id of ids) changes.set(id, { was: changes.get(id)?.was ?? what, value: as });
       if (project.id === 'own') now.given = given;
       return choose({ ...project, given, changes }, 'run');
     },

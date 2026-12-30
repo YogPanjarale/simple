@@ -317,6 +317,22 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple #suggest { position: absolute; left: 16px; bottom: 70px; z-index: 4; max-width: 330px; }
 @media (max-width: 1040px) and (min-width: 761px) { .simple #slow { display: none; } .advanced #hint { visibility: hidden; } }
 
+/* The report */
+#report { position: fixed; inset: 0; z-index: 30; overflow: auto; padding: 0 16px 48px; background: var(--desk); }
+#report .bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 0 auto; padding: 12px 0; background: var(--desk); }
+#report-page { max-width: 760px; margin: 0 auto; padding: 28px 36px 36px; background: var(--face); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+#report-page h1 { display: block; font-size: 26px; line-height: 1.25; outline: none; }
+#report-page h2 { margin: 26px 0 8px; font-size: 18px; }
+#report-page p { margin: 6px 0; }
+#report-page .say { font-size: 18px; }
+#report-page .picture { display: block; width: 100%; max-height: 420px; object-fit: contain; margin: 14px 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+#report-page section { margin: 12px 0; padding-left: 12px; border-left: 4px solid var(--edge); }
+#report-page section.Error { border-color: var(--bad); }
+#report-page section.Warning { border-color: var(--brass); }
+#report-page ul { padding-left: 20px; list-style: disc; }
+#report-page li { margin: 4px 0; }
+.drawing #open-report, .simple #report-beside { display: none; }
+
 /* Drawing */
 #recent li:has(.gone) { display: flex; align-items: center; gap: 6px; }
 #recent li:has(.gone) > button:first-child { flex: 1; min-width: 0; }
@@ -397,6 +413,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .simple #side { left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; max-height: 52%; }
   .simple.with-serial #p-serial { left: 8px; right: 8px; bottom: 60px; width: auto; max-height: 52%; }
   .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit { width: calc(100% - 16px); height: calc(48% - 84px); }
+  #report-page { padding: 18px 16px 24px; }
   .drawer, .as-text .drawer { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 46%; }
   #table .bar, .as-text #table .bar { left: 8px; right: 8px; top: 8px; }
   #table .bar { gap: 4px; }

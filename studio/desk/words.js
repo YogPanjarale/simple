@@ -1,7 +1,7 @@
 // The sentences of the page. No browser objects.
 import { formatMilliamps } from '../view.js';
 
-const some = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+export const some = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** How it is going, in one sentence. `now` is what the session knows. */
 export function sentence({ problem, opening, open, running, t, errors, warnings }) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <base href="../">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:">
 <title>SIMPLE Studio</title>
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="circuit.css">
@@ -112,6 +112,7 @@
       <h2 id="h-findings" tabindex="-1">Findings <span id="found"></span><button class="x" type="button" data-shut="findings" aria-label="Close the findings">✕</button></h2>
       <ul id="findings" aria-live="polite"></ul>
       <p id="no-findings" class="soft">Nothing checked yet. Press Run.</p>
+      <button id="report-beside" class="b beside" type="button" hidden>Report</button>
     </section>
     <section id="p-sensors" class="pane" data-tab="parts" aria-labelledby="h-sensors" hidden>
       <h2 id="h-sensors">Set by hand<button class="x" type="button" data-shut="sensors" aria-label="Close">✕</button></h2>
@@ -186,11 +187,16 @@
     </section>
   </div>
   <div id="openers">
+    <button id="open-report" class="b" type="button" hidden>Report</button>
     <button id="open-sensors" class="b" type="button" aria-expanded="false" aria-controls="p-sensors" hidden><span class="wide">Set by hand</span><span class="short">Set</span></button>
     <button id="open-measure" class="b" type="button" aria-expanded="false" aria-controls="p-measure">Measure</button>
     <button id="open-serial" class="b" type="button" aria-expanded="false" aria-controls="p-serial"><span class="wide">The program says</span><span class="short">Text</span></button>
   </div>
 </main>
+<section id="report" role="dialog" aria-labelledby="h-report" hidden>
+  <div class="bar"><button id="report-shut" class="b" type="button">Back</button> <button id="report-pdf" class="b go" type="button">Download as PDF</button> <span id="report-says" role="status"></span></div>
+  <article id="report-page"></article>
+</section>
 <section id="library" role="dialog" aria-label="Start" hidden>
   <div class="inner">
     <div class="own">
