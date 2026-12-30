@@ -239,6 +239,22 @@ The other firmware files are copies of the existing engine fixtures. Project
 text and settings are under `projects/`. In `project.json`, `firmware` names
 the program of each chip and `start` may hold first commands.
 
+## On the command line
+
+With `studio.wasm` built and Node.js 22 or newer, the same engine runs without a page:
+
+```
+node simple.js run projects/tilt               what is wrong, and what was not checked
+node simple.js test projects/tilt              plays test.json, step by step
+node simple.js break projects/tilt --most 20   builds in one defect at a time: would the test notice?
+```
+
+A folder may be a KiCad board, a Wokwi project or a `.simple` circuit, each with its
+program; single files work too. `--json` gives the answer for programs. It ends with 0
+if all is well, with 1 if there is an error, a failed test or a missed defect, and with 2 if
+it could not run. `break` leaves out parts, opens joints and bridges neighbouring pads. The
+supply of a drawing gives any current, so bridges across it are not tried there.
+
 ## Engine border
 
 `app.js` uses `engine.js` to number sessions and discard late answers.
