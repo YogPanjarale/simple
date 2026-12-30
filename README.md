@@ -47,7 +47,7 @@ LEDs is too low, and the Studio says so.*
 
 ## Try it
 
-**[Open the Studio in your browser](https://yogpanjarale.github.io/simple/desk/)**,
+**[Open the Studio in your browser](https://yogpanjarale.github.io/simple/)**,
 press **Run** and turn a knob. Everything runs on your own computer; your
 files are not sent anywhere.
 
@@ -62,7 +62,7 @@ cp target/wasm32-unknown-unknown/release/studio.wasm .
 python start.py
 ```
 
-Then open the address it prints, with `desk/` at its end.
+Then open the address it prints.
 
 The ESP32 projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
 be passed on here; `engine/scripts/rp2040-rom.sh` fetches it from Raspberry Pi. More about the

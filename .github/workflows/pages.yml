@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p site/licences
           cd studio
-          cp index.html style.css circuit.css icon.svg *.js target/wasm32-unknown-unknown/release/studio.wasm ../site/
+          cp index.html old.html style.css circuit.css icon.svg *.js target/wasm32-unknown-unknown/release/studio.wasm ../site/
           cp -r projects desk ../site/
           rm ../site/demo-engine.js
           cd ../engine
