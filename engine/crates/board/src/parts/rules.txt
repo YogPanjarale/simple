@@ -79,6 +79,10 @@ buzzer | s:Device:Buzzer* f:Buzzer_Beeper:* MLT-8530* | type=magnetic ohm=16 max
 amplifier | *PAM8403* | gain=15.8 rin=18k ron=160m iq=16m i=850m trip=2 min=2.5 max=5.5 | 1=+OUT_L 2=PGND 3=-OUT_L 4=PVDD 5=MUTE 6=VDD 7=INL 8=VREF 9=NC 10=INR 11=GND 12=SHDN 13=PVDD 14=-OUT_R 15=PGND 16=+OUT_R | PAM8403 datasheet
 speaker | s:Device:Speaker* f:Speaker* | ohm=8 w=1 l=60u f0=300 db=85 | | typical 40 mm speaker
 max98357a | *MAX98357* | ron=310m iq=2.4m standby=340u eff=0.92 i=2.8 min=2.5 max=5.5 | 1=DIN 2=GAIN 3=GND 4=SD 7=VDD 8=VDD 9=OUT+ 10=OUT- 11=GND 14=LRCLK 15=GND 16=BCLK | MAX98357A datasheet
+inmp441 | *INMP441* | min=1.62 max=3.63 rout=582 | 1=SCK 2=SD 3=WS 4=L/R 5=GND 6=GND 7=VDD 8=CHIPEN 9=GND | INMP441 data sheet (InvenSense DS-INMP441-00, rev 1.1)
+dfplayer | *DFPlayer* *FN-M16P* *MP3-TF-16P* | min=3.2 max=5.0 iq=20m startup=1 duration=250m | 1=VCC 2=RX 3=TX 4=DAC_R 5=DAC_L 6=SPK2 7=GND 8=SPK1 9=IO1 10=GND 11=IO2 12=ADKEY1 13=ADKEY2 14=USB+ 15=USB- 16=BUSY | FN-M16P data sheet V1.0 (Flyron) and DFPlayer Mini manual
+pcm5102 | *PCM5102*Module* *GY*PCM5102* | module=1 min=3.3 max=5.5 iq=15m standby=0.5m | 1=SCK 2=BCK 3=DIN 4=LCK 5=GND 6=VIN | PCM5102A data sheet (TI SLAS764B); the module with its own 3.3 V regulator
+pcm5102 | *PCM5102* | min=3.0 max=3.6 iq=15m standby=0.5m | 1=CPVDD 2=CAPP 3=CPGND 4=CAPM 5=VNEG 6=OUTL 7=OUTR 8=AVDD 9=AGND 10=DEMP 11=FLT 12=SCK 13=BCK 14=DIN 15=LRCK 16=FMT 17=XSMT 18=LDOO 19=DGND 20=DVDD | PCM5102A data sheet (TI SLAS764B)
 # Analog chips. They come before the passive parts, because a TL431 can be called D1.
 # Operational amplifiers: cm: how far below the supply the inputs end; drop: what the output loses at the supply;
 # source, sink: short circuit currents (typical); isource, isink: what an output may be asked for.

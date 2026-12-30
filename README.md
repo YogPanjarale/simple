@@ -34,8 +34,8 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 | Chips | RP2040 (Raspberry Pi Pico), ESP32, ESP32-S3, ESP32-C3, ESP32-C6 |
 | Basic parts | resistor, capacitor, coil, diode, LED, transistors, regulators, battery and charger |
 | Input | button, switch, DIP switch, tilt switch, knob, slider, joystick, rotary encoder, touch pads, keypad |
-| Output | SSD1306, LCD1602 and LCD2004, ST7920, ILI9341 colour screen, MAX7219 and NeoPixel panels, 7-segment digits, LED bar, NeoPixel, buzzer, speaker, relay, servo, stepper motor with A4988 or TMC2209, fan |
-| Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, VL53L0X, thermistor, light and motion modules, MPU-6050, DS1307, HX711, infrared, EEPROM, flash, SD card, 74HC595 |
+| Output | SSD1306, LCD1602 and LCD2004, ST7920, ILI9341 colour screen, MAX7219 and NeoPixel panels, 7-segment digits, LED bar, NeoPixel, buzzer, speaker, PCM5102, DFPlayer Mini, relay, servo, stepper motor with A4988 or TMC2209, fan |
+| Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, VL53L0X, thermistor, light and motion modules, MPU-6050, DS1307, HX711, infrared, INMP441 microphone, EEPROM, flash, SD card, 74HC595 |
 | Wires | UART, I2C (also behind a TCA9548A), SPI, I2S, 1-Wire, CAN, and Wi-Fi to a simulated network |
 | Python | MicroPython on a Pico, with a small editor in the page |
 | Tools | circuit editor with code, oscilloscope, logic and protocol analyzer, comparing two runs, report as PDF, scripted run-throughs of a board, trying out defects, debugging with GDB |
@@ -94,7 +94,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 1193 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 1219 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 
