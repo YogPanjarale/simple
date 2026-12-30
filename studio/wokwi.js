@@ -521,7 +521,7 @@ export function plan(diagram) {
     const from = place(wire.from), to = place(wire.to);
     // The serial monitor is not on the drawing.
     if (!from || !to) continue;
-    wires.push({ points: route(from, to, wire.path), color: wireColor(wire.color), title: `${wire.from} to ${wire.to}` });
+    wires.push({ points: route(from, to, wire.path), color: wireColor(wire.color), end: wire.from, title: `${wire.from} to ${wire.to}` });
   }
 
   const corners = [...boards.values(), ...parts.values()].flatMap(p => [[0, 0], [p.size[0], 0], [0, p.size[1]], p.size].map(c => turned(p, c)));
@@ -529,7 +529,10 @@ export function plan(diagram) {
   const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]), margin = 14;
   const x = Math.min(...xs, Infinity) - margin, y = Math.min(...ys, Infinity) - margin;
   const box = corners.length ? { x, y, w: Math.max(...xs) + margin - x, h: Math.max(...ys) + margin - y } : { x: 0, y: 0, w: 100, h: 60 };
-  return { boards: [...boards.values()], parts: [...parts.values()], wires, box };
+  // Where a probe can be put.
+  const ends = [...new Set(diagram.wires.flatMap(wire => [wire.from, wire.to]))].filter(end => parts.has(split(end)[0]));
+  const pins = ends.map(end => ({ end, at: place(end) })).filter(({ at }) => at);
+  return { boards: [...boards.values()], parts: [...parts.values()], wires, pins, box };
 }
 
 /** Colours as the diagram names them; anything else becomes the editor's usual green. */

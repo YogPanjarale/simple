@@ -119,6 +119,17 @@ pub(crate) struct Slot {
     pub memory: f64,
 }
 
+/// A voltage at a moment that was solved on the way of [`Circuit::run_to`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    pub time: u64,
+    /// Place of the node in the list given to [`Circuit::watch`].
+    pub place: usize,
+    pub volts: f64,
+    /// Right after a change: until this moment the voltage was the one before.
+    pub jump: bool,
+}
+
 /// A circuit and its state at one moment.
 ///
 /// Values that make no sense, such as a resistance of zero, and elements of
@@ -143,6 +154,8 @@ pub struct Circuit {
     pub(crate) version: u64,
     pub(crate) calculated: u64,
     pub(crate) known: Known,
+    pub(crate) watched: Vec<Node>,
+    pub(crate) seen: Vec<Seen>,
 }
 
 impl Default for Circuit {
@@ -169,6 +182,31 @@ impl Circuit {
             version: 0,
             calculated: 0,
             known: Known::default(),
+            watched: Vec::new(),
+            seen: Vec::new(),
+        }
+    }
+
+    /// Notes from now on every solved voltage of these nodes. The steps stay as they are.
+    pub fn watch(&mut self, nodes: Vec<Node>) {
+        self.watched = nodes;
+        self.seen.clear();
+        self.note(true);
+    }
+
+    /// What was noted since the last call, in order of time.
+    pub fn seen(&mut self) -> std::vec::Drain<'_, Seen> {
+        self.seen.drain(..)
+    }
+
+    pub(crate) fn note(&mut self, jump: bool) {
+        for (place, node) in self.watched.iter().enumerate() {
+            self.seen.push(Seen {
+                time: self.time,
+                place,
+                volts: self.solution.volts[node.0],
+                jump,
+            });
         }
     }
 

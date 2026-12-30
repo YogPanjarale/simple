@@ -22,5 +22,5 @@ export async function start(id, change = files => files) {
     return Object.fromEntries(Object.entries(imported.names).map(([mine, name]) => [mine, now.parts[name]]));
   };
   const act = (part, action, value) => engine.command({ part: imported.names[part], do: action, value });
-  return { describe, run, act, findings, last: () => now, text: () => text };
+  return { describe, run, act, ask: command => engine.command(command), findings, last: () => now, text: () => text };
 }

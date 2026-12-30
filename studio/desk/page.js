@@ -11,6 +11,7 @@ import { checklist, hint, only } from './arrive.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
 import { chosen, keepRom, keptRom, remember, remembered, walk } from './files.js';
+import { createMeasure } from './measure.js';
 import { createSession } from './session.js';
 import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
@@ -42,6 +43,7 @@ const left = new WeakSet();
 const sound = createSound(() => new AudioContext({ sampleRate: 48000 }));
 const session = createSession(new Worker('worker.js', { type: 'module' }), { cleared, drawing, opened, shown, changed });
 const { now, act } = session;
+const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => (boards.base ? boards.base.w / (phone.matches ? 16 : 34) / 20 : 1) });
 
 /* What is open */
 
@@ -58,6 +60,7 @@ function cleared() {
   for (const id of ['t-simulated', 't-speed']) $(id).textContent = '-';
   say('lost', '');
   shut('sensors');
+  measure.cleared();
 }
 
 function blank() {
@@ -147,6 +150,7 @@ function opened() {
     for (const words of gaps(describe)) note(words);
   }
   table();
+  measure.opened(given());
   start.opened(project);
 }
 
@@ -379,6 +383,7 @@ function shown({ snapshot, screens, sounds, pace }, waiting) {
     if (words && cell.textContent !== words) cell.textContent = words;
   }
   serial(snapshot.serial ?? [], waiting);
+  measure.shown();
   for (const found of snapshot.findings ?? []) {
     const { severity, text } = findingText(found);
     if (severity === 'Note') note(`${found.part ? `${found.part}: ` : ''}${text}`);
@@ -395,6 +400,7 @@ function shown({ snapshot, screens, sounds, pace }, waiting) {
 }
 
 function changed() {
+  measure.changed();
   if (!now.running) sound.quiet();
   svg.classList.toggle('running', now.running);
   const { project } = now;
@@ -624,11 +630,12 @@ for (const choice of $('views').children) choice.addEventListener('click', () =>
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });
 
-const openers = { findings: $('count'), sensors: $('open-sensors'), serial: $('open-serial') };
+const openers = { findings: $('count'), sensors: $('open-sensors'), measure: $('open-measure'), serial: $('open-serial') };
 function card(name, open) {
   body.classList.toggle(`with-${name}`, open);
   openers[name].setAttribute('aria-expanded', open);
   if (open) follow();
+  if (name === 'measure') measure.show();
   tip();
 }
 const shut = name => card(name, false);
@@ -653,6 +660,7 @@ function tab(name) {
     button.tabIndex = chosen ? 0 : -1;
   }
   follow();
+  measure.show();
 }
 $('tabs').addEventListener('click', event => { const button = event.target.closest('[role=tab]'); if (button) tab(button.dataset.tab); });
 $('tabs').addEventListener('keydown', event => {
@@ -692,6 +700,7 @@ $('turn').addEventListener('click', () => {
   board();
   look(piece);
   mark();
+  measure.mark();
 });
 for (const id of ['supply-net', 'supply-volts']) $(id).addEventListener('change', () => session.power($('supply-net').value, Number($('supply-volts').value)));
 

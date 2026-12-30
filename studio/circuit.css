@@ -5,6 +5,13 @@
 :is(#circuit, .picture) .body { fill: var(--card); stroke: var(--ink); stroke-width: 1.2; }
 :is(#circuit, .picture) .chip .body { stroke-width: 2.5; }
 :is(#circuit, .picture) .skipped .body { stroke-dasharray: 4 3; }
+:is(#circuit, .picture) .pin { display: none; fill: #fff6; stroke: #1b1b1b; stroke-width: 1.2; }
+#circuit.placing, #circuit.placing * { cursor: crosshair !important; }
+#circuit.placing .pin { display: inline; fill: #f2bd38cc; }
+#circuit.placing .pin:hover, #circuit.placing .land[data-net]:hover { fill: #fff; }
+#circuit.placing .lead { pointer-events: auto; }
+#circuit.placing .lead:hover .edge { stroke: #f2bd38; stroke-width: 7; opacity: 1; }
+#circuit.placing .wire:hover { stroke-width: 4; }
 :is(#circuit, .picture) .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
 :is(#circuit, .picture) .joint { fill: var(--wire); }
 :is(#circuit, .picture) .stub { stroke: var(--ink); stroke-width: 1.5; }

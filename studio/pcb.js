@@ -60,7 +60,7 @@ export function drawPcb(svg, pcb, states, back, act) {
     const group = draw('g', { class: 'item', 'data-part': part.id }, parts);
     const touch = statesOf(part.id, states).find(({ state }) => state.kind === 'touchpads');
     for (const pad of pads) {
-      const shape = draw('path', { class: 'land', d: pad.d, 'stroke-width': pad.width, ...(pad.filled ? {} : { fill: 'none' }) }, group);
+      const shape = draw('path', { class: 'land', d: pad.d, 'stroke-width': pad.width, ...(pad.net ? { 'data-net': pad.net } : {}), ...(pad.filled ? {} : { fill: 'none' }) }, group);
       draw('title', {}, shape, `${part.id} pin ${pad.name}${pad.net ? `, net ${pad.net}` : ''}`);
       if (touch && pad.net !== 'GND') touchable(shape, touch.name, pad, updates, act);
     }

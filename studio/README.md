@@ -43,6 +43,15 @@ examples, and a search for the parts that the engine knows. That list is
 `desk/known.json`; `node test/known.js` writes it from the engine's rules. If a file
 is missing, a list says what was found and how to get the rest.
 
+**Measure** has three tools on the same probes. Put a probe on a pin or a wire in the
+circuit, or choose it from the list. The oscilloscope draws up to four of them, with
+lowest and highest voltage, frequency and the share of time that is high; it holds the
+picture at an edge if one is chosen. The logic analyser shows up to eight as high and
+low and saves them as a VCD file. The bus reader lists what is said on I2C, SPI or a
+serial line. Probes only listen: the solver notes the steps it takes anyway, so a run
+with probes gives the same numbers as one without. The last 200,000 changes of each
+line are kept. The browser remembers the probes of each project.
+
 A finding says what is wrong, why, and what to do. Findings with one cause are shown
 as one, with a tag on each part. The value of a resistor or capacitor can be changed
 there or in the list of parts; the circuit then runs again from the start. The files
@@ -189,7 +198,7 @@ uses `wasm-engine.js` and `studio.wasm`; `demo-engine.js` is only a fixture for
 the page's unit tests and is never imported by the worker.
 
 Every message has `type` and `session`. Page requests are `open`, `run`, `pause`,
-`reset`, `command` and `snapshot`. Worker answers are `opened`, `snapshot`,
+`reset`, `command`, `snapshot` and `measure`. Worker answers are `opened`, `snapshot`, `measured`,
 `state` and `error`; failed commands are nonfatal, while failed opens and runs
 stop that board. An open contains `{id, files:[{name, bytes}], rom}`. If one of
 the files is a `diagram.json`, `src/wokwi.rs` translates it with the engine's

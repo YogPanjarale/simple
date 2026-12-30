@@ -17,6 +17,8 @@ pub struct Imported {
     pub chip: String,
     /// Names on the board by the ids of the diagram.
     pub names: BTreeMap<String, String>,
+    /// Nets on the board by the wired pins of the diagram, as `id:pin`.
+    pub nets: BTreeMap<String, String>,
     /// Parts without a translation, as `id (kind)`. They are not on the board.
     pub missing: Vec<String>,
     /// What was assumed or works differently.
@@ -754,10 +756,24 @@ impl<'a> Translation<'a> {
         }
     }
 
-    fn finish(self, part: &Part, controller: &Controller) -> Result<Imported, Vec<String>> {
+    /// The net of every pin with a wire.
+    fn wires(&mut self) -> BTreeMap<String, String> {
+        let diagram = self.diagram;
+        let mut wires = BTreeMap::new();
+        for pin in diagram.nets.iter().flat_map(|net| &net.pins) {
+            let root = self.root(pin);
+            if let Some(net) = self.nets.get(&root) {
+                wires.insert(format!("{}:{}", pin.part, pin.pin), net.clone());
+            }
+        }
+        wires
+    }
+
+    fn finish(mut self, part: &Part, controller: &Controller) -> Result<Imported, Vec<String>> {
         if !self.problems.is_empty() {
             return Err(self.problems);
         }
+        let nets = self.wires();
         let mut settings = json!({"board": "board.txt", "parts": self.settings});
         if !self.start.is_empty() {
             settings["start"] = json!(self.start);
@@ -768,6 +784,7 @@ impl<'a> Translation<'a> {
             controller: self.names[&part.id].clone(),
             chip: controller.chip.to_owned(),
             names: self.names,
+            nets,
             missing: self.missing,
             notes: self.notes,
         })

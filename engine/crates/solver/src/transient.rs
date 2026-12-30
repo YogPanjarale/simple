@@ -70,6 +70,7 @@ impl Circuit {
         );
         if self.changed {
             self.take_in_change()?;
+            self.note(true);
         }
         if self.still {
             self.time = until;
@@ -86,6 +87,7 @@ impl Circuit {
                     self.step = if length < self.step { self.step.max(next) } else { next };
                     self.time += length;
                     self.version += 1;
+                    self.note(false);
                     if self.is_steady() && self.solution == self.before {
                         self.still = true;
                         self.time = until;

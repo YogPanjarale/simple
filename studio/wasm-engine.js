@@ -47,7 +47,7 @@ export function createWasmEngine(module) {
     run(seconds) { answer(wasm.run(seconds)); },
     command(command) {
       give(encoder.encode(JSON.stringify(command)));
-      answer(wasm.command());
+      return answer(wasm.command());
     },
     snapshot() { return answer(wasm.snapshot()); },
     sound(part) {
