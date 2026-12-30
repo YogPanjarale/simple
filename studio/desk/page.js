@@ -21,6 +21,7 @@ import { unknownParts } from './missing.js';
 import { BEGIN, isMicroPython, mainOf } from './python.js';
 import { report } from './report.js';
 import { createReporting } from './reporting.js';
+import { createSettings } from './settings.js';
 import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
 import { around, moved, zoomed } from './zoom.js';
@@ -563,8 +564,16 @@ function tip() {
   $('tip').hidden = !next;
 }
 $('tip-yes').addEventListener('click', () => { putAway(tipName); tip(); $('go').focus(); });
-$('tip-no').addEventListener('click', () => { putAway('finding', 'own'); tip(); $('go').focus(); });
-$('hints').addEventListener('click', () => { gone.clear(); looked = false; putAway(); start.shut(); tip(); });
+const hints = {
+  on: () => !(gone.has('finding') && gone.has('own')),
+  set(on) {
+    if (on) { gone.clear(); looked = false; putAway(); } else putAway('finding', 'own');
+    tip();
+  },
+};
+$('tip-no').addEventListener('click', () => { hints.set(false); $('go').focus(); });
+$('hints').addEventListener('click', () => { hints.set(true); start.shut(); });
+createSettings({ $, now, hints, changed });
 
 /* The piece of the circuit in the window */
 

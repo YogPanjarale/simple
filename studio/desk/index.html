@@ -29,6 +29,8 @@
       <button type="button" role="menuitem" data-press="code">Edit as code</button>
       <button type="button" role="menuitem" id="copy-code">Copy circuit code</button>
       <button type="button" role="menuitem" data-press="undo">Undo value change</button>
+      <hr>
+      <button type="button" role="menuitem" id="open-settings">Settings...</button>
     </div>
   </div>
   <div class="hold">
@@ -304,6 +306,16 @@
   </div>
   <button id="library-shut" class="b" type="button">Close</button>
 </section>
+<dialog id="settings" aria-labelledby="h-settings">
+  <h2 id="h-settings">Settings</h2>
+  <p><label for="theme">Theme</label> <select id="theme"><option value="system">As the system</option><option value="light">Light</option><option value="dark">Dark</option></select></p>
+  <p><label for="hints-on">Hints</label> <input id="hints-on" type="checkbox"></p>
+  <h3>Stored in this browser</h3>
+  <p id="kept-rom"><b>RP2040 boot ROM</b> <span></span> <button class="b" type="button" aria-label="Remove the boot ROM">Remove</button></p>
+  <p id="kept-python"><b>MicroPython</b> <span></span> <button class="b" type="button" aria-label="Remove MicroPython">Remove</button></p>
+  <p class="soft">Clear the list of recent projects in File, Open.</p>
+  <button id="settings-shut" class="b go" type="button">Close</button>
+</dialog>
 <p id="drop-here" aria-hidden="true">Drop the folder or the files here</p>
 <noscript><p>This page needs JavaScript.</p></noscript>
 </body>
