@@ -11,6 +11,7 @@ import { createSound, tones } from '../sound.js';
 import { coverageText, playText, stepStates, stepText } from '../steps.js';
 import { findingText, gaps, rgbToRgba, serialShown, timeText } from '../view.js';
 import { checklist, hint, only } from './arrive.js';
+import { base, boardsOf, programStem, programs } from '../wokwi.js';
 import { createDraw } from './draw.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
@@ -360,6 +361,14 @@ function paint({ part, width, height, rgb }) {
   canvas.getContext('2d').putImageData(new ImageData(rgbToRgba(rgb, width, height), width, height), 0, 0);
 }
 
+/** The board that a serial port belongs to, by the id of the diagram; empty with one board. */
+function boardOf(part) {
+  const boards = (now.diagram && now.describe.imported?.controllers) || [];
+  return boards.length < 2 ? '' : boards.find(({ name, monitor }) => part === monitor || part === name)?.id ?? '';
+}
+
+const usbPort = id => now.describe.parts.some(part => part.id === id && part.status === 'chip');
+
 /** A line to send to the program, as the serial monitor of a computer does. */
 function typeInto(part, holder) {
   const form = make('form', '', holder), input = make('input', '', form);
@@ -378,7 +387,10 @@ function serial(fresh, waiting) {
     const key = `${part} ${port}`;
     if (serials.has(key)) continue;
     const holder = make('div', '', $('serial'));
-    make('h3', key, holder);
+    // With several boards each box says whose text it is.
+    const board = boardOf(part);
+    // The chip's own port is its USB, a monitor's is on the wires.
+    make('h3', board ? `${board} ${usbPort(part) ? 'USB' : 'UART'}` : key, holder);
     const box = make('pre', '', holder);
     box.tabIndex = 0;
     // Follow the end only while the reader is there. A box that merely shrinks is not left.
@@ -392,7 +404,7 @@ function serial(fresh, waiting) {
   }
   if (!fresh.length && !waiting) return;
   const usb = new Set(now.describe.parts.filter(part => part.status === 'chip').map(part => `${part.id} console`));
-  for (const [key, text] of serialShown(now.view, usb)) {
+  for (const [key, text] of serialShown(now.view, usb, key => boardOf(key.split(' ')[0]))) {
     const box = serials.get(key);
     box.parentElement.hidden = text === null;
     if (text !== null && box.textContent !== text) box.textContent = text;
@@ -943,12 +955,32 @@ $('spice-file').addEventListener('change', async event => {
 function takeFiles(files) {
   if (!files.length) return;
   if (files.every(file => SPICE.test(file.name)) && (draw.active() || now.project)) return addModels(files);
+  const boards = draw.active() || !now.diagram || programs(files).length !== files.length ? [] : boardsOf(now.diagram);
+  if (boards.length > 1 && !files.some(file => boards.includes(programStem(file)))) return askBoard(files, boards);
   edited = false;
   draw.close();
   back = false;
   session.takeFiles(files);
   say('own-files', now.given.map(file => file.name.split('/').pop()).join(', '));
 }
+/** A program that is not named after a board, added to a circuit with several: whose is it? */
+function askBoard(files, boards) {
+  const asked = $('which');
+  $('which-file').textContent = files.map(file => base(file.name)).join(', ');
+  $('which-boards').replaceChildren(...[...boards, ''].map(id => {
+    const button = make('button', id || 'All boards');
+    button.type = 'button';
+    button.className = 'b';
+    button.addEventListener('click', () => {
+      asked.close();
+      session.addProgram(files, id);
+    });
+    return button;
+  }));
+  asked.showModal();
+}
+$('which-no').addEventListener('click', () => $('which').close());
+
 $('own').addEventListener('change', async event => {
   const files = await chosen(event.target.files);
   // The same file can be chosen again after a new build.

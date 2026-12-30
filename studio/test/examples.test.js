@@ -258,3 +258,67 @@ test('a model that is not known, or is for another kind of part, is named and no
   const empty = await start('transistor', () => [{ name: 'diagram.json', bytes: new TextEncoder().encode(JSON.stringify(bare)) }]);
   assert.match(empty.describe.imported.unknownModels[0].why, /it has no model/);
 });
+
+/** The CAN example, what each board's console says, and a press of one button. */
+async function canBus(change) {
+  const example = await start('canbus', change), said = { esp: '', esp2: '' };
+  let now = null;
+  const run = seconds => {
+    for (let t = 0; t < seconds; t += 0.05) {
+      now = example.run(0.05);
+      for (const { part, text } of example.last().serial ?? []) if (part in said) said[part] += text;
+    }
+    return now;
+  };
+  run(1);
+  const press = (key, down, seconds = 0.3) => { example.act(key, down ? 'press' : 'release'); return run(seconds); };
+  return { ...example, run, press, said };
+}
+const lit = led => led.amps > 0.001;
+const withFile = (name, content) => files => [...files, { name, bytes: new TextEncoder().encode(JSON.stringify(content)) }];
+
+test('the button on one CAN node lights the LED of the other', async () => {
+  const { press, said, findings, describe } = await canBus();
+  assert.deepEqual(describe.imported.controllers.map(({ id, chip }) => `${id} ${chip}`), ['esp esp32c3', 'esp2 esp32c3']);
+  let now = press('btn1', true);
+  assert.deepEqual([lit(now.led1), lit(now.led2)], [false, true], JSON.stringify(said));
+  now = press('btn1', false);
+  assert.deepEqual([lit(now.led1), lit(now.led2)], [false, false]);
+  now = press('btn2', true);
+  assert.deepEqual([lit(now.led1), lit(now.led2)], [true, false]);
+  assert.match(said.esp, /tx 120 pressed\r\ntx acknowledged[^]*rx 120 pressed/);
+  assert.match(said.esp2, /rx 120 pressed\r\nrx 120 released[^]*tx 120 pressed\r\ntx acknowledged/);
+  assert.deepEqual(errors(findings), []);
+});
+
+test('a CAN bus with CANH open carries no frame', async () => {
+  const { press, said } = await canBus(withFile('faults.json', [{ kind: 'open', part: 'can1', pin: 'CANH' }]));
+  // A sender without an answer repeats its frame all the time, which is slow to simulate.
+  const now = press('btn1', true, 0.15);
+  assert.equal(lit(now.led2), false);
+  assert.match(said.esp, /no acknowledgement/);
+  assert.doesNotMatch(said.esp2, /rx /);
+});
+
+test('a CAN bus with one terminator off is reported', async () => {
+  const off = files => files.map(file => (file.name.endsWith('diagram.json')
+    ? { ...file, bytes: new TextEncoder().encode(new TextDecoder().decode(file.bytes).replace('"id":"can2","top":350,"left":190,"attrs":{}', '"id":"can2","top":350,"left":190,"attrs":{"termination":"off"}')) }
+    : file));
+  const { press, findings } = await canBus(off);
+  for (let i = 0; i < 3; i++) { press('btn1', true); press('btn1', false); }
+  assert.ok(findings.some(finding => finding.code === 'can-termination' && /120 ohm/.test(finding.message)), JSON.stringify(findings));
+});
+
+// Several boards: a program named after a board is its own, another is for all the rest.
+test('each of several boards gets its program', async () => {
+  const given = async names => {
+    const engine = createWasmEngine(module), read = name => new Uint8Array(fs.readFileSync(new URL(`../projects/canbus/${name}`, import.meta.url)));
+    const files = [{ name: 'diagram.json', bytes: read('diagram.json') }, ...names.map(name => ({ name, bytes: read('canbus.bin') }))];
+    return engine.open({ id: 'own', files, rom: null });
+  };
+  for (const names of [['app.bin'], ['esp2.bin', 'app.bin'], ['esp.bin', 'esp2.merged.bin']]) await given(names);
+  await assert.rejects(given([]), /esp has no program: add esp\.bin, esp\.elf or esp\.uf2, or one program for all boards/);
+  await assert.rejects(given(['esp.bin']), /esp2 has no program: add esp2\.bin/);
+  await assert.rejects(given(['a.bin', 'b.bin']), /esp has no program of its own and there is more than one for all \(a\.bin, b\.bin\)/);
+  await assert.rejects(given(['esp.bin', 'esp.elf', 'app.bin']), /esp has more than one program \(esp\.bin, esp\.elf\)/);
+});

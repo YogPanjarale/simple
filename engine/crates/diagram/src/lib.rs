@@ -5,7 +5,7 @@ mod breadboard;
 mod controllers;
 mod modules;
 
-pub use board::{Imported, to_board};
+pub use board::{Board, Imported, to_board};
 
 use serde_json::Value;
 use std::collections::BTreeMap;

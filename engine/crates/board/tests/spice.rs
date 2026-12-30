@@ -50,7 +50,7 @@ fn circuits_like_ngspice() {
     for (supplied, circuit, expected) in circuits {
         let found = volts(&(supply(supplied) + circuit));
         assert!(
-            (found - expected).abs() < 1e-3,
+            (found - expected).abs() < 1e-4,
             "{circuit}\n{found} instead of {expected}"
         );
     }

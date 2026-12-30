@@ -3,6 +3,7 @@
 
 import { crosses, layWires } from './routes.js';
 import { SPICE } from './desk/spice.js';
+import { isBoard } from './desk/catalog.js';
 
 export const PITCH = 9.6;
 const MM = 96 / 25.4;
@@ -77,7 +78,8 @@ export function pickFiles(files) {
   } catch (error) {
     return { diagram: null, drawing, program: null, problem: `diagram.json cannot be read: ${error.message}` };
   }
-  const give = (program, problem = null) => ({ diagram, drawing, program, problem, asked });
+  const give = (program, problem = null, programs = program ? [program] : []) => ({ diagram, drawing, program, programs, problem, asked });
+  const boards = boardsOf(diagram);
   const toml = files.find(f => base(f.name) === 'wokwi.toml');
   let asked = toml && tomlFirmware(text(toml));
   let found = programs(files);
@@ -88,7 +90,7 @@ export function pickFiles(files) {
     try { asked = JSON.parse(text(flasher)).app.file; } catch { asked = null; }
   }
   const named = asked && find(files, asked);
-  if (named && PROGRAM.test(named.name)) return give(named);
+  if (boards.length < 2 && named && PROGRAM.test(named.name)) return give(named);
   if (!found.length && !asked && standsAlone(diagram)) return give(null);
 
   if (!found.length) {
@@ -99,12 +101,32 @@ export function pickFiles(files) {
     return give(null, `The program is missing. ${how}`);
   }
   // One build leaves the same program in several forms: `app.bin`, `app.elf`, `app.merged.bin`.
-  const stem = f => base(f.name).replace(/(\.merged)?\.(bin|elf|uf2)$/i, '');
-  const stems = [...new Set(found.map(stem))];
-  if (stems.length > 1) return give(null, `There is more than one program: ${stems.join(', ')}. Give only one of them.`);
   const rank = f => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.elf$/i].findIndex(form => form.test(f.name));
   found = [...found].sort((a, b) => rank(a) - rank(b));
+  if (boards.length > 1) return shared(found, boards, named, give);
+  const stems = [...new Set(found.map(programStem))];
+  if (stems.length > 1) return give(null, `There is more than one program: ${stems.join(', ')}. Give only one of them.`);
   return give(found[0]);
+}
+
+export const programStem = f => base(f.name).replace(/(\.merged)?\.(bin|elf|uf2)$/i, '');
+/** The ids of the controller boards of a diagram. */
+export const boardsOf = diagram => diagram.parts.filter(part => isBoard(part.type)).map(part => part.id);
+
+/**
+ * Several boards: a program named after a board's id is that board's; one that is named after none
+ * is for all others. `toml` is what wokwi.toml names. The engine checks that it fits their chips.
+ */
+function shared(found, boards, toml, give) {
+  const first = stem => found.find(f => programStem(f) === stem);
+  const own = boards.map(first).filter(Boolean), others = [...new Set(found.map(programStem))].filter(stem => !boards.includes(stem));
+  const without = boards.filter(id => !first(id));
+  const names = id => `${id}.bin, ${id}.elf or ${id}.uf2`;
+  if (!without.length) return give(own[0], null, own);
+  const common = toml && PROGRAM.test(toml.name) && others.includes(programStem(toml)) ? toml : others.length === 1 ? first(others[0]) : null;
+  if (common) return give(own[0] ?? common, null, [...own, common]);
+  if (others.length) return give(null, `There is more than one program for all boards: ${others.join(', ')}. Name each after its board (${names(without[0])}), or give only one.`);
+  return give(null, `${without.join(', ')} has no program. Add ${names(without[0])}, or one program for all boards.`);
 }
 
 /**
@@ -206,6 +228,9 @@ const RTC = { size: [116, 84], pins: Object.fromEntries('GND 5V SDA SCL SQW'.spl
 /** A chip on its side: pins 1 to 8 below from the left, 9 to 16 above from the right. */
 const HC595 = { size: [82, 42], pins: { ...line('Q1 Q2 Q3 Q4 Q5 Q6 Q7 GND', 7.4, 40), ...line('VCC Q0 DS OE STCP SHCP MR Q7S', 7.4, 2) }, shape: 'dip' };
 const DIP = { size: [84, 54], pins: { ...line('1a 2a 3a 4a 5a 6a 7a 8a', 8.4, 52), ...line('1b 2b 3b 4b 5b 6b 7b 8b', 8.4, 2) }, shape: 'switches' };
+// The small CAN board: four pins at the left, the two bus lines at the right, on the grid of a
+// breadboard; about 22 by 15 mm.
+const CAN = { size: [84.8, 56], pins: { ...Object.fromEntries('3V3 GND CTX CRX'.split(' ').map((name, i) => [name, [4, 13.6 + i * PITCH]])), CANH: [80.8, 23.2], CANL: [80.8, 32.8] }, shape: 'can' };
 // DIP-8: pins 2.54 mm apart in two rows 7.62 mm apart, pin 1 at the lower left, counted anticlockwise.
 const dip8 = (below, above) => ({ size: [38.4, 36], pins: { ...line(below, 4.8, 32.4), ...line(above, 4.8, 3.6) }, shape: 'dip8' });
 // Two legs 5.08 mm apart.
@@ -336,6 +361,7 @@ const KINDS = {
   'simple-dfplayer': PLAYER,
   'simple-max98357a': AMPLIFIER,
   'simple-speaker': SPEAKER,
+  'simple-sn65hvd230': CAN,
   'simple-capacitor': CAPACITOR,
   'simple-diode': DIODE,
   'simple-npn': transistor('E B C'),

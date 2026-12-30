@@ -44,3 +44,11 @@ test('A newer program beside it counts, and what is no project is named', () => 
   assert.throws(() => unbundle([file('a.project.json', '{"format":"simple-project","version":9,"files":{}}')]), /newer version/);
   assert.throws(() => unbundle([file('a.project.json', '{"format":"simple-project","version":1,"files":{"a.bin":{"base64":"*"}}}')]), /damaged/);
 });
+
+test('Each of several boards keeps its program, and a new one replaces only its own', () => {
+  const list = [file('two/diagram.json', '{}'), file('two/esp.bin', 'first'), file('two/esp2.bin', 'second')];
+  const one = bundle({ name: 'two', files: list });
+  const read = files => Object.fromEntries(files.map(({ name, bytes }) => [name.split('/').pop(), new TextDecoder().decode(bytes)]));
+  assert.deepEqual(read(unbundle([one]).files), { 'diagram.json': '{}', 'esp.bin': 'first', 'esp2.bin': 'second' });
+  assert.deepEqual(read(unbundle([one, file('esp2.bin', 'new')]).files), { 'diagram.json': '{}', 'esp.bin': 'first', 'esp2.bin': 'new' });
+});

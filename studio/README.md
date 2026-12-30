@@ -175,7 +175,7 @@ folder `sdcard` beside `diagram.json`; without that folder, the files beside the
 diagram other than programs and `wokwi.toml`.
 
 Parts of our own, not of Wokwi, have types that begin with `simple-`: TCA9548A, VL53L0X,
-INMP441, PCM5102, DFPlayer Mini, MAX98357A and a speaker.
+INMP441, PCM5102, DFPlayer Mini, MAX98357A, the SN65HVD230 CAN module and a speaker.
 
 Simulated: LED, resistor, push button, slide switch, buzzer, potentiometer,
 NeoPixel, DS18B20, DHT22, HC-SR04, servo, membrane keypad, SSD1306, LCD1602,
@@ -218,6 +218,12 @@ The serial monitor listens to the board's first serial port. On an ESP32-C3, -S3
 -C6, what a program prints only over the chip's own USB port appears in a second box,
 with its own line to type into; with `"serialInterface": "USB_SERIAL_JTAG"` on the
 board the monitor is that USB port alone.
+
+A diagram may hold several controller boards, each with its own program, in one
+simulation. The first keeps the names of a single board; another's nets begin with
+its id (`esp2.3V3`). Each has its own 3.3 V and 5 V; grounds are common. A program
+named after a board's id (`esp2.bin`) is its own, one other program is for all the
+rest. MicroPython is not supported with several.
 
 A `test.json` beside `diagram.json` is a run-through, written as for a KiCad
 board (below). Its names are the ids of the diagram, `id:piece` for a part that

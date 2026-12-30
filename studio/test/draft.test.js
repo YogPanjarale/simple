@@ -195,3 +195,9 @@ test('A wire lies as it was laid, also after the text, and an end goes to anothe
   draft.undo();
   assert.equal(draft.circuit.wires[0].to, 'led1:A');
 });
+
+test('A second board is placed as esp2', () => {
+  const draft = blank();
+  assert.deepEqual([1, 2, 3].map(() => draft.add('board-esp32-c3-devkitm-1')), ['esp', 'esp2', 'esp3']);
+  assert.equal(draft.add('simple-sn65hvd230'), 'can1');
+});

@@ -221,6 +221,7 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
             &["OUT-"],
         ],
         "simple-speaker" => &[&["1"], &["2"]],
+        "simple-sn65hvd230" => &[&["3V3"], &["GND"], &["CTX"], &["CRX"], &["CANH"], &["CANL"]],
         "wokwi-ds1307" => &[&["GND"], &["5V"], &["SDA"], &["SCL"], &["SQW"]],
         "wokwi-gas-sensor" | "wokwi-flame-sensor" | "wokwi-small-sound-sensor" | "wokwi-big-sound-sensor" => {
             &[&["VCC"], &["GND"], &["DOUT"], &["AOUT"]]
@@ -867,6 +868,32 @@ impl Translation<'_> {
                 if ["simple-tca9548a", "simple-vl53l0x"].contains(&part.kind.as_str()) {
                     let text = format!("with the {DISPLAY_PULL} pull-up resistors of the usual module");
                     self.note(part, &text);
+                }
+            }
+            // The small board that is sold: the chip, and 120 ohm between its bus pins unless
+            // `termination` is off.
+            "simple-sn65hvd230" => {
+                let mut lines = ["CANH", "CANL"].map(|pin| self.net(part, pin));
+                // The resistor is between the chip's pins also where no wire leaves the board.
+                for (net, pin) in lines.iter_mut().zip(["CANH", "CANL"]) {
+                    if net == "-" {
+                        *net = self.free(format!("{name}-{pin}"));
+                    }
+                }
+                let [high, low] = lines;
+                let pins = [
+                    ("VCC", self.net(part, "3V3")),
+                    ("GND", self.net(part, "GND")),
+                    ("D", self.net(part, "CTX")),
+                    ("R", self.net(part, "CRX")),
+                    ("CANH", high.clone()),
+                    ("CANL", low.clone()),
+                ];
+                self.write(&name, "SN65HVD230", "Interface_CAN_LIN:SN65HVD230", &pins, json!({}));
+                match attribute("termination").unwrap_or("on") {
+                    "on" => self.resistor(format!("{name}-R"), "120", high, low),
+                    "off" => {}
+                    _ => self.problem(part, "has a termination that is on or off"),
                 }
             }
             "wokwi-mpu6050" => {

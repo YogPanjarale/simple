@@ -13,7 +13,7 @@
 <main>
   <h2 class="first">Manual</h2>
   <p>SIMPLE executes compiled firmware on a simulated microcontroller and solves the circuit around it. Limit violations are reported while it runs. Everything is computed in the browser; no file is uploaded.</p>
-  <nav aria-label="Contents"><a href="#tour">Guided tour</a> <a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#nomcu">No microcontroller</a> <a href="#spice">SPICE models</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
+  <nav aria-label="Contents"><a href="#tour">Guided tour</a> <a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#boards">Several boards</a> <a href="#nomcu">No microcontroller</a> <a href="#spice">SPICE models</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
 
   <h2 id="tour">Guided tour</h2>
   <p>Help, <b class="ui">Guided tour</b>, or the button on the start page. Seven steps: run a simulation, operate a part, open Waveforms, probe a net, open Violations, edit a circuit and export the project. A step is ticked when you have done it. Close the tour at any time; it never opens by itself.</p>
@@ -53,6 +53,18 @@
     <li><b class="ui">Save as file</b> writes a <code>.simple</code> file. The last 30 drawings also stay in this browser.</li>
   </ul>
   <p>KiCad boards are edited in KiCad; here only component values can be changed.</p>
+
+  <h2 id="boards">Several boards</h2>
+  <p>A drawing or a Wokwi diagram may hold several controller boards. All run in one simulation. Example: CAN bus, two nodes.</p>
+  <ul>
+    <li>Firmware named after a board's id (<code>esp2.bin</code>) is that board's. One other firmware file is for all remaining boards, if it fits their chips. A file added later asks for its board.</li>
+    <li>Each board has its own <code>3V3</code> regulator and USB <code>5V</code> supply. They are connected only where wired. Names after the first board's begin with the id: <code>esp2.3V3</code>.</li>
+    <li>All grounds are connected, as with all USB plugs on one computer.</li>
+    <li>The <code>5V</code> part is the 5 V of the first board in the diagram.</li>
+    <li><b class="ui">Console</b> has a box per board and port.</li>
+    <li>Not supported: MicroPython with several boards.</li>
+    <li>CAN needs two transceivers and 120 ohm at both ends of the bus. The <code>SN65HVD230</code> module has its resistor on board; on a module in the middle set its termination to off under <b class="ui">Properties</b>. A frame without acknowledgement is repeated continuously, which simulates slowly.</li>
+  </ul>
 
   <h2 id="nomcu">Circuits without a microcontroller</h2>
   <p>A circuit with a <code>5V</code> part and no board runs without firmware. Add <code>GND</code> parts for the ground. The Library has <code>capacitor</code>, <code>NE555</code> (timer) and <code>LM393</code> (two comparators) besides the usual parts. The start page has four examples: 555 flasher, Light threshold switch, Decade counter and Transistor from a SPICE model.</p>

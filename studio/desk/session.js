@@ -8,7 +8,7 @@ import { withBoardValue, withDiagramValue } from './findings.js';
 import { missing } from '../projects.js';
 import { supplyOf, withSupply } from '../pcb.js';
 import { applySnapshot, createView } from '../view.js';
-import { cardFiles, clockStarts, needsRom, pickBoard, pickFiles, scriptFiles } from '../wokwi.js';
+import { boardsOf, cardFiles, clockStarts, needsRom, pickBoard, pickFiles, programStem, programs as programsOf, scriptFiles } from '../wokwi.js';
 import { SPICE, modelNames } from './spice.js';
 
 /** What an own project is called: its board file, or the folder of its diagram. */
@@ -106,7 +106,7 @@ export function createSession(worker, on, fetchFile = load) {
         const own = asDiagram(files);
         files = withPython(own.files, now.python, project.needsRom);
         now.circuit = own.circuit;
-        const { diagram, drawing, program, problem } = pickFiles(files);
+        const { diagram, drawing, program, programs, problem } = pickFiles(files);
         now.program = program;
         // The drawing is shown even when something is still missing.
         if (diagram) {
@@ -116,7 +116,7 @@ export function createSession(worker, on, fetchFile = load) {
         if (own.problems.length) return stop(`Line ${own.problems[0].line} of the circuit: ${own.problems[0].text} ${own.problems[0].advice}`.trim());
         if (problem) return stop(problem);
         // The script may also be one of the files on the card.
-        files = [...new Set([drawing, program, ...pythonFiles(files, program), ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program), ...whole.filter(isSpice)])].filter(Boolean);
+        files = [...new Set([drawing, ...programs, ...pythonFiles(files, program), ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program).filter(file => !programs.includes(file)), ...whole.filter(isSpice)])].filter(Boolean);
       }
       if (project.kicad) {
         const board = pickBoard(files);
@@ -168,6 +168,19 @@ export function createSession(worker, on, fetchFile = load) {
     if (run && project) return choose({ ...project, id: 'own', name, given: whole });
   }
 
+  /**
+   * Gives a board of several this program, or all of them that have none of their own if `board`
+   * is empty. It takes the place of the one that had this part.
+   */
+  function addProgram(files, board) {
+    const { project, diagram } = now, boards = boardsOf(diagram);
+    const renamed = board ? files.map(file => ({ ...file, name: `${board}.${file.name.split('.').pop()}` })) : files;
+    const replaced = new Set(programsOf(whole).filter(file => (board ? programStem(file) === board : !boards.includes(programStem(file)))));
+    const given = [...renamed, ...whole.filter(file => !replaced.has(file) && !renamed.some(other => other.name === file.name))];
+    now.given = given;
+    return choose({ ...project, id: 'own', name: project.id === 'own' ? project.name : `${project.name}, mine`, given }, 'run');
+  }
+
   /** Opens a project of the person as it was kept. */
   function again(project, after = '') {
     now.given = project.given;
@@ -191,7 +204,7 @@ export function createSession(worker, on, fetchFile = load) {
   }
 
   return {
-    now, choose, takeFiles, addModels, again, act, restart,
+    now, choose, takeFiles, addModels, addProgram, again, act, restart,
     /** The names of models that the files of this project hold. */
     models: () => modelNames(whole),
     /**

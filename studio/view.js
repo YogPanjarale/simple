@@ -190,12 +190,14 @@ function beyond(usb, wires) {
  * What each serial box shows, or null for a box that says nothing new. `usb` are the
  * keys of the chips' own USB ports; lines of one source stay together in its own box.
  */
-export function serialShown(view, usb) {
+export function serialShown(view, usb, boardOf = () => '') {
   const { serial } = view;
-  const wires = [...serial.keys()].filter(key => !usb.has(key));
-  const texts = wires.map(key => serial.get(key));
-  const repeats = echoes(texts);
+  const all = [...serial.keys()].filter(key => !usb.has(key));
   return new Map([...serial].map(([key, text]) => {
+    // Two boards may well say the same: only the ports of one board repeat each other.
+    const wires = all.filter(other => boardOf(other) === boardOf(key));
+    const texts = wires.map(other => serial.get(other));
+    const repeats = echoes(texts);
     let shown = repeats[wires.indexOf(key)] ? '' : text;
     // Without a wire that says anything, there is nothing to wait for.
     if (usb.has(key)) shown = texts.some(Boolean) ? beyond({ text: settled(view, key), cut: text.length >= SERIAL_KEEP }, texts) : text;
