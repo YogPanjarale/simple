@@ -3,28 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { createWasmEngine } from '../wasm-engine.js';
 import { PROJECTS } from '../projects.js';
-
-const module = await WebAssembly.compile(fs.readFileSync(new URL('../studio.wasm', import.meta.url)));
-
-/** The example on a running board, with its parts under the names of the drawing. */
-async function start(id) {
-  const engine = createWasmEngine(module);
-  const { files } = PROJECTS.find(project => project.id === id);
-  const { imported } = await engine.open({ id, files: files.map(name => ({ name, bytes: fs.readFileSync(new URL(`../${name}`, import.meta.url)) })), rom: null });
-  const findings = [];
-  let text = '';
-  const run = seconds => {
-    for (let t = 0; t < seconds; t += 0.05) engine.run(0.05);
-    const now = engine.snapshot();
-    findings.push(...now.findings ?? []);
-    text += (now.serial ?? []).filter(line => line.part === 'monitor').map(line => line.text).join('');
-    return Object.fromEntries(Object.entries(imported.names).map(([mine, name]) => [mine, now.parts[name]]));
-  };
-  const act = (part, action, value) => engine.command({ part: imported.names[part], do: action, value });
-  return { run, act, findings, text: () => text };
-}
+import { createWasmEngine } from '../wasm-engine.js';
+import { module, start } from './start.js';
 
 // Remarks on registers of the chip are no fault of the circuit.
 const errors = findings => findings.filter(finding => finding.code !== 'unmodelled-register');

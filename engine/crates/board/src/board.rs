@@ -293,6 +293,9 @@ impl Board {
         for part_index in 0..design.parts.len() {
             let id = design.parts[part_index].id.clone();
             let settings = side.parts.get(&id).cloned().unwrap_or_default();
+            if let Some(value) = settings.get("value") {
+                design.parts[part_index].value = value.clone();
+            }
             for (key, name) in &settings {
                 if let Some(number) = key.strip_prefix("pins.") {
                     for pin in design.parts[part_index]
@@ -856,12 +859,15 @@ impl Board {
                 .map(|node| self.net_name(node))
                 .collect::<Vec<_>>();
             if !missing.is_empty() {
-                self.findings.push(Finding::new(
-                    0,
-                    Severity::Warning,
-                    "i2c-no-pullup",
-                    format!("I2C lines stay low without pull-ups: {}", missing.join(", ")),
-                ));
+                self.findings.push(
+                    Finding::new(
+                        0,
+                        Severity::Warning,
+                        "i2c-no-pullup",
+                        format!("I2C lines stay low without pull-ups: {}", missing.join(", ")),
+                    )
+                    .on(missing.join(", ")),
+                );
             }
         }
     }
@@ -1093,7 +1099,10 @@ impl Board {
                     self.fingers.insert(node, farads);
                     self.feel();
                 }
-                Action::Finding(finding) => self.findings.push(finding),
+                Action::Finding(finding) => {
+                    let part = self.devices[device].part;
+                    self.findings.push(finding.of(&self.design.parts[part].id));
+                }
                 Action::Tell { part, name, value } => {
                     if let Err(error) = self.tell(&part, name, &value) {
                         let note = format!(
@@ -1246,7 +1255,7 @@ impl Board {
                     text: finding.message.clone(),
                 });
             }
-            self.findings.push(finding);
+            self.findings.push(finding.of(&self.design.parts[part].id));
         }
         slot.typed.extend(slot.chip.serial_read());
         let text = whole_characters(&mut slot.typed);

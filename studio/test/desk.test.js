@@ -107,6 +107,30 @@ test('the run-through starts as soon as the fresh board is there', async () => {
   assert.deepEqual(sent.slice(-2).map(message => message.do ?? message.type), ['play', 'run']);
 });
 
+test('another value opens the same circuit with it, and runs it; undo gives the old one back', async () => {
+  const diagram = { parts: [{ id: 'r1', type: 'wokwi-resistor', attrs: { value: '10' } }], connections: [] };
+  const given = [{ name: 'diagram.json', bytes: new TextEncoder().encode(JSON.stringify(diagram)) }, { name: 'app.elf', bytes: new Uint8Array(4) }];
+  const { session, sent, answer } = setUp(), { now } = session;
+  const seen = value => ({ ...opened, describe: { parts: [{ id: 'r1', value }], imported: { names: { r1: 'r1' } } } });
+  const sentValue = () => JSON.parse(new TextDecoder().decode(sent.findLast(message => message.type === 'open').project.files[0].bytes)).parts[0].attrs.value;
+  await session.takeFiles(given);
+  answer('opened', seen('10'));
+  await session.change('r1', '150');
+  assert.equal(sentValue(), '150');
+  answer('opened', seen('150'));
+  assert.equal(sent.at(-1).type, 'run');
+  await session.change('r1', '220');
+  assert.deepEqual([...now.project.changes], [['r1', { was: '10', value: '220' }]]);
+  answer('opened', seen('220'));
+  // A new program does not bring the old value back.
+  await session.takeFiles([{ name: 'app.elf', bytes: new Uint8Array(8) }]);
+  assert.equal(sentValue(), '220');
+  assert.equal(now.project.changes.get('r1').was, '10');
+  answer('opened', seen('220'));
+  await session.change('r1', '10');
+  assert.equal(sentValue(), '10');
+});
+
 test('without the boot ROM a Pico project says so and does not start', async () => {
   const { session, sent } = setUp();
   await session.choose({ id: 'pico', name: 'Blink', files: ['blink.elf'], needsRom: true });

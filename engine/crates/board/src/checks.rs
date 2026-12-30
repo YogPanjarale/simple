@@ -77,18 +77,23 @@ pub(crate) fn audit(board: &mut Board) {
                 } else {
                     Severity::Warning
                 };
-                found.push(Finding::new(
-                    now,
-                    severity,
-                    "over-current",
-                    format!(
-                        "the {} of {part} carries {}, rated for {}; {}",
-                        rated.what,
-                        unit(amps, "A"),
-                        unit(rated.limit.amps, "A"),
-                        rated.limit.source
-                    ),
-                ));
+                found.push(
+                    Finding::new(
+                        now,
+                        severity,
+                        "over-current",
+                        format!(
+                            "the {} of {part} carries {}, rated for {}; {}",
+                            rated.what,
+                            unit(amps, "A"),
+                            unit(rated.limit.amps, "A"),
+                            rated.limit.source
+                        ),
+                    )
+                    .of(part)
+                    .measured(amps, rated.limit.amps, "A", &rated.limit.source)
+                    .across((board.volts(nodes[0]) - board.volts(nodes[1])).abs()),
+                );
             }
         }
         if rated.limit.volts > 0.0 {
@@ -99,18 +104,22 @@ pub(crate) fn audit(board: &mut Board) {
                 across.abs()
             };
             if volts > 1.01 * rated.limit.volts && board.audit.once(format!("over-voltage:{}", rated.element)) {
-                found.push(Finding::new(
-                    now,
-                    Severity::Error,
-                    "over-voltage",
-                    format!(
-                        "{part} saw {} across its {}, rated for {}; {}",
-                        unit(volts, "V"),
-                        rated.what,
-                        unit(rated.limit.volts, "V"),
-                        rated.limit.source
-                    ),
-                ));
+                found.push(
+                    Finding::new(
+                        now,
+                        Severity::Error,
+                        "over-voltage",
+                        format!(
+                            "{part} saw {} across its {}, rated for {}; {}",
+                            unit(volts, "V"),
+                            rated.what,
+                            unit(rated.limit.volts, "V"),
+                            rated.limit.source
+                        ),
+                    )
+                    .of(part)
+                    .measured(volts, rated.limit.volts, "V", &rated.limit.source),
+                );
             }
         }
     }
@@ -120,30 +129,40 @@ pub(crate) fn audit(board: &mut Board) {
         let part = &board.design.parts[supply.part].id;
         let net = board.net_name(supply.vdd);
         if volts > 1.01 * supply.max && board.audit.once(format!("supply-high:{index}")) {
-            found.push(Finding::new(
-                now,
-                Severity::Error,
-                "supply-high",
-                format!(
-                    "{net} reaches {volts:.6} V, {part} takes at most {:.6} V; {}",
-                    supply.max, supply.source
-                ),
-            ));
+            found.push(
+                Finding::new(
+                    now,
+                    Severity::Error,
+                    "supply-high",
+                    format!(
+                        "{net} reaches {volts:.6} V, {part} takes at most {:.6} V; {}",
+                        supply.max, supply.source
+                    ),
+                )
+                .of(part)
+                .on(&net)
+                .measured(volts, supply.max, "V", &supply.source),
+            );
         }
         let low = now >= 50 * MS && volts > 0.3 * supply.min && volts < 0.99 * supply.min;
         if board
             .audit
             .persists(format!("supply-low:{index}"), low.then_some(volts), 5, now)
         {
-            found.push(Finding::new(
-                now,
-                Severity::Error,
-                "supply-low",
-                format!(
-                    "{net} only reaches {volts:.6} V, {part} needs {:.6} V; {}",
-                    supply.min, supply.source
-                ),
-            ));
+            found.push(
+                Finding::new(
+                    now,
+                    Severity::Error,
+                    "supply-low",
+                    format!(
+                        "{net} only reaches {volts:.6} V, {part} needs {:.6} V; {}",
+                        supply.min, supply.source
+                    ),
+                )
+                .of(part)
+                .on(&net)
+                .measured(volts, supply.min, "V", &supply.source),
+            );
         }
     }
 
@@ -170,7 +189,10 @@ pub(crate) fn audit(board: &mut Board) {
                     "input {} of {part} is at {volts:.6} V on {net}; the guaranteed input range ends at {low:.6} V low and {high:.6} V high; {}",
                     input.name, input.source
                 ),
-            ));
+            )
+            .of(part)
+            .on(&net)
+            .measured(volts, high, "V", &input.source));
         }
     }
 
@@ -188,7 +210,10 @@ pub(crate) fn audit(board: &mut Board) {
                 format!(
                     "{net} puts {volts:.2} V on a pin of {part}, the limit is {most:.2} V; absolute maximum ratings of the pin"
                 ),
-            ));
+            )
+            .of(part)
+            .on(&net)
+            .measured(volts, most, "V", "absolute maximum ratings of the pin"));
         }
     }
 
@@ -270,7 +295,9 @@ fn copper(board: &mut Board, now: Ps, found: &mut Vec<Finding>) {
                 track.thickness,
                 track.resistance
             ),
-        ));
+        )
+        .on(&net)
+        .measured(rise, 20.0, "K", "IPC-2221B section 6.2"));
     }
 }
 

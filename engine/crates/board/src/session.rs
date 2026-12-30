@@ -243,6 +243,15 @@ impl Session {
                     "severity": format!("{:?}", finding.severity).to_lowercase(),
                     "code": finding.code,
                     "message": finding.message,
+                    "part": finding.part,
+                    "net": finding.net,
+                    "measured": finding.measured.as_ref().map(|measured| json!({
+                        "value": measured.value,
+                        "limit": measured.limit,
+                        "unit": measured.unit,
+                        "across": measured.across,
+                        "source": measured.source,
+                    })),
                 })
             })
             .collect::<Vec<_>>();
