@@ -14,6 +14,7 @@ mod fat;
 mod heat;
 mod hx711;
 mod i2c;
+mod i2s;
 mod ili9341;
 mod infrared;
 mod keypad;
@@ -294,6 +295,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| rgb::make(spec, part))
         .or_else(|| sound::make(spec, part))
         .or_else(|| i2c::make(spec, part))
+        .or_else(|| i2s::make(spec, part))
         .or_else(|| spi::make(spec, part))
         .or_else(|| display::make(spec, part))
         .or_else(|| onewire::make(spec, part))

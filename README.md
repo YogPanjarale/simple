@@ -32,7 +32,7 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 | Input | button, switch, DIP switch, tilt switch, knob, slider, joystick, rotary encoder, touch pads, keypad |
 | Output | SSD1306, LCD1602 and LCD2004, ST7920, ILI9341 colour screen, MAX7219 and NeoPixel panels, 7-segment digits, LED bar, NeoPixel, buzzer, speaker, relay, servo, stepper motor with A4988 or TMC2209, fan |
 | Sensors and memory | DS18B20, DHT11, DHT22, HC-SR04, thermistor, light and motion modules, MPU-6050, DS1307, HX711, infrared, EEPROM, flash, SD card, 74HC595 |
-| Wires | UART, I2C, SPI, 1-Wire, CAN, and Wi-Fi to a simulated network |
+| Wires | UART, I2C, SPI, I2S, 1-Wire, CAN, and Wi-Fi to a simulated network |
 | Tools | scripted run-throughs of a board, trying out defects, debugging with GDB |
 
 ![A KiCad board and its run-through in the Studio](pictures/kicad.png)
@@ -88,7 +88,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 924 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 957 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 

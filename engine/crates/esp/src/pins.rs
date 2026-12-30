@@ -407,6 +407,11 @@ impl Pins {
         self.refresh(sys);
     }
 
+    /// Whether the matrix or a fixed function leads this output signal to any pad.
+    pub fn drives(&self, signal: u8) -> bool {
+        (0..self.count).any(|pad| self.driver(pad) == Some(signal as usize))
+    }
+
     pub fn pad(&self, pad: usize) -> Pad {
         self.shown.get(pad).copied().unwrap_or_default()
     }
@@ -537,8 +542,8 @@ impl Pins {
     pub fn volts(&self, pad: usize) -> f64 {
         match self.wired >> pad & 1 != 0 {
             true => self.applied[pad],
-            false if self.level(pad) => self.supply,
-            false => 0.0,
+            // A pad that nothing on the board holds has what its converter puts out.
+            false => self.dac[pad].unwrap_or(if self.level(pad) { self.supply } else { 0.0 }),
         }
     }
 

@@ -40,11 +40,13 @@ sources! {
     UsbTx UsbRx UsbSof
     Ledc
     Pcnt
+    Mcpwm0 Mcpwm1
     Rmt0Tx Rmt1Tx Rmt2Tx Rmt3Tx
     Rmt0Rx Rmt1Rx Rmt2Rx Rmt3Rx
     Adc
     Dma0 Dma1 Dma2 Dma3 Dma4
     Spi2 Spi3
+    I2s0Tx I2s0Rx I2s1Tx I2s1Rx
     Sha Aes Rsa
     Radio
     Brownout
@@ -87,6 +89,8 @@ pub struct Hz {
     pub adc: u64,
     /// SPI2 of the C6. The C3 chooses in the block itself.
     pub spi: u64,
+    /// MCPWM of the C6; the others have PLL_160M in front of the block.
+    pub pwm: u64,
     /// Clocks the calibration counter can measure. 0: not running.
     pub cali: [u64; 4],
 }
@@ -180,6 +184,7 @@ impl Sys {
                 rmt: 0,
                 adc: 0,
                 spi: 40_000_000,
+                pwm: 0,
                 cali: [136_000, 17_500_000 / 256, 0, 0],
             },
             reset: None,

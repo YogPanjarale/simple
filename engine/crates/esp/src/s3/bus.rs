@@ -8,7 +8,9 @@ use crate::flash::Flash;
 use crate::gdma::{Gdma, Peripheral};
 use crate::hmac::Hmac;
 use crate::i2c::I2c;
+use crate::i2s::I2s;
 use crate::ledc::Ledc;
+use crate::mcpwm::Mcpwm;
 use crate::misc::{rtc_crc, Analog, Efuse, Rng, BOD};
 use crate::mspi::{Cache, Mspi};
 use crate::pcnt::Pcnt;
@@ -64,11 +66,15 @@ const NEAR: u32 = 0x600c_0000;
 const GATES: &[(u32, u32, Field)] = &[
     (0x60000, 0, SYSTEM_UART_CLK_EN),
     (0x60010, 0, SYSTEM_UART1_CLK_EN),
+    (0x6000f, 0, SYSTEM_I2S0_CLK_EN),
+    (0x6002d, 0, SYSTEM_I2S1_CLK_EN),
     (0x6002e, 1, SYSTEM_UART2_CLK_EN),
     (0x60013, 0, SYSTEM_I2C_EXT0_CLK_EN),
     (0x60027, 0, SYSTEM_I2C_EXT1_CLK_EN),
     (0x60016, 0, SYSTEM_RMT_CLK_EN),
     (0x60017, 0, SYSTEM_PCNT_CLK_EN),
+    (0x6001e, 0, SYSTEM_PWM0_CLK_EN),
+    (0x6002c, 0, SYSTEM_PWM1_CLK_EN),
     (0x60019, 0, SYSTEM_LEDC_CLK_EN),
     (0x6001f, 0, SYSTEM_TIMERGROUP_CLK_EN),
     (0x60020, 0, SYSTEM_TIMERGROUP1_CLK_EN),
@@ -116,9 +122,11 @@ pub struct Bus {
     dma: Gdma,
     spi: [Spi; 2],
     i2c: [I2c; 2],
+    i2s: [I2s; 2],
     ledc: Ledc,
     rmt: Rmt,
     pcnt: Pcnt,
+    pwm: [Mcpwm; 2],
     sar: Sar,
     twai: Twai,
     sha: Sha,
@@ -178,10 +186,12 @@ impl Bus {
             usb: Usb::new(&s),
             dma: Gdma::new(&s),
             spi: [Spi::new(&s, 0), Spi::new(&s, 1)],
+            i2s: [I2s::new(&s, 0), I2s::new(&s, 1)],
             i2c: [I2c::new(&s, 0), I2c::new(&s, 1)],
             ledc: Ledc::new(&s),
             rmt: Rmt::new(&s),
             pcnt: Pcnt::new(&s),
+            pwm: std::array::from_fn(|n| Mcpwm::new(&s, n)),
             sar: Sar::new(&s),
             twai: Twai::new(&s, 0),
             sha: Sha::new(&s),
@@ -227,6 +237,7 @@ impl Bus {
             self.uart.iter_mut().for_each(|uart| uart.reset(s, &mut self.pins));
             self.dma.reset(s);
             self.spi.iter_mut().for_each(|spi| spi.reset(s, &mut self.pins));
+            self.i2s.iter_mut().for_each(|i2s| i2s.reset(s, &mut self.pins));
             self.i2c.iter_mut().for_each(|i2c| i2c.reset(s, &mut self.pins));
             self.ledc.reset(s, &mut self.pins);
             self.rmt.reset(s, &mut self.pins);
@@ -295,6 +306,7 @@ impl Bus {
         self.timg.iter_mut().for_each(|timers| timers.retime(s));
         self.uart.iter_mut().for_each(|uart| uart.configure(s));
         self.ledc.retime(s, &mut self.pins);
+        self.pwm.iter_mut().for_each(|pwm| pwm.retime(s, &mut self.pins));
         self.rtc.arm_wdt(s);
         s.end = true;
     }
@@ -365,6 +377,12 @@ impl Bus {
                     }
                 }
                 self.pcnt.pad_changed(s, pins, pad);
+                for i2s in &mut self.i2s {
+                    i2s.pad_changed(s, pins, &mut Some(&mut self.dma), &mut self.mem, pad);
+                }
+                for pwm in &mut self.pwm {
+                    pwm.pad_changed(s, pins, pad);
+                }
                 for uart in &mut self.uart {
                     let [rx, cts] = uart.inputs();
                     if pins.in_pad(rx) == Ok(pad) {
@@ -508,6 +526,16 @@ impl Bus {
             Source::UsbSof => self.usb.fire_sof(s),
             Source::Ledc => self.ledc.fire(s, pins),
             Source::Pcnt => self.pcnt.fire(s),
+            Source::I2s0Tx | Source::I2s1Tx => {
+                let n = (source == Source::I2s1Tx) as usize;
+                self.i2s[n].fire_tx(s, pins, &mut Some(&mut self.dma), &mut self.mem);
+            }
+            Source::I2s0Rx | Source::I2s1Rx => {
+                let n = (source == Source::I2s1Rx) as usize;
+                self.i2s[n].fire_rx(s, pins, &mut Some(&mut self.dma), &mut self.mem);
+            }
+            Source::Mcpwm0 => self.pwm[0].fire(s, &mut self.pins),
+            Source::Mcpwm1 => self.pwm[1].fire(s, &mut self.pins),
             Source::Rmt0Tx | Source::Rmt1Tx | Source::Rmt2Tx | Source::Rmt3Tx => {
                 self.rmt.tx_due(s, pins, from(Source::Rmt0Tx));
             }
@@ -581,11 +609,15 @@ impl Bus {
             // The PLL has always finished its calibration.
             0x6000e if off == 0x40 => self.store(a)[off] | 1 << 24,
             0x6000e if off < 0x100 => self.store(a)[off],
+            0x6000f if off < 0x100 => self.i2s[0].read(s, off),
+            0x6002d if off < 0x100 => self.i2s[1].read(s, off),
             0x60013 if off < 0x200 => self.i2c[0].read(s, off),
             0x60027 if off < 0x200 => self.i2c[1].read(s, off),
             0x60016 if off < 0x100 => self.rmt.read(off),
             0x60016 if (0x800..0xe00).contains(&off) => self.rmt.ram_read(off - 0x800),
             0x60017 if off < 0x100 => self.pcnt.read(off),
+            0x6001e if off < 0x200 => self.pwm[0].read(&mut self.s, off),
+            0x6002c if off < 0x200 => self.pwm[1].read(&mut self.s, off),
             0x60019 if off < 0x200 => self.ledc.read(s, off),
             0x6001f => self.timg[0].read(s, off),
             0x60020 => self.timg[1].read(s, off),
@@ -658,11 +690,15 @@ impl Bus {
             0x6000e if off < 0x100 => {
                 self.store(a).store(off, v);
             }
+            0x6000f if off < 0x100 => self.i2s[0].write(s, pins, mem, off, v),
+            0x6002d if off < 0x100 => self.i2s[1].write(s, pins, mem, off, v),
             0x60013 if off < 0x200 => self.i2c[0].write(s, pins, off, v),
             0x60027 if off < 0x200 => self.i2c[1].write(s, pins, off, v),
             0x60016 if off < 0x100 => self.rmt.write(s, pins, off, v),
             0x60016 if (0x800..0xe00).contains(&off) => self.rmt.ram_write(off - 0x800, v),
             0x60017 if off < 0x100 => self.pcnt.write(s, pins, off, v),
+            0x6001e if off < 0x200 => self.pwm[0].write(s, pins, off, v),
+            0x6002c if off < 0x200 => self.pwm[1].write(s, pins, off, v),
             0x60019 if off < 0x200 => self.ledc.write(s, pins, off, v),
             0x6001f => self.timg[0].write(s, off, v),
             0x60020 => self.timg[1].write(s, off, v),
@@ -784,6 +820,11 @@ impl Bus {
         if on(0, SYSTEM_SYSTIMER_RST) {
             self.systimer.reset(s);
         }
+        for (n, line) in [SYSTEM_I2S0_RST, SYSTEM_I2S1_RST].into_iter().enumerate() {
+            if on(0, line) {
+                self.i2s[n].reset(s, pins);
+            }
+        }
         if on(0, SYSTEM_LEDC_RST) {
             self.ledc.reset(s, pins);
         }
@@ -792,6 +833,11 @@ impl Bus {
         }
         if on(0, SYSTEM_PCNT_RST) {
             self.pcnt.reset(s);
+        }
+        for (n, line) in [SYSTEM_PWM0_RST, SYSTEM_PWM1_RST].into_iter().enumerate() {
+            if on(0, line) {
+                self.pwm[n].reset(s, pins);
+            }
         }
         if on(0, SYSTEM_APB_SARADC_RST) {
             self.sar.reset_digital(s);

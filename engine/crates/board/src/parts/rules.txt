@@ -49,6 +49,7 @@ buzzer | *active*buzzer* TMB12A05* | type=active i=25m hz=2300 | | TMB12A05 data
 buzzer | s:Device:Buzzer* f:Buzzer_Beeper:* MLT-8530* | type=magnetic ohm=16 max=110m | | MLT-8530 datasheet
 amplifier | *PAM8403* | gain=15.8 rin=18k ron=160m iq=16m i=850m trip=2 min=2.5 max=5.5 | 1=+OUT_L 2=PGND 3=-OUT_L 4=PVDD 5=MUTE 6=VDD 7=INL 8=VREF 9=NC 10=INR 11=GND 12=SHDN 13=PVDD 14=-OUT_R 15=PGND 16=+OUT_R | PAM8403 datasheet
 speaker | s:Device:Speaker* f:Speaker* | ohm=8 w=1 l=60u f0=300 db=85 | | typical 40 mm speaker
+max98357a | *MAX98357* | ron=310m iq=2.4m standby=340u eff=0.92 i=2.8 min=2.5 max=5.5 | 1=DIN 2=GAIN 3=GND 4=SD 7=VDD 8=VDD 9=OUT+ 10=OUT- 11=GND 14=LRCLK 15=GND 16=BCLK | MAX98357A datasheet
 resistor | s:Device:R s:Device:R_Small* s:Device:R_US* s:Device:R_Shunt* f:Resistor_SMD:* f:Resistor_THT:* r:R
 capacitor | s:Device:C s:Device:C_Small* s:Device:C_Polar* s:Device:CP* f:Capacitor_SMD:* f:Capacitor_THT:* r:C
 inductor | s:Device:L s:Device:L_* f:Inductor_SMD:* f:Inductor_THT:* r:L
