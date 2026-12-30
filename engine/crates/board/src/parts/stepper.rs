@@ -1,4 +1,5 @@
-//! Bipolar stepper motor and the axis it pushes, with end switches.
+//! Stepper motors: a bipolar one with the axis it pushes and its end switches, and a unipolar
+//! one with a gear, as the 28BYJ-48.
 
 use super::{Spec, boxed};
 use crate::design::{NodeId, Part};
@@ -25,6 +26,22 @@ const FIELD_AMPS: f64 = 0.02;
 /// Smoothing of the field's speed; steps come one by one.
 const SPEED_TIME: f64 = 4e-3;
 
+/// Half windings that carry current in opposite directions for this long are wired wrongly.
+const CROSSED: Ps = 2 * MS;
+
+/// A coil, or half of one in a unipolar motor.
+struct Winding {
+    coil: ElId,
+    emf: ElId,
+    /// Which of the two currents of the field it adds to, and in which direction.
+    axis: usize,
+    sign: f64,
+}
+
+/// A unipolar motor has two half windings for each of the two coils, joined at a common wire:
+/// the current of one half less that of the other makes the field. The halves are wound
+/// together, but their coupling is not modelled: each is a coil of its own.
+///
 /// The rotor hangs on the field of its coils like on a spring. With too little torque it
 /// falls behind by four steps at a time, and that is what "lost steps" means. The field is
 /// nothing but the two currents; the turning rotor answers with a voltage in each coil.
@@ -34,12 +51,15 @@ const SPEED_TIME: f64 = 4e-3;
 /// taken to stand on the first field, so that the axis begins at `at` without a jump.
 struct Stepper {
     spec: Spec,
-    coils: [ElId; 2],
-    emf: [ElId; 2],
+    windings: Vec<Winding>,
+    /// Turns of the rotor for one of the output, 1 without a gear.
+    gear: f64,
     /// Constants of the motor and axis: newton metres per ampere (or volt seconds), inertia.
     constant: f64,
     inertia: f64,
-    /// Newton metres of friction and of whatever hangs on the axis.
+    /// Newton metres at the rotor of the motor's own friction, and of that and whatever hangs
+    /// on the axis.
+    friction: f64,
     load: f64,
     currents: [f64; 2],
     /// Direction of the field at rotor position 0, known from the first current on.
@@ -59,18 +79,22 @@ struct Stepper {
     ends: [bool; 2],
     against_end: bool,
     told: bool,
+    /// Since when current goes in at one end of a unipolar motor and out at another.
+    crossed: Option<Ps>,
+    told_crossed: bool,
 }
 
 impl Stepper {
     fn new(spec: &Spec) -> Self {
         let mut stepper = Self {
             spec: spec.clone(),
-            coils: [0; 2],
-            emf: [0; 2],
+            windings: Vec::new(),
+            gear: spec.num("gear", 1.0),
             // The holding torque is given for both coils at the rated current.
             constant: spec.num("nm", 0.4) / (spec.num("i", 1.5) * 2f64.sqrt()),
             inertia: 0.0,
-            load: spec.num("load", 0.02),
+            friction: spec.num("friction", 0.0),
+            load: spec.num("friction", 0.0) + spec.num("load", 0.02) / spec.num("gear", 1.0),
             currents: [0.0; 2],
             origin: None,
             field: 0.0,
@@ -86,6 +110,8 @@ impl Stepper {
             ends: [false; 2],
             against_end: false,
             told: false,
+            crossed: None,
+            told_crossed: false,
         };
         let metres_per_radian = stepper.pitch() * 1e-3 / stepper.step_angle();
         stepper.inertia = spec.num("j", 5.4e-6) + spec.num("kg", 0.3) * metres_per_radian.powi(2);
@@ -100,6 +126,47 @@ impl Stepper {
     /// Millimetres per full step.
     fn pitch(&self) -> f64 {
         self.spec.num("mm", 40.0) / self.spec.num("steps", 200.0)
+    }
+
+    /// The current that makes each half of the field.
+    fn field_amps(&self, amps: impl Fn(ElId) -> f64) -> [f64; 2] {
+        let mut sum = [0.0; 2];
+        for winding in &self.windings {
+            sum[winding.axis] += winding.sign * amps(winding.coil);
+        }
+        sum
+    }
+
+    /// With the common wire at its place, all currents of a unipolar motor flow away from it,
+    /// or all towards it.
+    fn check_common(&mut self, context: &mut Context) {
+        let limit = 0.1 * self.spec.num("i", 1.5);
+        let amps = |sign: f64| {
+            let mut windings = self.windings.iter();
+            windings.any(|winding| sign * context.amps(winding.coil) > limit)
+        };
+        if self.told_crossed || self.spec.num("unipolar", 0.0) == 0.0 || !(amps(1.0) && amps(-1.0)) {
+            self.crossed = None;
+            return;
+        }
+        let since = *self.crossed.get_or_insert(context.t);
+        if context.t - since >= CROSSED {
+            self.told_crossed = true;
+            context.note(
+                Severity::Warning,
+                "common-wire",
+                "the motor's red common wire is not on its supply: \
+                 current goes in at one of the other wires and out at the next, \
+                 so it will not turn. On the motor's plug the common is pin 5; \
+                 KiCad's symbol draws it at pin 1"
+                    .to_string(),
+            );
+        }
+    }
+
+    /// Degrees that the output shaft has turned.
+    fn angle_out(&self) -> f64 {
+        self.rotor * self.step_angle().to_degrees() / self.gear
     }
 
     fn start(&self) -> f64 {
@@ -229,10 +296,25 @@ impl Stepper {
 
 impl Device for Stepper {
     fn build(&mut self, build: &mut Build) {
-        for (index, (plus, minus)) in [("A+|1", "A-|2"), ("B+|3", "B-|4")].into_iter().enumerate() {
-            let (plus, minus) = (build.pin(plus), build.pin(minus));
+        // Each winding from its first end to its last, and what it adds to the field.
+        let windings = if self.spec.num("unipolar", 0.0) != 0.0 {
+            // The plug of the 28BYJ-48: blue, pink, yellow, orange and the red common wire.
+            // Blue, pink, yellow, orange is the order that turns the field.
+            let common = build.pin("RED|COM|5");
+            let ends = ["BLUE|1", "PINK|2", "YELLOW|3", "ORANGE|4"].map(|name| build.pin(name));
+            (0..4)
+                .map(|index| (common, ends[index], index % 2, if index < 2 { 1.0 } else { -1.0 }))
+                .collect()
+        } else {
+            [("A+|1", "A-|2"), ("B+|3", "B-|4")]
+                .into_iter()
+                .enumerate()
+                .map(|(axis, (plus, minus))| (build.pin(plus), build.pin(minus), axis, 1.0))
+                .collect::<Vec<_>>()
+        };
+        for (plus, minus, axis, sign) in windings {
             let (after_coil, after_winding) = (build.fresh(), build.fresh());
-            self.coils[index] = build.add(ElementDef::Coil {
+            let coil = build.add(ElementDef::Coil {
                 a: plus,
                 b: after_coil,
                 henries: self.spec.num("l", 2.8e-3),
@@ -242,13 +324,13 @@ impl Device for Stepper {
                 b: after_winding,
                 ohms: self.spec.num("ohm", 1.65),
             });
-            self.emf[index] = build.add(ElementDef::Voltage {
+            let emf = build.add(ElementDef::Voltage {
                 plus: after_winding,
                 minus,
                 volts: 0.0,
             });
             build.limit(
-                self.coils[index],
+                coil,
                 "motor coil",
                 Limit {
                     amps: 1.5 * self.spec.num("i", 1.5),
@@ -256,6 +338,7 @@ impl Device for Stepper {
                     ..Limit::default()
                 },
             );
+            self.windings.push(Winding { coil, emf, axis, sign });
         }
         self.awake = true;
         build.timer(0, MS);
@@ -268,11 +351,13 @@ impl Device for Stepper {
     fn timer(&mut self, context: &mut Context, _id: u32) {
         let seconds = (context.t - self.at) as f64 * 1e-12;
         self.at = context.t;
-        let before = std::mem::replace(&mut self.currents, self.coils.map(|coil| context.amps(coil)));
+        let amps = self.field_amps(|coil| context.amps(coil));
+        let before = std::mem::replace(&mut self.currents, amps);
         let field = self.field;
         self.follow_field(seconds);
         self.turn(before, seconds);
         self.report(context);
+        self.check_common(context);
         if (self.field - field).abs() > 1e-3 || self.speed.abs() > 0.5 {
             self.moved = context.t;
         }
@@ -283,8 +368,10 @@ impl Device for Stepper {
         }
         let (sine, cosine) = self.angle();
         let volts = self.constant * self.speed * self.step_angle();
-        context.voltage(self.emf[0], -volts * sine);
-        context.voltage(self.emf[1], volts * cosine);
+        let induced = [-volts * sine, volts * cosine];
+        for winding in &self.windings {
+            context.voltage(winding.emf, winding.sign * induced[winding.axis]);
+        }
         if self.awake {
             context.timer(0, TICK);
         }
@@ -294,11 +381,11 @@ impl Device for Stepper {
         match (name, value.as_f64()) {
             // Newton metres that hold the axis back.
             ("load", Some(torque)) => {
-                self.load = torque.max(0.0);
+                self.load = self.friction + torque.max(0.0) / self.gear;
                 self.wake(context);
             }
             // Pushed by hand to a place in millimetres.
-            ("move", Some(place)) => {
+            ("move", Some(place)) if self.gear == 1.0 => {
                 self.rotor = (place - self.start()) / self.pitch();
                 self.lock = ((self.field - self.rotor) / 4.0).round() * 4.0;
                 self.report(context);
@@ -310,7 +397,23 @@ impl Device for Stepper {
     }
 
     fn state(&self, seen: &Seen) -> Value {
-        let [a, b] = self.coils.map(|coil| seen.amps(coil));
+        let [a, b] = self.field_amps(|coil| seen.amps(coil));
+        if self.spec.num("unipolar", 0.0) != 0.0 {
+            let mut amps = [0.0; 4];
+            for (amps, winding) in amps.iter_mut().zip(&self.windings) {
+                *amps = seen.amps(winding.coil);
+            }
+            return json!({
+                "kind": "motor",
+                "angle": self.angle_out(),
+                "steps": self.rotor,
+                "lost": self.lost,
+                "strain": self.strain,
+                "speed": self.speed * self.step_angle().to_degrees() / self.gear,
+                "coils": amps,
+                "amps": a.hypot(b),
+            });
+        }
         json!({
             "kind": "motor",
             "steps": self.rotor,

@@ -46,6 +46,7 @@ l298 | *L298N* *L298HN* s:Driver_Motor:L298* | | 1=SENSEA 2=OUT1 3=OUT2 4=VS 5=I
 uln2003 | *ULN2003* | | 1=I1 2=I2 3=I3 4=I4 5=I5 6=I6 7=I7 8=GND 9=COM 10=O7 11=O6 12=O5 13=O4 14=O3 15=O2 16=O1 | ULN2003A data sheet (TI SLRS027)
 a4988 | *A4988* | vref=0.8 rs=0.1 vmin=8 | | A4988 data sheet (Allegro); VREF and RS as on a module set to 1 A
 steppermotor | s:Motor:Stepper_Motor_bipolar* *17HS* *NEMA17* | nm=0.4 i=1.5 ohm=1.65 l=2.8m j=5.4u steps=200 kg=0.3 load=0.02 mm=40 at=50 trigger=0.5 | | 17HS4401 class motor, 42 mm
+steppermotor | 28BYJ* | unipolar=1 gear=63.68395 steps=32 ohm=50 l=15m i=0.1 nm=1.4m friction=0.25m load=0 j=30n kg=0 mm=0 | 1=BLUE 2=PINK 3=YELLOW 4=ORANGE 5=RED | 28BYJ-48 data sheet: 50 ohm, 32 steps and gear 1:64 (counted: 63.68395); inductance, inertia and torques assumed
 button | s:Switch:SW_Push* f:Button_Switch_*:SW_Push* f:Button_Switch_THT:SW_PUSH* PTS645* PTS810* B3F* | | | datasheet of the switch
 switch | s:Switch:SW_DIP* s:Switch:SW_Slide*
 pot | s:Device:R_Potentiometer* f:Potentiometer* r:RV
