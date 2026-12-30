@@ -1,17 +1,19 @@
 // The measuring tools: oscilloscope, logic analyser and bus reader, on the same probes.
 import { remember, remembered } from './files.js';
-import { BAUDS, CAN_BAUDS, BUSES, BUS_HEAD, LINES, PROBES, SPANS, busRow, busSays, endNets, guess, lanePath, linePath, measured, netList, reading, scale, timeOf } from './probes.js';
+import { BAUDS, CAN_BAUDS, BUSES, BUS_HEAD, LINES, PROBES, SPANS, against, busRow, busSays, endNets, guess, lanePath, linePath, measured, netList, reading, referenceSays, scale, timeOf } from './probes.js';
 
 const WIDTH = 1000, COLUMNS = 500;
 const KEPT = 'simple-probes';
 
-/** `unit()` is the size of a mark in the drawing. The rest are the page's own helpers. */
-export function createMeasure({ $, make, shape, session, svg, body, unit }) {
+/** `unit()` is the size of a mark in the drawing, `count()` the number of violations. The rest are the page's own helpers. */
+export function createMeasure({ $, make, shape, session, svg, body, unit, count }) {
   const { now } = session, plot = $('plot');
   let nets = [], netAt = () => null, asking = false, again = false, placing = false, picture = null;
   /** `{ net, drawn }`: drawn by the oscilloscope or not. */
   let probes = [], colours = new Map();
   let kit = 'scope', span = 0.01, trigger = '', until = null, pointer = null, fixed = null;
+  /** A run to compare with: its picture, and how it was taken. It outlives a reset and a changed value, not another project. */
+  let reference = null;
   let bus = { kind: 'i2c', lines: {} };
 
   const name = net => nets.find(entry => entry.net === net)?.name ?? net;
@@ -48,6 +50,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
       const net = netAt(item.dataset.end);
       if (net) item.dataset.net = net;
     }
+    if (reference?.id !== id()) reference = null;
     const kept = all()[id()] ?? {}, known = net => nets.some(entry => entry.net === net);
     probes = (kept.probes ?? []).filter(({ net }) => known(net));
     if (!kept.probes) for (const { tool, pins = [] } of tools) if (tool === 'scope') for (const pin of pins) { const net = netAt(pin); if (net && !probes.some(probe => probe.net === net)) probes.push({ net, drawn: probes.length < LINES }); }
@@ -75,6 +78,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     stop();
     plot.replaceChildren();
     $('reading').textContent = '';
+    compare();
     $('bus-rows').replaceChildren();
   }
 
@@ -108,6 +112,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
       gone.setAttribute('aria-label', `Take the probe off ${name(probe.net)}`);
       gone.addEventListener('click', () => { probes.splice(i, 1); colours.delete(probe.net); change(); $('put').focus(); });
       make('small', '', item);
+      make('small', '', item).className = 'ref';
       return item;
     }));
     $('put').disabled = probes.length >= PROBES;
@@ -222,13 +227,15 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     if (!picture) return;
     const box = plot.getBoundingClientRect(), height = Math.max(60, Math.round(WIDTH * box.height / Math.max(1, box.width))), text = WIDTH / Math.max(1, box.width);
     plot.setAttribute('viewBox', `0 0 ${WIDTH} ${height}`);
-    const tracks = probes.map(probe => ({ ...probe, ...picture.tracks.find(({ net }) => net === probe.net) })).filter(track => track.spans && (kit === 'logic' || track.drawn));
+    const drawn = ({ tracks }) => probes.map(probe => ({ ...probe, ...tracks.find(({ net }) => net === probe.net) })).filter(track => track.spans && (kit === 'logic' || track.drawn));
+    const tracks = drawn(picture), over = reference?.span === span && reference.trigger === trigger ? drawn(reference.picture) : [];
     for (let i = 1; i < 10; i++) shape('path', { class: 'rule', d: `M${i * WIDTH / 10} 0V${height}` }, plot);
     if (kit === 'scope') {
-      const { low, high, step } = scale(tracks), y = volts => 6 + (high - volts) / (high - low) * (height - 12);
+      const { low, high, step } = scale([...tracks, ...over]), y = volts => 6 + (high - volts) / (high - low) * (height - 12);
       const marks = [];
       for (let volts = low; volts <= high + 1e-9; volts += step) marks.push(volts);
       for (const volts of marks) shape('path', { class: volts ? 'rule' : 'rule zero', d: `M0 ${y(volts)}H${WIDTH}` }, plot);
+      for (const track of over) shape('path', { class: `trace ref line-${colour(track.net)}`, d: linePath(track.spans, COLUMNS, WIDTH, y) }, plot);
       for (const track of tracks) shape('path', { class: `trace line-${colour(track.net)}`, d: linePath(track.spans, COLUMNS, WIDTH, y) }, plot);
       for (const volts of marks) {
         shape('text', { x: 4, y: Math.min(height - 3, Math.max(13 * text, y(volts) - 3)), 'font-size': 12 * text }, plot).textContent = `${Number(volts.toFixed(2))} V`;
@@ -236,20 +243,37 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     } else {
       const lane = height / Math.max(1, tracks.length);
       tracks.forEach((track, i) => {
-        const room = Math.min(9, lane / 5);
+        const room = Math.min(9, lane / 5), before = over.find(({ net }) => net === track.net);
+        if (before) shape('path', { class: `trace ref line-${colour(track.net)}`, d: lanePath(before, COLUMNS, WIDTH, i * lane + room, lane - 2 * room) }, plot);
         shape('path', { class: 'rule', d: `M0 ${(i + 1) * lane}H${WIDTH}` }, plot);
         shape('path', { class: `trace line-${colour(track.net)}`, d: lanePath(track, COLUMNS, WIDTH, i * lane + room, lane - 2 * room) }, plot);
       });
     }
     if (picture.trigger !== null) shape('path', { class: 'hit', d: `M${WIDTH / 4} 0V${height}` }, plot);
     probes.forEach(({ net }, i) => {
-      const words = measured(picture.tracks.find(track => track.net === net)?.measure), cell = $('probes').children[i]?.querySelector('small');
-      if (cell && cell.textContent !== words) cell.textContent = words;
+      const of = one => one.tracks.find(track => track.net === net)?.measure, item = $('probes').children[i];
+      const put = (cell, words) => { if (cell && cell.textContent !== words) cell.textContent = words; };
+      put(item?.querySelector('small'), measured(of(picture)));
+      put(item?.querySelector('.ref'), reference ? against(of(picture), of(reference.picture)) : '');
     });
-    cursor(tracks, height);
+    compare();
+    cursor(tracks, over, height);
   }
 
-  function cursor(tracks, height) {
+  function compare() {
+    $('reference').textContent = reference ? 'Clear reference' : 'Set reference';
+    $('reference').disabled = !reference && !(picture?.tracks.length && now.view.t);
+    $('reference-says').hidden = !reference;
+    const words = reference ? referenceSays(reference, { span, trigger, count: count() }) : '';
+    if ($('reference-says').textContent !== words) $('reference-says').textContent = words;
+  }
+  $('reference').addEventListener('click', () => {
+    const values = [...now.project?.changes ?? []].map(([part, { value }]) => `${part} = ${value}`).join(', ');
+    reference = reference ? null : { id: id(), picture, span, trigger, values, t: picture.to, count: count() };
+    draw();
+  });
+
+  function cursor(tracks, over, height) {
     const at = pointer ?? fixed, line = (share, kind) => shape('path', { class: `cursor ${kind}`, d: `M${share * WIDTH} 0V${height}` }, plot);
     const { from, to, trigger: hit } = picture, time = share => from + share * (to - from);
     if (fixed !== null) line(fixed, 'fixed');
@@ -260,7 +284,10 @@ export function createMeasure({ $, make, shape, session, svg, body, unit }) {
     }
     line(at, '');
     const zero = pointer !== null && fixed !== null ? time(fixed) : hit ?? from, words = pointer !== null && fixed !== null ? 'after the mark' : hit !== null ? 'after the edge' : 'after the left side';
-    const values = tracks.map(track => [name(track.net), reading(track, at, COLUMNS, kit === 'logic')]).filter(([, words]) => words).map(words => words.join(' '));
+    const values = tracks.map(track => {
+      const before = over.find(({ net }) => net === track.net), say = one => reading(one, at, COLUMNS, kit === 'logic'), old = before && say(before);
+      return say(track) && `${name(track.net)} ${say(track)}${old ? ` (ref ${old})` : ''}`;
+    }).filter(Boolean);
     $('reading').textContent = `${timeOf(time(at) - zero)} ${words}: ${values.join(', ') || '-'}`;
   }
   const share = event => { const box = plot.getBoundingClientRect(); return Math.min(0.9999, Math.max(0, (event.clientX - box.left) / box.width)); };

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BUSES, SPANS, busRow, busSays, endNets, guess, lanePath, linePath, measured, netList, reading, scale, timeOf } from '../desk/probes.js';
+import { BUSES, SPANS, against, busRow, busSays, endNets, guess, lanePath, linePath, measured, netList, reading, referenceSays, scale, timeOf } from '../desk/probes.js';
 import { readDiagram } from '../wokwi.js';
 import { PROJECTS } from '../projects.js';
 import { start } from './start.js';
@@ -89,4 +89,23 @@ test('1-Wire and CAN are told in words', () => {
   assert.deepEqual(busRow('can', { ...message, address: 0x12, extended: true, read: true, answered: [false] }).slice(1), ['0x00000012', 'asks for it', 'nobody']);
   assert.deepEqual(busRow('can', { ...message, answered: [], trouble: 'broken off by an error' }).slice(1), ['-', '-', 'broken off by an error']);
   assert.match(busSays('can', { messages: [] }, true), /not CANH/);
+});
+
+test('A probe says what differs from the reference run', () => {
+  const pwm = (max, hertz, duty) => ({ min: 0, max, mean: max * duty, hertz, duty });
+  assert.equal(against(pwm(3.3, 1000, 0.5), pwm(3.3, 1000, 0.5)), 'ref: 0.00 V to 3.30 V, 1 kHz, high 50\u00a0%. \u0394 none');
+  assert.match(against(pwm(3.1, 1100, 0.7), pwm(3.3, 1000, 0.5)), /\u0394 high \u22120\.20 V, f \+10 %, duty \+20 points$/);
+  const steady = mean => ({ min: mean, max: mean, mean });
+  assert.match(against(steady(2.1), steady(1.8)), /^ref: steady at 1\.80 V\. \u0394 mean \+0\.30 V$/);
+  assert.match(against(pwm(3.3, 1000, 0.5), steady(0)), /\u0394 mean \+1\.65 V$/);
+  assert.equal(against(undefined, steady(0)), 'ref: steady at 0.00 V');
+  assert.equal(against(steady(0), undefined), 'ref: no data');
+});
+
+test('The reference says how it was taken, and when it cannot be overlaid', () => {
+  const reference = { span: 0.01, trigger: '+A', values: '', t: 1.5, count: 1 };
+  assert.equal(referenceSays(reference, { span: 0.01, trigger: '+A', count: 0 }), 'Reference: original values, t = 1.500 s. Violations: 1 in reference, 0 now.');
+  assert.match(referenceSays(reference, { span: 0.02, trigger: '+A', count: 0 }), /Taken at span 10 ms, traces not overlaid\.$/);
+  assert.match(referenceSays(reference, { span: 0.01, trigger: '-A', count: 0 }), /another trigger, traces not overlaid\.$/);
+  assert.match(referenceSays({ ...reference, trigger: '', values: 'r1 = 330' }, { span: 0.01, trigger: '', count: 0 }), /^Reference: r1 = 330,.*not aligned in time\.$/);
 });

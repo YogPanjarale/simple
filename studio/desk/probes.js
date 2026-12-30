@@ -102,6 +102,35 @@ export function measured(measure) {
   return measure.hertz ? `${swing}, ${hertzOf(measure.hertz)}, high ${Math.round(measure.duty * 100)}\u00a0%` : swing;
 }
 
+const signed = (value, words) => `${value > 0 ? '+' : '\u2212'}${words}`;
+/** A probe beside what it measured in the reference run: the old values, and what differs. */
+export function against(measure, before) {
+  if (!before) return 'ref: no data';
+  const then = `ref: ${measured(before)}`;
+  if (!measure) return then;
+  const swings = one => one.max - one.min >= 0.1, differ = [];
+  const volts = (name, a, b) => { if (Math.abs(a - b) >= 0.005) differ.push(`${name} ${signed(a - b, voltsOf(Math.abs(a - b)))}`); };
+  if (swings(measure) && swings(before)) {
+    volts('low', measure.min, before.min);
+    volts('high', measure.max, before.max);
+  } else volts('mean', measure.mean, before.mean);
+  if (measure.hertz && before.hertz) {
+    const share = measure.hertz / before.hertz - 1, points = Math.round(measure.duty * 100) - Math.round(before.duty * 100);
+    if (Math.abs(share) >= 0.001) differ.push(`f ${signed(share, `${Number(Math.abs(share * 100).toPrecision(2))} %`)}`);
+    if (points) differ.push(`duty ${signed(points, `${Math.abs(points)} points`)}`);
+  }
+  return `${then}. \u0394 ${differ.join(', ') || 'none'}`;
+}
+
+/** What the reference is, and why it cannot be laid over the picture if it cannot. */
+export function referenceSays(reference, { span, trigger, count }) {
+  const { t, values, count: then } = reference;
+  return [
+    `Reference: ${values || 'original values'}, t = ${t.toFixed(3)} s. Violations: ${then} in reference, ${count} now.`,
+    reference.span !== span ? `Taken at span ${timeOf(reference.span)}, traces not overlaid.` : reference.trigger !== trigger ? 'Taken with another trigger, traces not overlaid.' : !trigger ? 'No trigger, traces not aligned in time.' : '',
+  ].filter(Boolean).join(' ');
+}
+
 /** A round scale that holds all these voltages: `{ low, high, step }`. */
 export function scale(tracks) {
   const all = tracks.flatMap(track => track.spans.filter(Boolean)).flat();
