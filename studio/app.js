@@ -2,7 +2,7 @@
 import { createEngine } from './engine.js';
 import { createSound, tones } from './sound.js';
 import { PROJECTS, missing } from './projects.js';
-import { applySnapshot, cause, createView, echoes, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, timeText } from './view.js';
+import { applySnapshot, cause, createView, findingText, formatMilliamps, gaps, ledLight, rgbToRgba, serialShown, timeText } from './view.js';
 import { layout } from './circuit.js';
 import { drawBench } from './bench.js';
 import { addSlider, controlsOf } from './sliders.js';
@@ -459,6 +459,8 @@ function paint({ part, width, height, rgb }) {
 }
 
 function show({ snapshot, screens, sounds, pace }) {
+  // Also without new text: what a USB port said a moment ago is compared by now.
+  const waiting = view.recent.size > 0;
   applySnapshot(view, snapshot);
   for (const [id, { group, lamp, amps }] of drawn) {
     const state = view.parts[id];
@@ -505,12 +507,16 @@ function show({ snapshot, screens, sounds, pace }) {
       if (key.endsWith(' console')) typeInto(key.slice(0, -' console'.length), holder);
       serialBoxes.set(key, box);
     }
-    box.textContent = plainText(view.serial.get(key));
-    if (!left.has(box)) box.scrollTop = box.scrollHeight;
   }
-  if (changed.size && serialBoxes.size > 1) {
-    const keys = [...serialBoxes.keys()];
-    echoes(keys.map(key => view.serial.get(key))).forEach((echo, index) => { serialBoxes.get(keys[index]).parentElement.hidden = echo; });
+  if (changed.size || waiting) {
+    const usb = new Set(describe.parts.filter(part => part.status === 'chip').map(part => `${part.id} console`));
+    for (const [key, text] of serialShown(view, usb)) {
+      const box = serialBoxes.get(key);
+      box.parentElement.hidden = text === null;
+      if (text === null || box.textContent === text) continue;
+      box.textContent = text;
+      if (!left.has(box)) box.scrollTop = box.scrollHeight;
+    }
   }
   for (const finding of snapshot.findings ?? []) {
     const words = findingText(finding);

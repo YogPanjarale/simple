@@ -26,6 +26,8 @@ adc|peripherals/adc/oneshot_read|
 adcdma|peripherals/adc/continuous_read|
 nvs|storage/nvs_rw_value|
 stats|system/freertos/real_time_stats|
+usbhello|get-started/hello_world|CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+usbecho|peripherals/usb_serial_jtag/usb_serial_jtag_echo|
 deepsleep|system/deep_sleep|
 lightsleep|system/light_sleep|
 wdt|system/task_watchdog|
@@ -43,6 +45,8 @@ http|protocols/http_request|CONFIG_COMPILER_OPTIMIZATION_SIZE=y CONFIG_COMPILER_
 echo "$list" | while IFS='|' read -r name project set; do
     [ -z "$name" ] && continue
     if [ $# -gt 0 ] && [[ " $* " != *" $name "* ]]; then continue; fi
+    # The classic chip has no USB of its own.
+    case $name-$chip in usb*-esp32) continue ;; esac
     # The C3 has no pulse counter.
     [ $name-$chip != pcnt-c3 ] || continue
     # Nor MCPWM; the motor example's pins are those of the S3, and only the classic chip has the

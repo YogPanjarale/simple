@@ -6,7 +6,7 @@ import { createHost, MAX_DEBT_MS, SLICE_MS } from '../host.js';
 import { createDemoEngine } from '../demo-engine.js';
 import { PROJECTS, missing } from '../projects.js';
 import { createSound, tones } from '../sound.js';
-import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText, echoes, cause } from '../view.js';
+import { applySnapshot, createView, findingText, formatMilliamps, gaps, ledLight, plainText, rgbToRgba, SERIAL_KEEP, timeText, echoes, cause, serialShown } from '../view.js';
 import { layout, railName } from '../circuit.js';
 
 test('LED light follows the current', () => {
@@ -268,6 +268,23 @@ test('colour codes of terminals are left out of serial text', () => {
 test('a serial text that only repeats another one is recognised', () => {
   assert.deepEqual(echoes(['hello', 'hel', 'help', '', '']), [false, true, false, false, false]);
   assert.deepEqual(echoes(['hel', 'hello']), [false, true]);
+});
+
+test('the USB port of a chip shows only what the wires have not said', () => {
+  const view = createView();
+  const say = (t, part, text) => applySnapshot(view, { t, serial: text ? [{ part, port: 'console', text }] : [] });
+  const show = () => Object.fromEntries(serialShown(view, new Set(['U1 console'])));
+  say(0, 'U1', 'boot\r\n');
+  assert.equal(show()['U1 console'], 'boot\r\n', 'alone, it is shown as it comes');
+  // The wire is slower: what is new on USB waits for it.
+  say(1, 'monitor', 'boot\r\nHel');
+  say(1, 'U1', 'Hello\r\nRestarting\r\n');
+  assert.equal(show()['U1 console'], null);
+  say(1.01, 'monitor', 'lo\r\nResta');
+  say(1.1, 'monitor', 'rting\r\n');
+  say(1.6, 'U1', 'from USB\nmo');
+  say(2);
+  assert.deepEqual(show(), { 'monitor console': 'boot\r\nHello\r\nRestarting\r\n', 'U1 console': 'from USB\nmo' });
 });
 
 test('findings that differ only in the part have one cause', () => {

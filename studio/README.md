@@ -98,6 +98,11 @@ board of the Pico and the DevKit V1, 4.7 kohm pull-ups on a display module, a
 clock module (to 5 V) and a motion sensor module (to its own 3.3 V), and a
 listener on the serial output. The translation is shown as board text.
 
+The serial monitor listens to the board's first serial port. On an ESP32-C3, -S3 or
+-C6, what a program prints only over the chip's own USB port appears in a second box,
+with its own line to type into; with `"serialInterface": "USB_SERIAL_JTAG"` on the
+board the monitor is that USB port alone.
+
 A `test.json` beside `diagram.json` is a run-through, written as for a KiCad
 board (below). Its names are the ids of the diagram, `id:piece` for a part that
 is several (`rgb:G`, `stick:button`) and `$serialMonitor` for the serial text.

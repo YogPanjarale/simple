@@ -418,3 +418,32 @@ fn a_test_script_of_a_wokwi_project_uses_the_names_of_the_diagram() {
     // What the board carries besides the diagram (supplies, pull-ups) is not listed.
     assert_eq!(list("never"), ["esp", "r1", "rgb:B", "rgb:G"], "{coverage}");
 }
+
+#[test]
+fn a_test_script_reads_the_usb_port_when_it_is_the_monitor() {
+    let diagram = serde_json::json!({"connections": [], "parts": [
+        {"id": "esp", "type": "board-xiao-esp32-c3", "attrs": {"serialInterface": "USB_SERIAL_JTAG"}}]});
+    let script = serde_json::json!({"name": "hello", "steps": [
+        {"expect": {"within": "1s", "serial": {"$serialMonitor": "Hello world!"}}}]});
+    let program =
+        std::fs::read(root().join("../engine/crates/esp/fixtures/usbhello-c3.bin")).unwrap();
+    let mut engine = Engine::open(Project {
+        id: "own".into(),
+        files: vec![
+            ("p/diagram.json".into(), diagram.to_string().into_bytes()),
+            ("p/test.json".into(), script.to_string().into_bytes()),
+            ("p/usbhello-c3.bin".into(), program),
+        ],
+        rom: None,
+    })
+    .unwrap();
+    engine.command(&serde_json::json!({"do": "play"})).unwrap();
+    engine.run(1.5).unwrap();
+    let play = engine.snapshot()["play"].clone();
+    assert_eq!(play["passed"], true, "{play}");
+    assert_eq!(
+        play["coverage"]["checked"],
+        serde_json::json!(["esp"]),
+        "{play}"
+    );
+}
