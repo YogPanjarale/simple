@@ -473,7 +473,8 @@ const GATES: &[(u32, u32, Field)] = &[
     (0x60023, 0, SYSTEM_SYSTIMER_CLK_EN),
     (0x60024, 0, SYSTEM_SPI2_CLK_EN),
     (0x6002b, 0, SYSTEM_TWAI_CLK_EN),
-    (0x6002d, 0, SYSTEM_I2S0_CLK_EN),
+    // The only unit hangs on what the register calls the second one (`i2s_ll_enable_bus_clock`).
+    (0x6002d, 0, SYSTEM_I2S1_CLK_EN),
     (0x6003a, 1, SYSTEM_CRYPTO_AES_CLK_EN),
     (0x6003b, 1, SYSTEM_CRYPTO_SHA_CLK_EN),
     (0x6003c, 1, SYSTEM_CRYPTO_RSA_CLK_EN),
@@ -514,6 +515,7 @@ impl Soc {
             0x60026 if off == 0xb0 => self.rng.noise(s.now),
             0x60026 if off < 0x400 => c.syscon[off],
             0x60024 if off < 0x100 => self.spi.read(off),
+            0x6002d if off < 0x100 => self.i2s.read(s, off),
             0x6003a => self.aes.read(s, off),
             0x6003b => self.sha.read(s, off),
             0x6003c => self.rsa.read(s, off),
@@ -584,6 +586,7 @@ impl Soc {
                 c.syscon.store(off, v);
             }
             0x60024 if off < 0x100 => self.spi.write(s, &mut self.pins, off, v),
+            0x6002d if off < 0x100 => self.i2s.write(s, &mut self.pins, &self.mem, off, v),
             0x6003a => self.aes.write(s, &mut self.mem, &mut self.dma, off, v),
             0x6003b => self.sha.write(s, &mut self.mem, &mut self.dma, off, v),
             0x6003c => self.rsa.write(s, off, v),
@@ -640,6 +643,9 @@ impl Soc {
         }
         if on(0, SYSTEM_SYSTIMER_RST) {
             self.systimer.reset(s);
+        }
+        if on(0, SYSTEM_I2S1_RST) {
+            self.i2s.reset(s, &mut self.pins);
         }
         if on(0, SYSTEM_SPI2_RST) {
             self.spi.reset(s, &mut self.pins);

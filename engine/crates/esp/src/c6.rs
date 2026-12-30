@@ -461,6 +461,11 @@ impl Domain for C6 {
         h.rmt = div(PCR_RMT_SCLK_CONF_REG, last(PCR_RMT_SCLK_CONF_REG));
         h.adc = div(PCR_SARADC_CLKM_CONF_REG, first(PCR_SARADC_CLKM_CONF_REG));
         h.ledc = last(PCR_LEDC_SCLK_CONF_REG);
+        // MCPWM: 1 is PLL_160M, 2 the crystal, 3 the fast RC clock; an integer divider.
+        let pwm = p[PCR_PWM_CLK_CONF_REG];
+        let f160 = if h.pll { 160_000_000 } else { 0 };
+        let source = [0, f160, xtal, fast][PCR_PWM_CLKM_SEL.get(pwm) as usize];
+        h.pwm = source / (PCR_PWM_DIV_NUM.get(pwm) as u64 + 1) * PCR_PWM_CLKM_EN.get(pwm) as u64;
         let ext = if PMU_LP_SLEEP_XPD_XTAL32K.on(self.pmu[PMU_HP_SLEEP_LP_CK_POWER_REG]) {
             s.xtal32k
         } else {
@@ -578,11 +583,13 @@ impl Soc {
             0x60004 if off < 0x200 => self.i2c.read(s, off),
             0x6000a => self.systimer.read(s, off),
             0x6000b if off < 0x100 => self.twai[0].read(s, off),
+            0x6000c if off < 0x100 => self.i2s.read(s, off),
             0x6000d if off < 0x100 => self.twai[1].read(s, off),
             0x6000e if off < 0x400 => self.adc.read(&self.analog, off),
             0x6000f if off < 0x100 => self.usb.read(s, off),
             0x60010 => self.intc.read(s, off),
             0x60012 if off < 0x100 => self.pcnt.read(off),
+            0x60014 if off < 0x200 => self.pwm.read(s, off),
             0x60080 if off < 0x400 => self.dma.read(off),
             0x60081 if off < 0x100 => self.spi.read(off),
             0x60088 => self.aes.read(s, off),
@@ -646,6 +653,7 @@ impl Soc {
             0x60004 if off < 0x200 => self.i2c.write(s, &mut self.pins, off, v),
             0x6000a => self.systimer.write(s, off, v),
             0x6000b if off < 0x100 => self.twai[0].write(s, &mut self.pins, off, v),
+            0x6000c if off < 0x100 => self.i2s.write(s, &mut self.pins, &self.mem, off, v),
             0x6000d if off < 0x100 => self.twai[1].write(s, &mut self.pins, off, v),
             0x6000e if off < 0x400 => self.adc.write(s, off, v),
             0x6000f if off < 0x100 => {
@@ -653,6 +661,7 @@ impl Soc {
             }
             0x60010 => self.intc.write(s, off, v),
             0x60012 if off < 0x100 => self.pcnt.write(s, &self.pins, off, v),
+            0x60014 if off < 0x200 => self.pwm.write(s, &mut self.pins, off, v),
             0x60080 if off < 0x400 => self.write_dma(off, v),
             0x60081 if off < 0x100 => self.spi.write(s, &mut self.pins, off, v),
             0x60088 => self.aes.write(s, &mut self.mem, &mut self.dma, off, v),
@@ -669,6 +678,10 @@ impl Soc {
             }
             0x60096 => {
                 let old = c.pcr.store(off, v);
+                if (PCR_I2S_TX_CLKM_CONF_REG..=PCR_I2S_RX_CLKM_DIV_CONF_REG).contains(&off) {
+                    let register = (off - PCR_I2S_TX_CLKM_CONF_REG) / 4;
+                    self.i2s.set_pcr(register as usize, c.pcr[off]);
+                }
                 if off < 0x108 && v & !old & 2 != 0 {
                     self.reset_c6(off);
                 }
@@ -725,6 +738,7 @@ impl Soc {
             PCR_SYSTIMER_CONF_REG => self.systimer.reset(s),
             PCR_GDMA_CONF_REG => self.dma.reset(s),
             PCR_SPI2_CONF_REG => self.spi.reset(s, &mut self.pins),
+            PCR_I2S_CONF_REG => self.i2s.reset(s, &mut self.pins),
             PCR_AES_CONF_REG => self.aes.reset(s),
             PCR_SHA_CONF_REG => self.sha.reset(s),
             PCR_I2C_CONF_REG => self.i2c.reset(s, &mut self.pins),
@@ -733,6 +747,7 @@ impl Soc {
             PCR_RMT_CONF_REG => self.rmt.reset(s, &mut self.pins),
             PCR_LEDC_CONF_REG => self.ledc.reset(s, &mut self.pins),
             PCR_PCNT_CONF_REG => self.pcnt.reset(s),
+            PCR_PWM_CONF_REG => self.pwm.reset(s, &mut self.pins),
             PCR_SARADC_CONF_REG => self.adc.reset(s),
             PCR_RSA_CONF_REG => self.rsa.reset(s),
             PCR_HMAC_CONF_REG => self.hmac = Hmac::default(),

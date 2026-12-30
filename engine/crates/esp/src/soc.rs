@@ -10,9 +10,11 @@ use crate::flash::Flash;
 use crate::gdma::{Gdma, Peripheral};
 use crate::hmac::Hmac;
 use crate::i2c::I2c;
+use crate::i2s::I2s;
 use crate::intc::Intc;
 use crate::ledc::Ledc;
 use crate::low::Domain;
+use crate::mcpwm::Mcpwm;
 use crate::misc::{rtc_crc, Analog, Efuse, Rng, BOD};
 use crate::mspi::Mspi;
 use crate::pcnt::Pcnt;
@@ -78,12 +80,15 @@ pub struct Soc {
     pub uart: [Uart; 2],
     pub usb: Usb,
     pub i2c: I2c,
+    pub i2s: I2s,
     /// The C3 has only the first.
     pub twai: [Twai; 2],
     pub ledc: Ledc,
     pub rmt: Rmt,
     /// The C3 has none.
     pub pcnt: Pcnt,
+    /// Only the C6 has it.
+    pub pwm: Mcpwm,
     pub adc: SarAdc,
     pub dma: Gdma,
     pub spi: Spi,
@@ -155,10 +160,12 @@ impl Soc {
             uart: [Uart::new(&s, 0), Uart::new(&s, 1)],
             usb: Usb::new(&s),
             i2c: I2c::new(&s, 0),
+            i2s: I2s::new(&s, 0),
             twai: [Twai::new(&s, 0), Twai::new(&s, 1)],
             ledc: Ledc::new(&s),
             rmt: Rmt::new(&s),
             pcnt: Pcnt::new(&s),
+            pwm: Mcpwm::new(&s, 0),
             adc: SarAdc::new(&s),
             dma: Gdma::new(&s),
             spi: Spi::new(&s, 0),
@@ -211,10 +218,12 @@ impl Soc {
             self.spi.reset(s, &mut self.pins);
             self.sha.reset(s);
             self.i2c.reset(s, &mut self.pins);
+            self.i2s.reset(s, &mut self.pins);
             self.twai.iter_mut().for_each(|twai| twai.reset(s, &mut self.pins));
             self.ledc.reset(s, &mut self.pins);
             self.rmt.reset(s, &mut self.pins);
             self.pcnt.reset(s);
+            self.pwm.reset(s, &mut self.pins);
             self.adc.reset(s);
             self.aes.reset(s);
             self.rsa.reset(s);
@@ -276,6 +285,7 @@ impl Soc {
         self.uart.iter_mut().for_each(|uart| uart.configure(s));
         low.arm_wdt(s);
         self.ledc.retime(s, &mut self.pins);
+        self.pwm.retime(s, &mut self.pins);
         s.end = true;
     }
 
@@ -347,6 +357,9 @@ impl Soc {
                     }
                 }
                 self.pcnt.pad_changed(&mut self.s, &self.pins, pad);
+                self.i2s
+                    .pad_changed(&mut self.s, &self.pins, &mut Some(&mut self.dma), &mut self.mem, pad);
+                self.pwm.pad_changed(&mut self.s, &mut self.pins, pad);
                 for uart in &mut self.uart {
                     let [rx, cts] = uart.inputs();
                     if self.pins.in_pad(rx) == Ok(pad) {
@@ -506,6 +519,13 @@ impl Soc {
             Source::Rmt0Rx => self.rmt.idle(s, 0),
             Source::Rmt1Rx => self.rmt.idle(s, 1),
             Source::Pcnt => self.pcnt.fire(s),
+            Source::I2s0Tx => self
+                .i2s
+                .fire_tx(s, &mut self.pins, &mut Some(&mut self.dma), &mut self.mem),
+            Source::I2s0Rx => self
+                .i2s
+                .fire_rx(s, &mut self.pins, &mut Some(&mut self.dma), &mut self.mem),
+            Source::Mcpwm0 => self.pwm.fire(s, &mut self.pins),
             Source::Adc => {
                 if let Some(sample) = self.adc.fire(s, &self.pins, &self.analog) {
                     self.adc_to_dma(sample);

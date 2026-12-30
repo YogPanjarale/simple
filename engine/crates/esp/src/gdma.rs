@@ -15,6 +15,8 @@ use std::ops::Range;
 pub enum Peripheral {
     Spi2 = 0,
     Spi3 = 1,
+    I2s0 = 3,
+    I2s1 = 4,
     Aes = 6,
     Sha = 7,
     Adc = 8,

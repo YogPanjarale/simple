@@ -3,7 +3,7 @@
 
 use crate::reg::Regs;
 use crate::regs::esp32::*;
-use crate::sys::{periods, Source, Sys};
+use crate::sys::{periods, ticks, Source, Sys};
 use silicon::chip::Severity;
 use silicon::time::Ps;
 
@@ -70,6 +70,8 @@ pub struct Sens {
     /// The timer repeats the measurement.
     repeats: bool,
     dac: [Option<u8>; 2],
+    /// What the DACs have as their supply.
+    supply: f64,
     /// What the DACs have put on their pads since the chip last looked: time, pad, volts.
     pub outputs: Vec<(Ps, usize, Option<f64>)>,
 }
@@ -86,6 +88,7 @@ impl Sens {
             measured: false,
             repeats: false,
             dac: [None; 2],
+            supply: 0.0,
             outputs: Vec::new(),
         }
     }
@@ -96,6 +99,7 @@ impl Sens {
             farads: self.farads,
             outputs: std::mem::take(&mut self.outputs),
             dac: self.dac,
+            supply: self.supply,
             ..Sens::new(s)
         };
         s.cancel(Source::Touch);
@@ -107,7 +111,8 @@ impl Sens {
         let start = self.r[[SENS_SAR_MEAS_START1_REG, SENS_SAR_MEAS_START2_REG][u]];
         let control = self.r[[SENS_SAR_READ_CTRL_REG, SENS_SAR_READ_CTRL2_REG][u]];
         let channel = SENS_SAR1_EN_PAD.get(start).trailing_zeros() as usize;
-        let millivolts = ADC[u].get(channel).map_or(0.0, |&pad| volts(pad) * 1000.0);
+        let level = |pad| self.wave(s, pad).unwrap_or_else(|| volts(pad));
+        let millivolts = ADC[u].get(channel).map_or(0.0, |&pad| level(pad) * 1000.0);
         let register = self.r[[SENS_SAR_ATTEN1_REG, SENS_SAR_ATTEN2_REG][u]];
         let attenuation = register >> (2 * channel.min(15)) & 3;
         let width = self.r[SENS_SAR_START_FORCE_REG] >> (2 * u) & 3;
@@ -194,6 +199,7 @@ impl Sens {
 
     /// RTC_IO was written: look whether a DAC has something new to say.
     pub fn dac(&mut self, s: &Sys, rtc_io: &Regs, supply: f64) {
+        self.supply = supply;
         for (i, pad) in DAC.into_iter().enumerate() {
             let c = rtc_io[[RTC_IO_PAD_DAC1_REG, RTC_IO_PAD_DAC2_REG][i]];
             let powered = RTC_IO_PDAC1_DAC_XPD_FORCE.on(c) && RTC_IO_PDAC1_XPD_DAC.on(c);
@@ -204,6 +210,27 @@ impl Sens {
                 self.outputs.push((s.now, pad, volts));
             }
         }
+    }
+
+    /// What the cosine generator puts on `pad` now, if it drives it. One generator serves both
+    /// converters; `dac_ll_cw_set_freq` gives its step, a 65536th of a turn each RC_FAST cycle.
+    fn wave(&self, s: &Sys, pad: usize) -> Option<f64> {
+        let i = DAC.into_iter().position(|p| p == pad)?;
+        let (one, two) = (self.r[SENS_SAR_DAC_CTRL1_REG], self.r[SENS_SAR_DAC_CTRL2_REG]);
+        let on = [SENS_DAC_CW_EN1, SENS_DAC_CW_EN2][i].on(two) && SENS_SW_TONE_EN.on(one);
+        if !on || self.dac[i].is_none() {
+            return None;
+        }
+        let cycles = ticks(s.now, s.hz.rc_fast);
+        let turn = (cycles.wrapping_mul(SENS_SW_FSTEP.get(one) as u64) % 65536) as f64 / 65536.0;
+        // A signed wave: attenuated in steps of two, then shifted by the offset, then with bits
+        // turned over; turning only the top one over (2) gives the cosine around half the supply.
+        let amplitude = 127.0 / f64::from(1 << [SENS_DAC_SCALE1, SENS_DAC_SCALE2][i].get(two));
+        let offset = [SENS_DAC_DC1, SENS_DAC_DC2][i].get(two) as u8 as i8;
+        let wave = (amplitude * (turn * std::f64::consts::TAU).cos()).round() + offset as f64;
+        let turned = [0, 0xff, 0x80, 0x7f][[SENS_DAC_INV1, SENS_DAC_INV2][i].get(two) as usize];
+        let code = wave.clamp(-128.0, 127.0) as i8 as u8 ^ turned;
+        Some(self.supply * code as f64 / 255.0)
     }
 
     // Registers, from 0x800 of the RTC block on
@@ -252,7 +279,8 @@ impl Sens {
                 if self.r[SENS_SAR_DAC_CTRL2_REG] & channels != 0 && SENS_SW_TONE_EN.on(self.r[SENS_SAR_DAC_CTRL1_REG])
                 {
                     s.find(Severity::Note, "dac-cosine", 0, || {
-                        "the DAC's cosine generator is not modelled: the pad keeps the last value written".into()
+                        "the DAC's cosine wave is worked out where the converter reads the pad; the board sees the last \
+                         value written".into()
                     });
                 }
             }

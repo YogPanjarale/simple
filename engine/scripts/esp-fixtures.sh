@@ -20,6 +20,8 @@ pcnt|peripherals/pcnt/rotary_encoder|
 ledc|peripherals/ledc/ledc_basic|
 fade|peripherals/ledc/ledc_fade|
 rmt|peripherals/rmt/led_strip|
+i2s|peripherals/i2s/i2s_basic/i2s_std|
+sine|@sine|
 adc|peripherals/adc/oneshot_read|
 adcdma|peripherals/adc/continuous_read|
 nvs|storage/nvs_rw_value|
@@ -27,6 +29,11 @@ stats|system/freertos/real_time_stats|
 deepsleep|system/deep_sleep|
 lightsleep|system/light_sleep|
 wdt|system/task_watchdog|
+capture|peripherals/mcpwm/mcpwm_capture_hc_sr04|
+sync|peripherals/mcpwm/mcpwm_sync|
+bldc|peripherals/mcpwm/mcpwm_bldc_hall_control|
+dac|peripherals/dac/dac_oneshot|
+cosine|peripherals/dac/dac_cosine_wave|
 panic|@panic|
 spi|@spi|
 coremark|@coremark|CONFIG_COMPILER_OPTIMIZATION_PERF=y CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192 CONFIG_ESP_TASK_WDT_EN=n
@@ -38,6 +45,13 @@ echo "$list" | while IFS='|' read -r name project set; do
     if [ $# -gt 0 ] && [[ " $* " != *" $name "* ]]; then continue; fi
     # The C3 has no pulse counter.
     [ $name-$chip != pcnt-c3 ] || continue
+    # Nor MCPWM; the motor example's pins are those of the S3, and only the classic chip has the
+    # DACs.
+    case $name-$chip in
+        capture-c3 | sync-c3) continue ;;
+        bldc-s3 | dac-esp32 | cosine-esp32) ;;
+        bldc-* | dac-* | cosine-*) continue ;;
+    esac
     case $project in
         @*) dir=$here/${project#@} ;;
         *) dir=$IDF_PATH/examples/$project ;;

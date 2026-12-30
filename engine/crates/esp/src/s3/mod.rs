@@ -1,6 +1,6 @@
 //! The ESP32-S3: two Xtensa LX7 cores. The blocks around them are mostly those of the C3.
 //!
-//! Without a model: external RAM, the vector instructions, the radio, I2S, LCD and camera, MCPWM,
+//! Without a model: external RAM, the vector instructions, the radio, LCD and camera,
 //! SDMMC, touch, the ULP processor and USB OTG.
 
 mod bus;
