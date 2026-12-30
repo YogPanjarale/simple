@@ -95,3 +95,17 @@ mpu6050 | *GY-521* *GY521* *MPU*6050*Module* | regulator=3.3 pullup=4.7k | | MPU
 mpu6050 | *MPU*6050* | | | MPU-6000/MPU-6050 product specification
 ds1307 | *Tiny*RTC* *DS1307*Module* | pullup=4.7k | | DS1307 data sheet
 ds1307 | *DS1307* | | | DS1307 data sheet
+# Port expanders. The character display with its PCF8574 is found by the lcd rules above.
+pcf8574 | *PCF8574A* | addr=0x38 | 1=A0 2=A1 3=A2 4=P0 5=P1 6=P2 7=P3 8=GND 9=P4 10=P5 11=P6 12=P7 13=INT 14=SCL 15=SDA 16=VDD | PCF8574A data sheet (TI SCPS069)
+pcf8574 | *PCF8574* | addr=0x20 | 1=A0 2=A1 3=A2 4=P0 5=P1 6=P2 7=P3 8=GND 9=P4 10=P5 11=P6 12=P7 13=INT 14=SCL 15=SDA 16=VDD | PCF8574 data sheet (TI SCPS068)
+mcp23017 | *MCP23017* | | | MCP23017 data sheet DS20001952
+# Converters. The breakout board of the INA219 has its own shunt of 0.1 ohm and pulls the bus up.
+ads1115 | *ADS1115* | | | ADS1115 data sheet (TI SBAS444)
+ina219 | *INA219*Module* *Adafruit*INA219* *CJMCU*219* | shunt=0.1 pullup=10k | | INA219 data sheet (TI SBOS448)
+ina219 | *INA219* | | | INA219 data sheet (TI SBOS448)
+# Pressure sensors; the BME280 measures humidity too.
+bmp280 | *BME280* | humidity=1 | | BME280 data sheet BST-BME280-DS002
+bmp280 | *BMP280* | | | BMP280 data sheet BST-BMP280-DS001
+# Shift register, parallel in and serial out.
+hc165 | *74HCT165* | ttl=1 | 1=PL 2=CP 3=D4 4=D5 5=D6 6=D7 7=~Q7 8=GND 9=Q7 10=DS 11=D0 12=D1 13=D2 14=D3 15=CE 16=VCC | 74HC165 data sheet (Nexperia 74HC165, 74HCT165)
+hc165 | *74HC165* *74AHC165* | | 1=PL 2=CP 3=D4 4=D5 5=D6 6=D7 7=~Q7 8=GND 9=Q7 10=DS 11=D0 12=D1 13=D2 14=D3 15=CE 16=VCC | 74HC165 data sheet (Nexperia 74HC165, 74HCT165)
