@@ -7,10 +7,12 @@ import { addSlider, controlsOf } from '../sliders.js';
 import { createSound, tones } from '../sound.js';
 import { coverageText, playText, stepStates, stepText } from '../steps.js';
 import { findingText, gaps, rgbToRgba, serialShown, timeText } from '../view.js';
+import { checklist, hint, only } from './arrive.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
-import { keepRom, keptRom, read, remember, remembered, walk } from './files.js';
+import { chosen, keepRom, keptRom, remember, remembered, walk } from './files.js';
 import { createSession } from './session.js';
+import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
 import { around, moved, zoomed } from './zoom.js';
 
@@ -145,6 +147,7 @@ function opened() {
     for (const words of gaps(describe)) note(words);
   }
   table();
+  start.opened(project);
 }
 
 /** The name of a part as the person gave it: a board made from a diagram has names of its own. */
@@ -407,7 +410,10 @@ function changed() {
   $('restart').disabled = !session.canRestart();
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
-  $('trouble').hidden = !now.problem || !$('rom').hidden;
+  const own = project?.id === 'own' && now.problem && !now.fatal && !now.open;
+  needs(own ? checklist(now.given, { needsRom: project.needsRom, rom: now.rom !== null }) : []);
+  if (own) $('rom').hidden = true;
+  $('trouble').hidden = !now.problem || !$('rom').hidden || !$('needs').hidden;
   $('trouble').textContent = now.fatal && now.view.t ? `The simulator stopped: ${now.problem.replace(/\.?$/, '.')} Restart tries again.` : now.problem;
   for (const button of $('projects').querySelectorAll('button')) button.setAttribute('aria-current', button.dataset.id === project?.id);
   words();
@@ -416,7 +422,7 @@ function changed() {
 /** The sentence, the count and the advice about the other view. */
 function words() {
   const all = findings.size, errors = [...findings.values()].filter(({ severity }) => severity === 'Error').length, warnings = all - errors;
-  const problem = now.problem && ($('rom').hidden ? 'This did not work.' : 'One file is missing.');
+  const problem = now.problem && ($('needs').hidden && $('rom').hidden ? 'This did not work.' : 'Something is missing.');
   say('say', sentence({ ...now, problem, t: now.view.t, errors, warnings }));
   say('hint', now.view.t || now.problem || now.project?.changes?.size ? '' : now.project?.hint ?? '');
   if (now.view.t && !all) say('no-findings', 'No mistakes so far. Checked: currents, voltages, levels and supplies.');
@@ -426,10 +432,69 @@ function words() {
   $('count').classList.toggle('bad', errors > 0);
   say('found', all ? String(all) : '');
   $('slow').hidden = !(now.running && factor < 0.9);
+  tip();
   const advice = suggestion({ board: Boolean(now.describe.pcb), findings: all });
   if (advice) say('suggest-text', advice);
   $('suggest').hidden = !advice || suggested || body.classList.contains('advanced');
 }
+
+/** What is found among the files of the person, and what is missing. */
+function needs(list) {
+  const missing = list.some(({ state }) => state === 'missing');
+  $('needs').hidden = !missing;
+  if (!missing) return;
+  $('checklist').replaceChildren(...list.map(({ state, what, detail, ways, choose, rom }) => {
+    const item = make('li');
+    item.className = state;
+    make('b', what, item);
+    make('span', detail, item);
+    if (ways) {
+      const more = make('details', '', item), names = make('dl');
+      make('summary', 'Where do I find it?', more);
+      more.append(names);
+      for (const [name, how] of ways) { make('dt', name, names); make('dd', how, names); }
+    }
+    const row = choose || rom ? make('div', '', item) : null;
+    if (row) row.className = 'row';
+    for (const name of choose ?? []) {
+      const button = make('button', name.split('/').pop(), row);
+      button.type = 'button';
+      button.className = 'b';
+      button.title = name;
+      button.addEventListener('click', () => session.takeFiles(only(now.given, name), true));
+    }
+    if (rom) {
+      const link = make('a', 'Get b2.elf', row), label = make('label', 'Choose it', row);
+      link.href = $('rom').querySelector('a').href;
+      label.className = 'b';
+      label.htmlFor = 'rom-file';
+    }
+    return item;
+  }));
+}
+function trouble(text) {
+  $('trouble').textContent = text;
+  $('trouble').hidden = false;
+}
+
+/** Hints that were used or put away stay away. */
+const gone = new Set((remembered('simple-hints') ?? '').split(' '));
+let looked = false, tipName = '';
+function putAway(...names) {
+  for (const name of names) gone.add(name);
+  remember('simple-hints', [...gone].join(' ').trim());
+}
+function tip() {
+  const own = now.project?.id === 'own';
+  if (body.classList.contains('with-findings') && findings.size) looked = true;
+  const next = now.project?.changes?.size || now.problem ? null : hint({ findings: body.classList.contains('simple') ? findings.size : 0, looked, seconds: now.view.t, own, running: now.running }, gone);
+  tipName = next?.[0] ?? '';
+  if (next) say('tip-text', next[1]);
+  $('tip').hidden = !next;
+}
+$('tip-yes').addEventListener('click', () => { putAway(tipName); tip(); $('go').focus(); });
+$('tip-no').addEventListener('click', () => { putAway('finding', 'own'); tip(); $('go').focus(); });
+$('hints').addEventListener('click', () => { gone.clear(); looked = false; putAway(); start.shut(); tip(); });
 
 /* The piece of the circuit in the window */
 
@@ -553,7 +618,8 @@ function menu(button, panel) {
   addEventListener('pointerdown', event => { if (!panel.parentElement.contains(event.target)) set(false); });
   return { shut: () => { set(false); button.focus(); } };
 }
-const viewMenu = menu($('view'), $('views')), library = menu($('project'), $('library'));
+const viewMenu = menu($('view'), $('views'));
+const start = createStart({ $, make, session, body, before: () => { back = false; } });
 for (const choice of $('views').children) choice.addEventListener('click', () => { choose(choice.dataset.mode); viewMenu.shut(); });
 $('suggest-yes').addEventListener('click', () => { choose('advanced'); $('view').focus(); });
 $('suggest-no').addEventListener('click', () => { suggested = true; words(); $('view').focus(); });
@@ -563,6 +629,7 @@ function card(name, open) {
   body.classList.toggle(`with-${name}`, open);
   openers[name].setAttribute('aria-expanded', open);
   if (open) follow();
+  tip();
 }
 const shut = name => card(name, false);
 for (const [name, button] of Object.entries(openers)) {
@@ -605,7 +672,7 @@ phone.addEventListener('change', fold);
 
 /* Buttons, files and keys */
 
-$('go').addEventListener('click', () => { if (now.running) session.pause(); else { sound.allow(); session.run(); } });
+$('go').addEventListener('click', () => { if (now.running) session.pause(); else { sound.allow(); session.run(); remember('simple-used', 'yes'); } });
 $('restart').addEventListener('click', () => session.restart());
 $('undo').addEventListener('click', () => {
   const [id, { was }] = [...now.project.changes].at(-1);
@@ -634,19 +701,23 @@ function takeFiles(files) {
   session.takeFiles(files);
   say('own-files', now.given.map(file => file.name.split('/').pop()).join(', '));
 }
-for (const project of PROJECTS) {
-  const button = make('button', '', make('li', '', $('projects')));
-  button.type = 'button';
-  button.dataset.id = project.id;
-  make('b', project.name, button);
-  make('small', project.chip + (project.needsRom ? ', needs the start file' : ''), button);
-  button.addEventListener('click', () => { back = false; session.choose(project); library.shut(); });
-}
 $('own').addEventListener('change', async event => {
-  const files = await Promise.all([...event.target.files].map(file => read(file, file.webkitRelativePath || file.name)));
+  const files = await chosen(event.target.files);
   // The same file can be chosen again after a new build.
   event.target.value = '';
-  library.shut();
+  start.shut();
+  takeFiles(files);
+});
+$('own-folder').addEventListener('change', async event => {
+  const files = await chosen(event.target.files);
+  event.target.value = '';
+  start.shut();
+  if (files.length) takeFiles(files);
+  else trouble('In this folder is nothing that SIMPLE can open: no .kicad_pcb, no diagram.json and no program.');
+});
+$('more').addEventListener('change', async event => {
+  const files = await chosen(event.target.files);
+  event.target.value = '';
   takeFiles(files);
 });
 $('rom-file').addEventListener('change', async event => {
@@ -661,13 +732,13 @@ for (const name of ['dragleave', 'drop', 'dragend']) addEventListener(name, even
 });
 addEventListener('drop', async event => {
   event.preventDefault();
+  start.shut();
   // The list is empty as soon as this function waits for something.
   const entries = [...event.dataTransfer.items].map(item => item.webkitGetAsEntry?.()).filter(Boolean);
   try {
     takeFiles((await Promise.all(entries.map(entry => walk(entry)))).flat());
   } catch (error) {
-    $('trouble').textContent = `The dropped files could not be read: ${error.message}`;
-    $('trouble').hidden = false;
+    trouble(`The dropped files could not be read: ${error.message}`);
   }
 });
 
@@ -694,4 +765,8 @@ setMode(remembered('simple-view') === 'advanced' ? 'advanced' : 'simple');
 tab('serial');
 fold();
 now.rom = await keptRom() ?? null;
-if (!now.project) session.choose(PROJECTS[0]);
+// The first visit begins with a circuit; whoever has run one before begins with the start menu.
+if (!now.project) {
+  if (remembered('simple-used')) start.open();
+  else session.choose(PROJECTS[0]);
+}

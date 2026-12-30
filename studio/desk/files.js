@@ -3,6 +3,16 @@ import { wanted } from '../wokwi.js';
 
 export const read = async (file, name) => ({ name, bytes: new Uint8Array(await file.arrayBuffer()) });
 
+const LARGE = /^(\.git|node_modules|libdeps|managed_components|esp-idf|CMakeFiles)$/;
+/** All useful files of a folder that was chosen: the browser lists every file in it. */
+export function chosen(list) {
+  const useful = [...list].filter(file => {
+    const path = file.webkitRelativePath || file.name;
+    return wanted(path) && !path.split('/').slice(0, -1).some(folder => LARGE.test(folder));
+  });
+  return Promise.all(useful.map(file => read(file, file.webkitRelativePath || file.name)));
+}
+
 /** All useful files of dropped folders; build folders hold thousands of others. */
 export async function walk(entry, depth = 0) {
   if (entry.isFile) {
@@ -10,7 +20,7 @@ export async function walk(entry, depth = 0) {
     if (!wanted(name)) return [];
     return [await read(await new Promise((done, fail) => entry.file(done, fail)), name)];
   }
-  if (depth > 6 || /^(\.git|node_modules|libdeps|managed_components|esp-idf|CMakeFiles)$/.test(entry.name)) return [];
+  if (depth > 6 || LARGE.test(entry.name)) return [];
   const reader = entry.createReader(), found = [];
   for (;;) {
     const some = await new Promise((done, fail) => reader.readEntries(done, fail));
@@ -18,6 +28,9 @@ export async function walk(entry, depth = 0) {
     for (const inner of some) found.push(...await walk(inner, depth + 1));
   }
 }
+
+/** The page must start even if the browser does not answer about what it kept. */
+const soon = (answer, otherwise) => Promise.race([answer.catch(() => otherwise), new Promise(done => setTimeout(done, 2000, otherwise))]);
 
 const store = (mode, act) => new Promise((done, fail) => {
   const asked = indexedDB.open('simple-studio', 1);
@@ -33,7 +46,11 @@ const store = (mode, act) => new Promise((done, fail) => {
 // The boot ROM that worked last stays in this browser, and only here. A private window may
 // refuse to keep anything: then the file is asked for again.
 export const keepRom = bytes => store('readwrite', files => files.put(bytes, 'rom')).catch(() => {});
-export const keptRom = () => store('readonly', files => files.get('rom')).catch(() => null);
+export const keptRom = () => soon(store('readonly', files => files.get('rom')), null);
+
+// The last projects, to open them again. They too stay in this browser.
+export const keepRecent = list => store('readwrite', files => files.put(list, 'recent')).catch(() => {});
+export const keptRecent = () => soon(store('readonly', files => files.get('recent')), []).then(list => list ?? []);
 
 /** A choice of the person, remembered where the browser allows it. */
 export const remember = (name, value) => { try { localStorage.setItem(name, value); } catch { /* it only forgets */ } };

@@ -16,21 +16,6 @@
   <h1>SIMPLE</h1>
   <div class="hold">
     <button id="project" class="b" type="button" aria-expanded="false" aria-controls="library"><span id="name">Projects</span> <i aria-hidden="true">▾</i></button>
-    <div id="library" class="menu" hidden>
-      <h2>Your own project</h2>
-      <p>Drop its folder anywhere on this page, or</p>
-      <label class="b file">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
-      <p id="own-files" class="soft"></p>
-      <details>
-        <summary>Which files?</summary>
-        <p>The circuit: <code>.kicad_pcb</code> from KiCad or <code>diagram.json</code> from Wokwi.</p>
-        <p>The finished program: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>.</p>
-        <p>If you have one: <code>test.json</code>, a run-through that you can watch.</p>
-        <p>The files stay on your computer.</p>
-      </details>
-      <h2>Examples</h2>
-      <ul id="projects"></ul>
-    </div>
   </div>
   <div id="keys" role="group" aria-label="Simulation">
     <button id="restart" class="b" type="button" disabled>Restart</button>
@@ -55,6 +40,7 @@
   <section id="stage" aria-label="Circuit">
     <p id="say" role="status">Opening.</p>
     <p id="hint"></p>
+    <p id="tip" hidden><span id="tip-text" role="status"></span> <button id="tip-yes" class="link" type="button">Got it</button> <button id="tip-no" class="link" type="button">No more hints</button></p>
     <p id="changed" hidden><span id="changed-text"></span> <button id="undo" class="link" type="button">Undo</button></p>
     <div id="tools">
       <div class="zoom" role="group" aria-label="Size of the circuit">
@@ -77,6 +63,11 @@
       <p>It is called boot ROM. Its licence does not let us include it. Raspberry Pi offers it for download: <a href="https://github.com/raspberrypi/pico-bootrom-rp2040/releases/download/b2/b2.elf">b2.elf</a>. Then choose it here. This browser remembers it, and it stays on your computer.</p>
       <label class="b file go">Choose the file<input id="rom-file" type="file"></label>
     </div>
+    <section id="needs" class="card" aria-labelledby="h-needs" hidden>
+      <h2 id="h-needs" tabindex="-1">Almost ready</h2>
+      <ul id="checklist"></ul>
+      <p class="row"><label class="b file go">Add files<input id="more" type="file" multiple></label> <span class="soft">or drop them here. What is found already stays.</span></p>
+    </section>
     <div id="suggest" class="card" hidden>
       <p id="suggest-text"></p>
       <button id="suggest-yes" class="link" type="button">Show Advanced</button>
@@ -138,6 +129,40 @@
     <button id="open-serial" class="b" type="button" aria-expanded="false" aria-controls="p-serial"><span class="wide">The program says</span><span class="short">Text</span></button>
   </div>
 </main>
+<section id="library" role="dialog" aria-label="Start" hidden>
+  <div class="inner">
+    <div class="own">
+      <div class="drop">
+        <h2 id="h-library" tabindex="-1">Open your own project</h2>
+        <p>From KiCad or Wokwi, with your finished program. Drop its folder anywhere on this page, or:</p>
+        <p class="row"><label class="b file go">Choose a folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
+        <p class="soft">Your files stay on this computer.</p>
+        <p id="own-files" class="soft"></p>
+        <details>
+          <summary>Which files?</summary>
+          <p>The circuit: <code>.kicad_pcb</code> from KiCad or <code>diagram.json</code> from Wokwi.</p>
+          <p>The finished program: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>.</p>
+          <p>If you have one: <code>test.json</code>, a run-through that you can watch.</p>
+        </details>
+      </div>
+      <h2>Open again</h2>
+      <ul id="recent" class="rows"></ul>
+      <p id="no-recent" class="soft">Nothing yet. What you open appears here, only in this browser.</p>
+      <button id="forget" class="link" type="button" hidden>Forget these</button>
+      <h2><label for="part">Can SIMPLE simulate my part?</label></h2>
+      <input id="part" type="search" placeholder="Its name, such as BMP280" autocomplete="off">
+      <p id="part-says" class="soft" role="status"></p>
+      <ul id="part-list" class="rows"></ul>
+    </div>
+    <div class="examples">
+      <h2>Start with an example</h2>
+      <ul id="pictures"></ul>
+      <details id="all"><summary>All examples</summary><ul id="projects" class="rows"></ul></details>
+    </div>
+    <p class="foot soft">Works without a network and without an account. <button id="hints" class="link" type="button">Show hints again</button></p>
+  </div>
+  <button id="library-shut" class="b" type="button">Close</button>
+</section>
 <p id="drop-here" aria-hidden="true">Drop the folder or the files here</p>
 <noscript><p>This page needs JavaScript.</p></noscript>
 </body>

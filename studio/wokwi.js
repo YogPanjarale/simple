@@ -14,11 +14,15 @@ const PIECE = /bootloader|partition|boot_app0|ota_data|\/boot\./i;
 /** KiCad's boards, without the copies it saves on its own. */
 const BOARD = /(^|\/)(?!_autosave-)[^/]*\.kicad_pcb$/i;
 
-const base = name => name.replaceAll('\\', '/').split('/').pop();
+export const base = name => name.replaceAll('\\', '/').split('/').pop();
 const text = file => new TextDecoder().decode(file.bytes);
 
 /** The folder whose files a project wants on its memory card. */
 const ON_CARD = /(^|\/)sdcard\//i;
+
+/** What lies on the card is data, whatever its name ends in. */
+export const programs = files => files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name) && !ON_CARD.test(f.name));
+export const sources = files => files.filter(f => SOURCE.test(f.name));
 
 /**
  * What goes on a memory card of the diagram, as the engine chooses it: the folder `sdcard`
@@ -68,13 +72,12 @@ export function pickFiles(files) {
   try {
     diagram = readDiagram(text(drawing));
   } catch (error) {
-    return { diagram: null, program: null, problem: `diagram.json cannot be read: ${error.message}` };
+    return { diagram: null, drawing, program: null, problem: `diagram.json cannot be read: ${error.message}` };
   }
-  const give = (program, problem = null) => ({ diagram, drawing, program, problem });
+  const give = (program, problem = null) => ({ diagram, drawing, program, problem, asked });
   const toml = files.find(f => base(f.name) === 'wokwi.toml');
   let asked = toml && tomlFirmware(text(toml));
-  // What lies on the card is data, whatever its name ends in.
-  let programs = files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name) && !ON_CARD.test(f.name));
+  let found = programs(files);
 
   // ESP-IDF writes down which of its images is the program.
   const flasher = files.find(f => base(f.name) === 'flasher_args.json');
@@ -84,7 +87,7 @@ export function pickFiles(files) {
   const named = asked && find(files, asked);
   if (named && PROGRAM.test(named.name)) return give(named);
 
-  if (!programs.length) {
+  if (!found.length) {
     const source = files.find(f => SOURCE.test(f.name));
     const how = 'Build it with the Arduino IDE (Sketch, Export Compiled Binary), PlatformIO or ESP-IDF and add the .bin, .elf or .uf2 file.';
     if (source) return give(null, `${base(source.name)} is source code. The Studio runs finished programs and does not compile. ${how}`);
@@ -93,11 +96,11 @@ export function pickFiles(files) {
   }
   // One build leaves the same program in several forms: `app.bin`, `app.elf`, `app.merged.bin`.
   const stem = f => base(f.name).replace(/(\.merged)?\.(bin|elf|uf2)$/i, '');
-  const stems = [...new Set(programs.map(stem))];
+  const stems = [...new Set(found.map(stem))];
   if (stems.length > 1) return give(null, `There is more than one program: ${stems.join(', ')}. Give only one of them.`);
   const rank = f => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.elf$/i].findIndex(form => form.test(f.name));
-  programs = [...programs].sort((a, b) => rank(a) - rank(b));
-  return give(programs[0]);
+  found = [...found].sort((a, b) => rank(a) - rank(b));
+  return give(found[0]);
 }
 
 /**
@@ -109,9 +112,9 @@ export function pickBoard(files) {
   if (!board) return null;
   const settings = files.find(f => base(f.name) === 'project.json');
   const script = files.find(f => base(f.name) === 'test.json');
-  const programs = files.filter(f => PROGRAM.test(f.name) && !PIECE.test(f.name));
+  const found = programs(files);
   const others = files.filter(f => f !== board && BOARD.test(f.name));
-  return { files: [board, ...others, settings, script, ...programs].filter(Boolean), settings, programs, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
+  return { files: [board, ...others, settings, script, ...found].filter(Boolean), settings, programs: found, several: others.length > 0, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
 }
 
 export const needsRom = diagram => diagram.parts.some(part => /^(wokwi|board)-pi-pico(-w)?$/.test(part.type));

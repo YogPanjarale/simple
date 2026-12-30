@@ -36,6 +36,13 @@ open and what was set stays. The browser remembers the choice.
 The circuit is moved by dragging or with the arrow keys, and made larger with the
 wheel, two fingers or `+` and `-`; `0` shows all of it again.
 
+The first visit begins with a circuit that waits for **Run**. After that the page
+begins with the start menu, which also opens at the project's name: your own folder,
+the last three projects (kept in this browser only; **Forget these** removes them),
+examples, and a search for the parts that the engine knows. That list is
+`desk/known.json`; `node test/known.js` writes it from the engine's rules. If a file
+is missing, a list says what was found and how to get the rest.
+
 A finding says what is wrong, why, and what to do. Findings with one cause are shown
 as one, with a tag on each part. The value of a resistor or capacitor can be changed
 there or in the list of parts; the circuit then runs again from the start. The files

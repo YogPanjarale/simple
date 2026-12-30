@@ -1,29 +1,29 @@
 /* How circuits look: boxes, imported drawings and KiCad boards. */
-#circuit text { fill: var(--ink); font: 11px system-ui, sans-serif; }
-#circuit .id { font-weight: 700; font-size: 13px; }
-#circuit .small { fill: var(--quiet); }
-#circuit .body { fill: var(--card); stroke: var(--ink); stroke-width: 1.2; }
-#circuit .chip .body { stroke-width: 2.5; }
-#circuit .skipped .body { stroke-dasharray: 4 3; }
-#circuit .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
-#circuit .joint { fill: var(--wire); }
-#circuit .stub { stroke: var(--ink); stroke-width: 1.5; }
-#circuit .lamp { stroke: var(--ink); stroke-width: 1; fill: transparent; }
-#circuit .control { cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
-#circuit .control .body { stroke: var(--accent); stroke-width: 2.5; }
-#circuit .control.down .body { fill: color-mix(in srgb, var(--accent) 35%, var(--card)); }
-#circuit .control:focus { outline: none; }
-#circuit .control:focus-visible .body { stroke-width: 5; }
+:is(#circuit, .picture) text { fill: var(--ink); font: 11px system-ui, sans-serif; }
+:is(#circuit, .picture) .id { font-weight: 700; font-size: 13px; }
+:is(#circuit, .picture) .small { fill: var(--quiet); }
+:is(#circuit, .picture) .body { fill: var(--card); stroke: var(--ink); stroke-width: 1.2; }
+:is(#circuit, .picture) .chip .body { stroke-width: 2.5; }
+:is(#circuit, .picture) .skipped .body { stroke-dasharray: 4 3; }
+:is(#circuit, .picture) .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+:is(#circuit, .picture) .joint { fill: var(--wire); }
+:is(#circuit, .picture) .stub { stroke: var(--ink); stroke-width: 1.5; }
+:is(#circuit, .picture) .lamp { stroke: var(--ink); stroke-width: 1; fill: transparent; }
+:is(#circuit, .picture) .control { cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+:is(#circuit, .picture) .control .body { stroke: var(--accent); stroke-width: 2.5; }
+:is(#circuit, .picture) .control.down .body { fill: color-mix(in srgb, var(--accent) 35%, var(--card)); }
+:is(#circuit, .picture) .control:focus { outline: none; }
+:is(#circuit, .picture) .control:focus-visible .body { stroke-width: 5; }
 
 /* An imported drawing: the bench stays light in both themes, as dark wires lie on it. */
-#circuit.bench { max-width: 100%; max-height: 74vh; border-radius: 8px; background: light-dark(#f5f3ec, #c9ccd1); }
+:is(#circuit, .picture).bench { max-width: 100%; max-height: 74vh; border-radius: 8px; background: light-dark(#f5f3ec, #c9ccd1); }
 .bench .breadboard { fill: #fffdf7; stroke: #c9c3b4; }
 .bench .holes { stroke: #3d3b36; stroke-width: 2.6; stroke-linecap: square; fill: none; }
 .bench .holes.rim { stroke: #d3cdbd; stroke-width: 4.4; }
-#circuit.bench .mark { fill: #8f897a; }
-#circuit.bench .sign { stroke: none; font-weight: 700; }
-#circuit.bench .sign.plus { fill: #d94a43; }
-#circuit.bench .sign.minus { fill: #3f6fd1; }
+:is(#circuit, .picture).bench .mark { fill: #8f897a; }
+:is(#circuit, .picture).bench .sign { stroke: none; font-weight: 700; }
+:is(#circuit, .picture).bench .sign.plus { fill: #d94a43; }
+:is(#circuit, .picture).bench .sign.minus { fill: #3f6fd1; }
 .bench .plus { stroke: #d94a43; stroke-width: 1; }
 .bench .minus { stroke: #3f6fd1; stroke-width: 1; }
 .bench .pcb { fill: #1d2125; stroke: #08090a; }
@@ -41,15 +41,15 @@
 .bench .glow { filter: blur(5px); pointer-events: none; }
 .bench .absent { opacity: .4; }
 .bench .blank { fill: #ece8dc; stroke: #6d6a62; stroke-dasharray: 4 3; }
-#circuit.bench text { font-size: 6px; fill: #eef1f3; }
-#circuit.bench .pin { font-size: 4.8px; }
-#circuit.bench .tight { font-size: 4px; }
-#circuit.bench .print { font-weight: 600; fill: #4a5057; }
-#circuit.bench .dark { fill: #3d3b35; }
-#circuit.bench .name { font-size: 9px; fill: #1d2129; }
-#circuit.bench .label { font-size: 13px; fill: #1d2129; }
-#circuit.bench .key { font-size: 9px; font-weight: 700; fill: #fff; }
-#circuit.bench .sound { font-size: 8px; }
+:is(#circuit, .picture).bench text { font-size: 6px; fill: #eef1f3; }
+:is(#circuit, .picture).bench .pin { font-size: 4.8px; }
+:is(#circuit, .picture).bench .tight { font-size: 4px; }
+:is(#circuit, .picture).bench .print { font-weight: 600; fill: #4a5057; }
+:is(#circuit, .picture).bench .dark { fill: #3d3b35; }
+:is(#circuit, .picture).bench .name { font-size: 9px; fill: #1d2129; }
+:is(#circuit, .picture).bench .label { font-size: 13px; fill: #1d2129; }
+:is(#circuit, .picture).bench .key { font-size: 9px; font-weight: 700; fill: #fff; }
+:is(#circuit, .picture).bench .sound { font-size: 8px; }
 /* Wires lie over the parts. While the board runs, a hand reaches through them. */
 .bench.running .lead { pointer-events: none; }
 .bench .lead path { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
@@ -60,12 +60,12 @@
 .bench .case.keyface.letter { fill: #b8362f; }
 .bench .case.keyface.sign { fill: #5b6168; }
 .bench .control.down .case.keyface { fill: #15181c; transform: translateY(1px); }
-#circuit.bench .legend { font-size: 18px; font-weight: 700; fill: #fff; pointer-events: none; }
+:is(#circuit, .picture).bench .legend { font-size: 18px; font-weight: 700; fill: #fff; pointer-events: none; }
 .bench .control:hover .case { stroke: #0b62c4; stroke-width: 1.8; }
-#circuit.bench .control:focus-visible .case { stroke: #0b62c4; stroke-width: 3; }
+:is(#circuit, .picture).bench .control:focus-visible .case { stroke: #0b62c4; stroke-width: 3; }
 
 /* A KiCad board, in millimetres. */
-#circuit.kicad { max-width: 100%; max-height: 80vh; }
+:is(#circuit, .picture).kicad { max-width: 100%; max-height: 80vh; }
 .kicad .mask { fill: #14532d; }
 .kicad .plane { fill: #1a6338; stroke: none; }
 .kicad .track { fill: none; stroke: #2c8a50; stroke-linecap: round; stroke-linejoin: round; }
@@ -86,5 +86,5 @@
 .kicad .mark { stroke: #15181c; stroke-width: .3; stroke-linecap: round; }
 .kicad .control:hover .outline { stroke: #8fc7ff; stroke-width: .3; }
 .kicad .control.down .cap { fill: #6fb4ff; }
-#circuit.kicad .control:focus-visible .outline { stroke: #8fc7ff; stroke-width: .5; }
-#circuit.kicad text { font: inherit; fill: #f3f6f2; pointer-events: none; }
+:is(#circuit, .picture).kicad .control:focus-visible .outline { stroke: #8fc7ff; stroke-width: .5; }
+:is(#circuit, .picture).kicad text { font: inherit; fill: #f3f6f2; pointer-events: none; }
