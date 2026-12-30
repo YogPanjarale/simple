@@ -21,6 +21,7 @@ import { unknownParts } from './missing.js';
 import { BEGIN, isMicroPython, mainOf } from './python.js';
 import { report } from './report.js';
 import { createReporting } from './reporting.js';
+import { createSchematic } from './schemaview.js';
 import { createSettings } from './settings.js';
 import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
@@ -61,7 +62,7 @@ function cleared() {
   lastPlay = null;
   for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
   for (const id of ['findings', 'notes', 'parts', 'names', 'sensors', 'displays', 'serial', 'steps']) $(id).replaceChildren();
-  for (const id of ['draw', 'code', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
+  for (const id of ['draw', 'code', 'schema', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
   for (const id of ['no-serial', 'no-play', 'no-notes', 'no-findings']) $(id).hidden = false;
   if (!now.diagram) blank();
   update = () => {};
@@ -463,7 +464,7 @@ function changed() {
   $('go').classList.toggle('on', now.running);
   $('go').disabled = !now.open && !draw.active();
   // Also a circuit without its program can be changed.
-  if (now.diagram && !now.opening) $('draw').hidden = $('code').hidden = false;
+  if (now.diagram && !now.opening) $('draw').hidden = $('code').hidden = $('schema').hidden = false;
   $('restart').disabled = !session.canRestart();
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
@@ -755,6 +756,8 @@ createReporting({
     };
   },
 });
+
+createSchematic({ $, body, circuit: () => draw.circuit() ?? (session.drawn() && { ...session.drawn(), name: now.project?.name }) });
 
 /* The Python program */
 function python() {

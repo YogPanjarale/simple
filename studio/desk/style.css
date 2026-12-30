@@ -325,6 +325,32 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #settings-shut { margin: 8px 12px 0 auto; display: flex; }
 #report { position: fixed; inset: 0; z-index: 30; overflow: auto; padding: 0 16px 48px; background: var(--bg); }
 #report .bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 0 auto; padding: 12px 0; background: var(--bg); }
+/* The schematic */
+#schematic { --sheet: light-dark(#fff, #0b0d10); --body: light-dark(#7a1512, #e8b04a); --net: light-dark(#0a6b3c, #58c7d8); --text: light-dark(#14181d, #e3e7eb); --note: light-dark(#48515b, #a6afb9);
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--bg); }
+#schematic .bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--face); border-bottom: 1px solid var(--line); }
+#h-schematic { flex: 1; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+#s-net { height: 26px; max-width: 170px; }
+#s-room { flex: 1; min-height: 0; display: flex; overflow: auto; padding: 12px; background: var(--sheet); }
+#s-sheet { flex: none; margin: auto; }
+#s-says { flex: none; padding: 5px 10px; background: var(--face); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#schematic.paper { --body: #7a1512; --net: #0a6b3c; --text: #14181d; --note: #48515b; --sheet: #fff; }
+#s-sheet text { font-size: 10px; fill: var(--text); }
+#s-sheet .ref { font-weight: 700; }
+#s-sheet .worth { fill: var(--note); }
+#s-sheet .label { fill: var(--net); }
+#s-sheet .body, #s-sheet .box { fill: none; stroke: var(--body); stroke-width: 1.4; stroke-linejoin: round; }
+#s-sheet .solid { fill: var(--body); }
+#s-sheet .thin { stroke-width: 1; }
+#s-sheet .line { fill: none; stroke: var(--net); stroke-width: 1.3; }
+#s-sheet .knot { fill: var(--net); }
+#s-sheet .free { fill: none; stroke: var(--note); stroke-width: 1; }
+#s-sheet .reach { fill: none; stroke: transparent; stroke-width: 9; }
+#s-sheet .net { cursor: pointer; }
+#s-sheet .chosen .line { stroke-width: 3; }
+#s-sheet .chosen .label { font-weight: 700; }
+#s-sheet.choosing .net:not(.chosen) { opacity: .35; }
+
 #report-page { max-width: 760px; margin: 0 auto; padding: 28px 36px 36px; background: var(--face); border: 1px solid var(--line); border-radius: 2px; overflow-wrap: anywhere; }
 #report-page h1 { display: block; font-size: 26px; line-height: 1.25; outline: none; }
 #report-page h2 { margin: 26px 0 8px; font-size: 18px; }
