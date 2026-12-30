@@ -139,17 +139,18 @@ pub(crate) trait Curved {
     /// The working point that the pin voltages ask for. `used` is the point of
     /// `tangent`, which led to these voltages.
     fn wanted(&self, volts: [f64; 3], used: [f64; 3], tangent: &Tangent) -> [f64; 3];
-    /// `wanted`, but no further from `used` than the tangent can be trusted.
-    fn limited(&self, wanted: [f64; 3], used: [f64; 3]) -> [f64; 3];
+    /// `wanted`, but no further from `used` than the tangent can be trusted. `quick` lets a
+    /// junction that turns off jump to where its current says it goes.
+    fn limited(&self, wanted: [f64; 3], used: [f64; 3], quick: bool) -> [f64; 3];
 }
 
 /// Limits a junction voltage where the exponential would run away:
 /// Nagel, UCB/ERL M520, the function SPICE calls PNJLIM.
-fn limit_junction(wanted: f64, used: f64, slope_voltage: f64, saturation: f64) -> f64 {
+fn limit_junction(wanted: f64, used: f64, slope_voltage: f64, saturation: f64, quick: bool) -> f64 {
     // On the way down a tangent sees no further than one `slope_voltage`, and a diode that turns
     // off would creep. What it still carries tells at once where it goes.
     let left = 1.0 + (wanted - used) / slope_voltage;
-    if used > 0.0 && left > 0.0 && left < 0.5 {
+    if quick && used > 0.0 && left > 0.0 && left < 0.5 {
         return used + slope_voltage * left.ln();
     }
     if (wanted - used).abs() <= 2.0 * slope_voltage {
@@ -224,12 +225,19 @@ impl Diode {
         used + (pin_volts - used - current * self.series) / (1.0 + slope * self.series)
     }
 
-    fn limited_junction(&self, wanted: f64, used: f64) -> f64 {
-        let limited = limit_junction(wanted, used, self.slope_voltage(), self.saturation);
+    fn limited_junction(&self, wanted: f64, used: f64, quick: bool) -> f64 {
+        let limited = limit_junction(wanted, used, self.slope_voltage(), self.saturation, quick);
         match self.breakdown_start() {
             None => limited,
             Some(start) => {
-                -start - limit_junction(-limited - start, -used - start, self.slope_voltage(), self.saturation)
+                -start
+                    - limit_junction(
+                        -limited - start,
+                        -used - start,
+                        self.slope_voltage(),
+                        self.saturation,
+                        quick,
+                    )
             }
         }
     }
@@ -247,8 +255,8 @@ impl Curved for Diode {
         [self.wanted_junction(volts[0] - volts[1], used[0], tangent), 0.0, 0.0]
     }
 
-    fn limited(&self, wanted: [f64; 3], used: [f64; 3]) -> [f64; 3] {
-        [self.limited_junction(wanted[0], used[0]), 0.0, 0.0]
+    fn limited(&self, wanted: [f64; 3], used: [f64; 3], quick: bool) -> [f64; 3] {
+        [self.limited_junction(wanted[0], used[0], quick), 0.0, 0.0]
     }
 }
 
@@ -307,8 +315,8 @@ impl Curved for Bipolar {
         [sign * (base - emitter), sign * (base - collector), 0.0]
     }
 
-    fn limited(&self, wanted: [f64; 3], used: [f64; 3]) -> [f64; 3] {
-        let limit = |k: usize| limit_junction(wanted[k], used[k], THERMAL_VOLTAGE, self.saturation);
+    fn limited(&self, wanted: [f64; 3], used: [f64; 3], quick: bool) -> [f64; 3] {
+        let limit = |k: usize| limit_junction(wanted[k], used[k], THERMAL_VOLTAGE, self.saturation, quick);
         [limit(0), limit(1), 0.0]
     }
 }
@@ -369,11 +377,11 @@ impl Curved for Mosfet {
         ]
     }
 
-    fn limited(&self, wanted: [f64; 3], used: [f64; 3]) -> [f64; 3] {
+    fn limited(&self, wanted: [f64; 3], used: [f64; 3], quick: bool) -> [f64; 3] {
         [
             limit_channel(wanted[0], used[0]),
             limit_channel(wanted[1], used[1]),
-            self.body.limited_junction(wanted[2], used[2]),
+            self.body.limited_junction(wanted[2], used[2], quick),
         ]
     }
 }
@@ -475,7 +483,7 @@ mod tests {
             let volts = [(wanted_current - tangent.offset[0]) / tangent.slope[0][0], 0.0, 0.0];
             let wanted = part.wanted(volts, point, &tangent);
             let miss = (wanted[0] - point[0]).abs();
-            point = part.limited(wanted, point);
+            point = part.limited(wanted, point, true);
             miss < 1e-6
         });
         assert!(rounds.is_some_and(|rounds| rounds <= 5), "{rounds:?}");

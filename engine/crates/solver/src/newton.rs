@@ -17,6 +17,9 @@ const ROUNDS: usize = 100;
 /// rounding moves the voltages by more than `POINT_ABSOLUTE`, and they never come to rest.
 /// Own choice; searches that get anywhere are done long before.
 const ONLY_CURRENTS: usize = 50;
+/// After this many rounds junctions turn off by small steps only: in a loop of high gain the
+/// quick way can lead round in circles. Own choice; most searches end within ten rounds.
+const QUICK: usize = 20;
 
 /// A working point has to repeat within these, in volts. A solution errs only by the square of
 /// what its tangents missed, so the error of a diode current stays below one in a million:
@@ -473,7 +476,7 @@ impl Circuit {
                         restless = element;
                     }
                 }
-                self.solution.points[element] = part.limited(wanted, used);
+                self.solution.points[element] = part.limited(wanted, used, round < QUICK);
             }
             if largest_miss <= 1.0 {
                 return Ok(());
