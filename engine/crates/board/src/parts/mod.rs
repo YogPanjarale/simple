@@ -17,6 +17,7 @@ mod contacts;
 mod converters;
 mod dac;
 mod dcs;
+mod dfplayer;
 mod dht;
 mod display;
 mod dpdt;
@@ -35,6 +36,7 @@ mod i2c;
 mod i2s;
 mod ili9341;
 mod infrared;
+mod inmp441;
 mod keypad;
 mod lcd;
 mod logic;
@@ -49,6 +51,7 @@ mod optocoupler;
 mod packages;
 mod pca9685;
 mod pcd8544;
+mod pcm5102;
 mod power;
 mod rail;
 mod rgb;
@@ -338,6 +341,9 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| sound::make(spec, part))
         .or_else(|| i2c::make(spec, part))
         .or_else(|| i2s::make(spec, part))
+        .or_else(|| inmp441::make(spec, part))
+        .or_else(|| pcm5102::make(spec, part))
+        .or_else(|| dfplayer::make(spec, part))
         .or_else(|| spi::make(spec, part))
         .or_else(|| display::make(spec, part))
         .or_else(|| onewire::make(spec, part))
