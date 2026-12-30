@@ -165,3 +165,25 @@ module L298N-Module | *L298N*Module* *L298*Driver*Module* f:*L298N*Module* | the
   part RB Device:R 10k 1=5V 2=ENB
   part R1 Device:R 1k 1=5V 2=PA
   part POWER Device:LED red A=PA K=GND
+
+module ULN2003-Driver-Module | *ULN2003*MODULE* *ULN2003*BOARD* *ULN2003*DRIVER* f:*ULN2003*Module* | the small board sold with the 28BYJ-48: ULN2003A with its COM on 5 V, four LEDs that show the outputs, a plug for the motor (OUT1 blue to OUT4 orange, red on 5 V). Assumed: each LED with 1 kohm from 5 V to its output
+  net 5V = 5V VCC COM + 5-12V
+  net GND = GND -
+  net IN1 = IN1
+  net IN2 = IN2
+  net IN3 = IN3
+  net IN4 = IN4
+  net OUT1 = OUT1 BLUE
+  net OUT2 = OUT2 PINK
+  net OUT3 = OUT3 YELLOW
+  net OUT4 = OUT4 ORANGE
+  pads 1=IN1 2=IN2 3=IN3 4=IN4 5=GND 6=5V 7=OUT1 8=OUT2 9=OUT3 10=OUT4 11=5V
+  part U Transistor_Array:ULN2003A ULN2003A I1=IN1 I2=IN2 I3=IN3 I4=IN4 GND=GND COM=5V O1=OUT1 O2=OUT2 O3=OUT3 O4=OUT4
+  part R1 Device:R 1k 1=5V 2=LA
+  part D1 Device:LED red A=LA K=OUT1
+  part R2 Device:R 1k 1=5V 2=LB
+  part D2 Device:LED red A=LB K=OUT2
+  part R3 Device:R 1k 1=5V 2=LC
+  part D3 Device:LED red A=LC K=OUT3
+  part R4 Device:R 1k 1=5V 2=LD
+  part D4 Device:LED red A=LD K=OUT4
