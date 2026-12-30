@@ -25,6 +25,7 @@ export function drawBench(svg, diagram, act) {
   for (const part of order) {
     const g = place(part);
     g.setAttribute('class', `item is-${part.shape}`);
+    g.setAttribute('data-part', part.id);
     if (part.shape !== 'led' && part.shape !== 'resistor') draw('title', {}, g, `${part.id} (${part.type})`);
     const update = SHAPES[part.shape](part, g);
     if (update) {

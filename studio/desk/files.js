@@ -1,0 +1,40 @@
+// Files that the person gives: chosen, dropped, or kept by this browser.
+import { wanted } from '../wokwi.js';
+
+export const read = async (file, name) => ({ name, bytes: new Uint8Array(await file.arrayBuffer()) });
+
+/** All useful files of dropped folders; build folders hold thousands of others. */
+export async function walk(entry, depth = 0) {
+  if (entry.isFile) {
+    const name = entry.fullPath.replace(/^\//, '');
+    if (!wanted(name)) return [];
+    return [await read(await new Promise((done, fail) => entry.file(done, fail)), name)];
+  }
+  if (depth > 6 || /^(\.git|node_modules|libdeps|managed_components|esp-idf|CMakeFiles)$/.test(entry.name)) return [];
+  const reader = entry.createReader(), found = [];
+  for (;;) {
+    const some = await new Promise((done, fail) => reader.readEntries(done, fail));
+    if (!some.length) return found;
+    for (const inner of some) found.push(...await walk(inner, depth + 1));
+  }
+}
+
+const store = (mode, act) => new Promise((done, fail) => {
+  const asked = indexedDB.open('simple-studio', 1);
+  asked.onupgradeneeded = () => asked.result.createObjectStore('files');
+  asked.onerror = () => fail(asked.error);
+  asked.onsuccess = () => {
+    const request = act(asked.result.transaction('files', mode).objectStore('files'));
+    request.onsuccess = () => done(request.result);
+    request.onerror = () => fail(request.error);
+  };
+});
+
+// The boot ROM that worked last stays in this browser, and only here. A private window may
+// refuse to keep anything: then the file is asked for again.
+export const keepRom = bytes => store('readwrite', files => files.put(bytes, 'rom')).catch(() => {});
+export const keptRom = () => store('readonly', files => files.get('rom')).catch(() => null);
+
+/** A choice of the person, remembered where the browser allows it. */
+export const remember = (name, value) => { try { localStorage.setItem(name, value); } catch { /* it only forgets */ } };
+export const remembered = name => { try { return localStorage.getItem(name); } catch { return null; } };

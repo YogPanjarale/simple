@@ -25,6 +25,21 @@ boot ROM, a file from the user's own computer. The ROM is not included in the
 source, page or wasm; the page says where Raspberry Pi offers it. A file that
 worked is kept in this browser (IndexedDB) and is not asked for again.
 
+## The new page
+
+`http://127.0.0.1:8765/desk/` is the page that will take the place of the first
+one. It has the same engine and the same drawings, in two views: **Simple**, where
+the circuit fills the window, and **Advanced**, with findings, parts and values
+beside it. The menu at the top right changes between them; what runs, what is
+open and what was set stays. The browser remembers the choice.
+
+The circuit is moved by dragging or with the arrow keys, and made larger with the
+wheel, two fingers or `+` and `-`; `0` shows all of it again.
+
+`desk/session.js` knows what is open and what it does, `desk/page.js` shows it.
+`circuit.css` holds the look of the drawings for both pages. The font is Atkinson
+Hyperlegible Next; its licence lies beside it.
+
 ## Your own KiCad board
 
 Drop the project's folder on the page, or choose the `.kicad_pcb` file (KiCad 8

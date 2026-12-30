@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'">
+<title>SIMPLE Studio</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="circuit.css">
+<link rel="stylesheet" href="desk/style.css">
+<script type="module" src="desk/page.js"></script>
+</head>
+<body class="simple" data-tab="serial">
+<header class="top">
+  <h1>SIMPLE</h1>
+  <div class="hold">
+    <button id="project" class="b" type="button" aria-expanded="false" aria-controls="library"><span id="name">Projects</span> <i aria-hidden="true">▾</i></button>
+    <div id="library" class="menu" hidden>
+      <h2>Your own project</h2>
+      <p>Drop its folder anywhere on this page, or</p>
+      <label class="b file">Choose files<input id="own" type="file" multiple accept=".kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label>
+      <p id="own-files" class="soft"></p>
+      <details>
+        <summary>Which files?</summary>
+        <p>The circuit: <code>.kicad_pcb</code> from KiCad or <code>diagram.json</code> from Wokwi.</p>
+        <p>The finished program: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>.</p>
+        <p>If you have one: <code>test.json</code>, a run-through that you can watch.</p>
+        <p>The files stay on your computer.</p>
+      </details>
+      <h2>Examples</h2>
+      <ul id="projects"></ul>
+    </div>
+  </div>
+  <div id="keys" role="group" aria-label="Simulation">
+    <button id="restart" class="b" type="button" disabled>Restart</button>
+    <button id="go" class="b go" type="button" disabled>Run</button>
+    <span id="slow" hidden>slower than the real board</span>
+  </div>
+  <button id="sound" class="b" type="button" hidden>Sound on</button>
+  <dl class="times">
+    <div><dt>Time</dt><dd id="t-simulated">-</dd></div>
+    <div><dt>Speed</dt><dd id="t-speed">-</dd></div>
+  </dl>
+  <button id="count" type="button" aria-expanded="false" aria-controls="p-findings" hidden></button>
+  <div class="hold view">
+    <button id="view" class="b" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="views"><span class="wide">View: </span><span id="mode">Simple</span> <i aria-hidden="true">▾</i></button>
+    <div id="views" class="menu" role="menu" aria-label="View" hidden>
+      <button type="button" role="menuitemradio" data-mode="simple"><b>Simple</b><small>The circuit fills the window, with one big Run.</small></button>
+      <button type="button" role="menuitemradio" data-mode="advanced"><b>Advanced</b><small>Also all parts with their values, time and speed, and the run-through step by step.</small></button>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="stage" aria-label="Circuit">
+    <p id="say" role="status">Opening.</p>
+    <p id="hint"></p>
+    <div id="tools">
+      <div class="zoom" role="group" aria-label="Size of the circuit">
+        <button id="nearer" class="b" type="button" aria-label="Larger">+</button>
+        <button id="farther" class="b" type="button" aria-label="Smaller">−</button>
+        <button id="fit" class="b" type="button">Fit</button>
+      </div>
+      <form id="search" role="search"><input id="find" list="names" aria-label="Find a part" placeholder="Find a part" autocomplete="off"><datalist id="names"></datalist></form>
+      <div id="board-bar" hidden>
+        <button id="turn" class="b" type="button">Show the back</button>
+        <label>Power at <select id="supply-net"></select></label>
+        <label><input id="supply-volts" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Volts of the supply"> V</label>
+      </div>
+      <p id="lost" role="status"></p>
+    </div>
+    <svg id="circuit" tabindex="0" role="group" aria-label="Circuit. Arrow keys move it, plus and minus change its size." viewBox="0 0 516 60"></svg>
+    <div id="trouble" role="alert" hidden></div>
+    <div id="rom" class="card" hidden>
+      <h2>One file is needed first: the start file of the Pico</h2>
+      <p>It is called boot ROM. Its licence does not let us include it. Raspberry Pi offers it for download: <a href="https://github.com/raspberrypi/pico-bootrom-rp2040/releases/download/b2/b2.elf">b2.elf</a>. Then choose it here. This browser remembers it, and it stays on your computer.</p>
+      <label class="b file go">Choose the file<input id="rom-file" type="file"></label>
+    </div>
+    <div id="suggest" class="card" hidden>
+      <p id="suggest-text"></p>
+      <button id="suggest-yes" class="link" type="button">Show Advanced</button>
+      <button id="suggest-no" class="link" type="button">Stay here</button>
+    </div>
+  </section>
+  <div id="tabs" role="tablist" aria-label="Results">
+    <button type="button" role="tab" id="t-findings" data-tab="findings" class="beside">Findings</button>
+    <button type="button" role="tab" id="t-parts" data-tab="parts" class="beside">Parts</button>
+    <button type="button" role="tab" id="t-serial" data-tab="serial">Serial</button>
+    <button type="button" role="tab" id="t-play" data-tab="play">Run-through</button>
+    <button type="button" role="tab" id="t-notes" data-tab="notes">Notes</button>
+  </div>
+  <div id="side">
+    <section id="p-findings" class="pane" data-tab="findings" aria-labelledby="h-findings">
+      <h2 id="h-findings" tabindex="-1">Findings <span id="found"></span><button class="x" type="button" data-shut="findings" aria-label="Close the findings">✕</button></h2>
+      <ul id="findings" aria-live="polite"></ul>
+      <p id="no-findings" class="soft">Nothing checked yet. Press Run.</p>
+    </section>
+    <section id="p-sensors" class="pane" data-tab="parts" aria-labelledby="h-sensors" hidden>
+      <h2 id="h-sensors">Set by hand<button class="x" type="button" data-shut="sensors" aria-label="Close">✕</button></h2>
+      <div id="sensors"></div>
+    </section>
+    <section id="p-displays" class="pane" data-tab="parts" aria-labelledby="h-displays" hidden>
+      <h2 id="h-displays">Displays</h2>
+      <div id="displays"></div>
+    </section>
+    <section id="p-parts" class="pane" data-tab="parts" aria-labelledby="h-parts">
+      <h2 id="h-parts">Parts</h2>
+      <table><tbody id="parts"></tbody></table>
+    </section>
+  </div>
+  <div id="dock">
+    <section id="p-serial" class="pane" data-tab="serial" aria-labelledby="h-serial">
+      <h2 id="h-serial" tabindex="-1">The program says<button class="x" type="button" data-shut="serial" aria-label="Close the text of the program">✕</button></h2>
+      <div id="serial"></div>
+      <p id="no-serial" class="soft">No text yet. Many programs print none.</p>
+    </section>
+    <section id="p-play" class="pane" data-tab="play" aria-labelledby="t-play">
+      <p id="no-play" class="soft">This project has no run-through. It is a file <code>test.json</code> with steps such as "press SW1" that are played and checked.</p>
+      <div id="play-box" hidden>
+        <div class="row"><button id="play" class="b" type="button">Play from the start</button> <b id="script-name"></b> <span id="play-text" role="status"></span></div>
+        <ol id="steps"></ol>
+        <details id="coverage" hidden>
+          <summary id="coverage-summary"></summary>
+          <ul id="coverage-lines"></ul>
+          <p class="soft">A defect in a part that is not named is caught only if it changes something else that is expected. Checking the findings looks at limits, not at what a part does.</p>
+        </details>
+      </div>
+    </section>
+    <section id="p-notes" class="pane" data-tab="notes" aria-labelledby="t-notes">
+      <p id="no-notes" class="soft">No notes. Here stands what SIMPLE assumed or left out.</p>
+      <ul id="notes"></ul>
+      <details id="text-box" hidden><summary>The diagram as board text</summary><pre id="board-text" tabindex="0"></pre></details>
+    </section>
+  </div>
+  <div id="openers">
+    <button id="open-sensors" class="b" type="button" aria-expanded="false" aria-controls="p-sensors" hidden>Set by hand</button>
+    <button id="open-serial" class="b" type="button" aria-expanded="false" aria-controls="p-serial"><span class="wide">The program says</span><span class="short">Text</span></button>
+  </div>
+</main>
+<p id="drop-here" aria-hidden="true">Drop the folder or the files here</p>
+<noscript><p>This page needs JavaScript.</p></noscript>
+</body>
+</html>
