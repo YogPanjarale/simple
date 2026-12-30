@@ -387,6 +387,11 @@ pub trait Device: Send {
     fn i2c_strap(&self) -> Option<NodeId> {
         None
     }
+    /// The whole address, for parts with several address pins, read from the voltages
+    /// of the board once it stands.
+    fn i2c_strapped(&self, volts: &[f64]) -> Option<u8> {
+        None
+    }
     fn command(&mut self, context: &mut Context, name: &str, value: &Value) -> Result<(), String> {
         Err(format!("does not understand {name:?}"))
     }

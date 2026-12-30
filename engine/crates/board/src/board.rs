@@ -728,6 +728,10 @@ impl Board {
                 .at
                 .and_then(|at| board.devices[at].device.i2c_strap());
             address.address |= strap.is_some_and(|node| board.volts(node) >= 1.0) as u8;
+            let whole = board.placed[*part]
+                .at
+                .and_then(|at| board.devices[at].device.i2c_strapped(&board.volts));
+            address.address = whole.unwrap_or(address.address);
         }
         board.check_i2c(&i2c_devices);
         Ok(board)

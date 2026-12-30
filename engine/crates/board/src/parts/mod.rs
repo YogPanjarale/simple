@@ -2,15 +2,19 @@
 
 mod a4988;
 mod basic;
+mod bmp280;
 mod breakout;
 mod charge;
 mod contacts;
+mod converters;
 mod dht;
 mod display;
 mod ds1307;
 mod encoder;
+mod expander;
 mod fan;
 mod fat;
+mod hc165;
 mod heat;
 mod hx711;
 mod i2c;
@@ -319,6 +323,10 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| mpu6050::make(spec, part))
         .or_else(|| ili9341::make(spec, part))
         .or_else(|| max7219::make(spec, part))
+        .or_else(|| expander::make(spec, part))
+        .or_else(|| converters::make(spec, part))
+        .or_else(|| bmp280::make(spec, part))
+        .or_else(|| hc165::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }
