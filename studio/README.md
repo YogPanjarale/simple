@@ -105,7 +105,8 @@ picture
   such as `GND`, the first is taken.
 - **tools**: probes (`scope`) and a bus to read, such as `i2c sda=esp.7 scl=esp.6`.
 - **picture**: places (`at`), turns (`turn 90`) and the way of a wire (`via`). It never
-  changes the circuit, and what has no place gets one.
+  changes the circuit, and what has no place gets one. A wire without a way goes around
+  the parts (`routes.js`).
 - `#` begins a remark. Drawing the circuit and saving it again leaves remarks out.
 
 A mistake is named with its line and what may help. `desk/circuit-text.js` reads and
