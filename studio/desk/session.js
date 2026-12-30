@@ -94,7 +94,11 @@ export function createSession(worker, on, fetchFile = load) {
         // The script may also be one of the files on the card.
         files = [...new Set([drawing, program, ...scriptFiles(files, drawing), ...cardFiles(files, diagram, drawing, program)])];
       }
-      if (project.kicad) files = pickBoard(files).files;
+      if (project.kicad) {
+        const board = pickBoard(files);
+        if (board.several) return stop('There is more than one board.');
+        files = board.files;
+      }
       const why = missing(project, now.rom);
       if (why) return stop(why);
       loaded = project;
@@ -104,15 +108,21 @@ export function createSession(worker, on, fetchFile = load) {
     }
   }
 
-  /** Opens what was chosen or dropped; files given before stay unless a new circuit came. */
-  function takeFiles(files) {
+  /** Opens what was chosen or dropped; files given before stay unless a new circuit came, or these are `all`. */
+  function takeFiles(files, all = false) {
     if (!files.length) return;
-    const fresh = files.some(file => file.name.split('/').pop() === 'diagram.json') || pickBoard(files);
+    const fresh = all || files.some(file => file.name.split('/').pop() === 'diagram.json') || pickBoard(files);
     now.given = fresh ? files : [...files, ...now.given.filter(old => !files.some(file => file.name === old.name))];
     const given = now.given, board = pickBoard(given), changes = fresh ? undefined : now.project?.changes;
     if (board) return choose({ id: 'own', name: titleOf(given, '.kicad_pcb', 'Your board'), given, changes, kicad: true, needsRom: board.needsRom });
     const { diagram } = pickFiles(given);
     return choose({ id: 'own', name: titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
+  }
+
+  /** Opens a project of the person as it was kept. */
+  function again(project) {
+    now.given = project.given;
+    return choose(project);
   }
 
   /** A part of a diagram is operated under its name on the board. */
@@ -130,7 +140,7 @@ export function createSession(worker, on, fetchFile = load) {
   }
 
   return {
-    now, choose, takeFiles, act, restart,
+    now, choose, takeFiles, again, act, restart,
     /**
      * Gives a part another value and runs the circuit from the start. `id` is the person's name for it.
      * Only what is open here changes; `project.changes` keeps what it was.

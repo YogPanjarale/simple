@@ -62,11 +62,51 @@ h1 { margin-right: 6px; font-size: 17px; letter-spacing: .02em; }
 .menu small { font-size: 14px; color: var(--soft); }
 .menu [aria-current=true], .menu [aria-checked=true] { box-shadow: inset 4px 0 var(--act); background: var(--bg); }
 .menu [aria-checked=true] b::after { content: ' (now)'; font-weight: 400; color: var(--soft); }
-#library { padding: 12px; }
-#library h2 { margin: 4px 0; font-size: 16px; }
-#library ul { margin: 0 -6px; }
-#library p, #library details { margin-bottom: 8px; }
-#library #own-files { margin-top: 6px; overflow-wrap: anywhere; font-size: 14px; }
+/* The start menu, over everything but the bar */
+#library { position: fixed; inset: 52px 0 0; z-index: 11; overflow: auto; background: var(--bg); }
+#library .inner { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 0 34px; max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+#library h2 { margin-bottom: 8px; font-size: 19px; line-height: 1.3; }
+#library .own > h2 { margin-top: 22px; }
+#library .drop { padding: 16px 18px; background: var(--face); border: 2px dashed var(--act); border-radius: 12px; }
+#library .drop p, #library .drop details { margin-bottom: 8px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#library .row, #needs .row { padding: 0; }
+#library .go, #needs .go { height: 40px; padding: 0 16px; }
+#library-shut { position: fixed; top: 64px; right: 20px; }
+#part { width: 100%; height: 40px; padding: 0 10px; background: var(--face); border: 1px solid var(--edge); border-radius: 6px; }
+#part-says { margin-top: 6px; }
+#part-says:empty { display: none; }
+.rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; border-bottom: 1px solid var(--line); }
+.rows button { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 4px 6px; text-align: left; background: none; border: 0; }
+.rows button:hover { background: var(--face); }
+.rows b { overflow-wrap: anywhere; }
+.rows small { flex: none; max-width: 60%; font-size: 14px; color: var(--soft); text-align: right; }
+#library [aria-current=true] { box-shadow: inset 4px 0 var(--act); }
+#pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 16px; margin-bottom: 14px; }
+#pictures button { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; overflow: hidden; text-align: left; background: var(--face); border: 1px solid var(--edge); border-radius: 10px; }
+#pictures button:hover { border-color: var(--act); }
+#pictures .drawing { display: block; align-self: stretch; height: 136px; padding: 8px; background: var(--bg); border-bottom: 1px solid var(--line); pointer-events: none; }
+#pictures .picture.bench { display: block; width: 100%; height: 100%; background: none; }
+#pictures .words { display: block; padding: 8px 12px 12px; }
+#pictures b, #pictures small { display: block; }
+#pictures b { font-size: 17px; }
+#pictures small { font-size: 14px; color: var(--soft); }
+#library .foot { grid-column: 1 / -1; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
+#library summary { padding: 6px 0; }
+
+/* What is still missing */
+#needs { position: absolute; z-index: 6; inset: 0; margin: auto; width: min(560px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto; padding: 18px 22px; }
+#needs h2 { font-size: 21px; }
+#checklist { margin: 8px 0 12px; }
+#checklist li { position: relative; padding: 9px 0 9px 32px; border-bottom: 1px solid var(--line); }
+#checklist li::before { position: absolute; left: 2px; top: 10px; width: 20px; font-weight: 700; text-align: center; content: '✓' / 'Found'; color: var(--act); }
+#checklist .missing::before { content: '!' / 'Missing'; width: 20px; height: 20px; line-height: 20px; color: light-dark(#fff, #10181c); background: var(--warn); border-radius: 50%; }
+#checklist b { display: block; }
+#checklist details { margin-top: 4px; }
+#checklist dt { margin-top: 6px; font-weight: 700; }
+#checklist .row { margin-top: 6px; }
+#tip { color: var(--soft); }
+
 #own-files:empty { display: none; }
 #count { white-space: nowrap; height: 34px; padding: 0 12px; font-weight: 700; color: var(--on-brass); background: var(--brass); border: 0; border-radius: 6px; }
 #count.bad { color: light-dark(#fff, #3a0905); background: var(--bad); }
@@ -172,7 +212,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .advanced #stage, .advanced #dock, .advanced #side { background-color: var(--face); border: 1px solid var(--line); }
 .advanced #stage { display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
 .advanced #say { padding: 9px 12px; }
-.advanced #changed { padding: 9px 0; }
+.advanced #changed, .advanced #tip { padding: 9px 0; }
 .advanced #hint { padding: 9px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .advanced #tools { padding: 4px 6px; }
 .advanced #circuit { grid-column: 1 / -1; width: 100%; height: 100%; padding: 10px; background: var(--desk); border-top: 1px solid var(--line); }
@@ -197,7 +237,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple #count:not([hidden]) + .view { margin-left: 0; }
 .simple #stage { position: absolute; inset: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
 .simple #say { position: absolute; left: 16px; top: 12px; z-index: 2; font-size: 19px; }
-.simple #hint, .simple #changed { position: absolute; left: 16px; top: 40px; z-index: 2; }
+.simple #hint, .simple #changed, .simple #tip { position: absolute; left: 16px; top: 40px; z-index: 2; }
 .simple #circuit { position: absolute; inset: 70px 24px 90px; width: calc(100% - 48px); height: calc(100% - 160px); transition: width .18s; }
 .simple #tools { position: absolute; left: 16px; bottom: 18px; z-index: 3; }
 .simple .zoom .b, .simple #openers .b, .simple #board-bar > * { height: 40px; }
@@ -237,7 +277,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   #slow { display: none; }
   main { margin-bottom: 66px; }
   .simple #say { left: 12px; top: 10px; font-size: 17px; }
-  .simple #hint, .simple #changed { left: 12px; right: 12px; top: 34px; }
+  .simple #hint, .simple #changed, .simple #tip { left: 12px; right: 12px; top: 34px; }
   .simple #circuit { inset: 78px 8px 62px; width: calc(100% - 16px); height: calc(100% - 140px); }
   .simple #tools { left: 8px; bottom: 8px; }
   .simple #tools { flex-direction: column-reverse; align-items: flex-start; }
@@ -251,7 +291,15 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
   .advanced #stage { flex: 0 0 44%; display: flex; flex-direction: column; border-width: 0 0 1px; }
   .advanced #say { padding: 6px 12px 2px; }
   .advanced #hint, #lost { display: none; }
-  .advanced #changed { padding: 0 12px 4px; }
+  .advanced #changed, .advanced #tip { padding: 0 12px 4px; }
+  #library .inner { display: block; padding: 14px 12px 24px; }
+  #library .examples { margin-top: 26px; }
+  #library-shut { position: absolute; top: 8px; right: 6px; }
+  #library .drop h2 { padding-right: 76px; }
+  #pictures { grid-template-columns: 1fr 1fr; gap: 10px; }
+  #pictures .drawing { height: 108px; }
+  #pictures b { font-size: 16px; }
+  .rows li, .rows button { min-height: 44px; }
   .advanced #tools { flex-wrap: wrap; padding: 2px 8px; }
   .advanced #search { flex: 1; }
   .advanced #find { width: 100%; }
