@@ -47,7 +47,8 @@ export function createHost({ makeEngine, post, now, every, cancel }) {
           transfer.push(sound.samples.buffer);
         }
       }
-      if (state.kind !== 'display' || versions.get(part) === state.version) continue;
+      // A display, or anything else that has a picture and counts its changes.
+      if (state.version === undefined || versions.get(part) === state.version) continue;
       const screen = engine.screen(part);
       if (!screen) continue;
       versions.set(part, state.version);

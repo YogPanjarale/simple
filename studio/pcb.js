@@ -85,7 +85,7 @@ function body(part, group, states, back, act) {
   const [x, y, w, h] = part.box, cx = x + w / 2, cy = y + h / 2, small = Math.min(w, h);
   const mine = statesOf(part.id, states);
   const lamps = mine.filter(({ state }) => state.kind === 'led' || state.kind === 'rgb');
-  const screen = mine.find(({ state }) => state.kind === 'display');
+  const screen = mine.find(({ state }) => state.kind === 'display' || (state.version !== undefined && state.kind !== 'rgb'));
   const upright = back ? `translate(${2 * cx} 0) scale(-1 1)` : '';
   group.classList.add('part');
   // The outline of touch pads would keep the finger away.

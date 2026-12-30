@@ -3,6 +3,7 @@
 mod a4988;
 mod acs712;
 mod adxl345;
+mod apa102;
 mod basic;
 mod bh1750;
 mod bipolar;
@@ -10,6 +11,7 @@ mod bmp280;
 mod breakout;
 mod buffers;
 mod charge;
+mod comparator;
 mod compass;
 mod contacts;
 mod converters;
@@ -26,6 +28,7 @@ mod fat;
 mod hbridge;
 mod hc165;
 mod heat;
+mod ht16k33;
 mod humidity;
 mod hx711;
 mod i2c;
@@ -38,8 +41,12 @@ mod logic;
 mod max7219;
 mod mcp3x0x;
 mod motor;
+mod mpr121;
 mod mpu6050;
 mod onewire;
+mod opamp;
+mod optocoupler;
+mod packages;
 mod pca9685;
 mod pcd8544;
 mod power;
@@ -49,18 +56,23 @@ mod rtc;
 mod sd;
 mod sensor;
 mod servo;
+mod shunt;
 mod sonar;
 pub mod sound;
 mod spi;
 mod st77xx;
 mod st7920;
 mod stepper;
+mod switching;
 mod terminal;
 mod thermocouple;
+mod timer555;
+mod tlc5947;
 mod tm1637;
 mod tmc2209;
 mod transceiver;
 mod translators;
+mod watch;
 mod wires;
 
 use crate::design::Part;
@@ -353,6 +365,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| hc165::make(spec, part))
         .or_else(|| buffers::make(spec, part))
         .or_else(|| translators::make(spec, part))
+        .or_else(|| packages::make(spec, part))
         .or_else(|| sensor::make(spec, part))
         .or_else(|| logic::make(spec, part))
         .or_else(|| tm1637::make(spec, part))
@@ -372,6 +385,16 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| thermocouple::make(spec, part))
         .or_else(|| compass::make(spec, part))
         .or_else(|| adxl345::make(spec, part))
+        .or_else(|| opamp::make(spec, part))
+        .or_else(|| comparator::make(spec, part))
+        .or_else(|| timer555::make(spec, part))
+        .or_else(|| shunt::make(spec, part))
+        .or_else(|| optocoupler::make(spec, part))
+        .or_else(|| switching::make(spec, part))
+        .or_else(|| ht16k33::make(spec, part))
+        .or_else(|| mpr121::make(spec, part))
+        .or_else(|| apa102::make(spec, part))
+        .or_else(|| tlc5947::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

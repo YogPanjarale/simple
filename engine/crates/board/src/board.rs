@@ -3,7 +3,8 @@
 use crate::checks::Audit;
 use crate::design::{Design, NodeId};
 use crate::device::{
-    Action, Build, Context, Device, ElId, ElementDef, ElementLimit, I2cAddress, LogicInput, Picture, Seen, SupplyLimit,
+    Action, Build, Context, Device, ElId, ElementDef, ElementLimit, FELT, I2cAddress, LogicInput, Picture, Seen,
+    SupplyLimit,
 };
 use crate::fake::Scripted;
 use crate::faults::{self, Fault, Noise, Step, Weak};
@@ -780,6 +781,24 @@ impl Board {
                 });
                 let farads = PIN + farads.sum::<f64>();
                 self.chips[chip].chip.set_capacitance(pin, farads);
+            }
+        }
+        for index in 0..self.devices.len() {
+            let electrodes = self.devices[index].device.electrodes();
+            if electrodes.is_empty() {
+                continue;
+            }
+            let farads: Vec<f64> = electrodes
+                .into_iter()
+                .map(|node| {
+                    let fingers = self.one_signal(node).into_iter();
+                    fingers
+                        .map(|node| self.fingers.get(&node).copied().unwrap_or(0.0))
+                        .sum()
+                })
+                .collect();
+            if self.devices[index].device.felt(&farads) {
+                self.timers.entry(self.t).or_default().push((index, FELT));
             }
         }
     }

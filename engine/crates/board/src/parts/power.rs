@@ -1,4 +1,9 @@
-//! Fixed linear regulators, including enable and input headroom.
+//! Linear regulators, fixed and adjustable, including enable and input headroom.
+//!
+//! An adjustable one holds a reference voltage from its ADJ pin to its output,
+//! so the divider on the board sets the output, and the current out of ADJ
+//! adds to it. It has no ground pin: what it uses itself flows out of the
+//! output, which therefore rises when the load takes less than that.
 
 use super::basic::fit;
 use super::{Spec, boxed};
@@ -30,6 +35,11 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
             short_from: 0.0,
             last_input: 0.0,
             falling: false,
+            adjust: None,
+            adjust_current: 0,
+            own_current: 0,
+            over: 0,
+            light: 0,
         }),
         _ => None,
     }
@@ -80,6 +90,14 @@ struct Regulator {
     /// Input at the last look, and whether it fell at every one of them.
     last_input: f64,
     falling: bool,
+    /// The ADJ pin of an adjustable one, with what flows out of it and what flows from the
+    /// input to the output whatever the load.
+    adjust: Option<NodeId>,
+    adjust_current: ElId,
+    own_current: ElId,
+    /// Looks in a row at the current limit, and with too little load.
+    over: u32,
+    light: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -108,7 +126,72 @@ impl Regulator {
     }
 
     fn most(&self) -> f64 {
-        LIMIT * self.spec.num("i", 1.0)
+        self.spec.num("limit", LIMIT * self.spec.num("i", 1.0))
+    }
+
+    /// Findings and the two small currents of an adjustable regulator.
+    fn adjustable(&mut self, context: &mut Context, input: f64) {
+        let Some(adjust) = self.adjust else { return };
+        let ground = context.volts(self.ground);
+        let output = context.volts(self.output) - ground;
+        let adjust_volts = context.volts(adjust) - ground;
+        let on = self.on;
+        let through = |amps: f64, across: f64| {
+            if on && amps > 0.0 {
+                across.max(1.0) / amps
+            } else {
+                f64::INFINITY
+            }
+        };
+        context.resistance(
+            self.adjust_current,
+            through(self.spec.num("iadj", 50e-6), input - adjust_volts),
+        );
+        context.resistance(self.own_current, through(self.spec.num("imin", 0.0), input - output));
+
+        let reference = self.spec.num("v", 1.25);
+        let held = output - adjust_volts;
+        self.over = if on && self.state == State::Limiting {
+            self.over + 1
+        } else {
+            0
+        };
+        if self.over == 20 {
+            context.note(
+                Severity::Warning,
+                "regulator-overload",
+                format!(
+                    "the load asks for more than the current limit of {:.1} A: the output falls to {output:.2} V; {}",
+                    self.most(),
+                    self.spec.source
+                ),
+            );
+        }
+        // Above its reference although it gives nothing: its own current lifts the output.
+        let lifted = on && self.state == State::Blocked && held > 1.03 * reference && input - output > 0.0;
+        self.light = if lifted { self.light + 1 } else { 0 };
+        if self.light == 20 {
+            context.note(
+                Severity::Warning,
+                "regulator-min-load",
+                format!(
+                    "divider and load take less than the {:.1} mA the regulator needs, so the output rises to {output:.2} V; use a smaller resistor from the output to ADJ, such as 240 ohm; {}",
+                    self.spec.num("imin", 0.0) * 1e3,
+                    self.spec.source
+                ),
+            );
+        }
+    }
+
+    /// The voltage the output should have. An adjustable one gets it from the share of
+    /// the output that the divider leaves over its reference.
+    fn target(&self, context: &Context) -> f64 {
+        let volts = self.spec.num("v", 0.0);
+        let Some(adjust) = self.adjust else { return volts };
+        let ground = context.volts(self.ground);
+        let output = context.volts(self.output) - ground;
+        let held = context.volts(self.output) - context.volts(adjust);
+        volts * output / held.max(0.05)
     }
 
     fn amps(&self, amps: impl Fn(ElId) -> f64) -> f64 {
@@ -182,6 +265,7 @@ impl Regulator {
             .is_none_or(|pin| context.volts(pin) - context.volts(self.ground) >= self.spec.num("en", 1.4));
         self.on = input > 0.0 && enabled;
         self.set(context);
+        self.adjustable(context, input);
         let own = if self.on { self.spec.num("iq", 100e-6) } else { 0.0 };
         context.load(self.quiescent, own, input);
         self.headroom(context, input);
@@ -190,11 +274,14 @@ impl Regulator {
 
     /// With its input too close to its output the output sags with the input.
     fn headroom(&mut self, context: &mut Context, input: f64) {
-        let wanted = self.spec.num("v", 0.0);
+        let wanted = self.target(context);
         let output = context.volts(self.output) - context.volts(self.ground);
         let amps = self.amps(|element| context.amps(element));
         let need = self.dropout.0 + self.dropout.1 * amps;
-        let sags = self.on && output < 0.97 * wanted && output > 0.3 * wanted && input - output < need + 0.05;
+        let sags = match self.adjust {
+            None => self.on && output < 0.97 * wanted && output > 0.3 * wanted && input - output < need + 0.05,
+            Some(_) => self.on && self.state == State::Dropout && output < 0.97 * wanted,
+        };
         // An input that falls all the time is a board that was switched off.
         // A cell loses far less than 10 uV in the millisecond between two looks.
         let fell = input < self.last_input - 1e-5;
@@ -228,7 +315,12 @@ impl Regulator {
 impl Device for Regulator {
     fn build(&mut self, build: &mut Build) {
         self.input = build.pin("VIN|VI|IN|INPUT|VCC");
-        self.ground = build.pin("GND|VSS");
+        if self.spec.num("adj", 0.0) > 0.0 {
+            self.adjust = Some(build.pin("ADJ|ADJUST|GND"));
+            self.ground = build.ground;
+        } else {
+            self.ground = build.pin("GND|VSS");
+        }
         self.output = build.pin("VOUT|VO|OUT|OUTPUT");
         self.enable = build.try_pin("EN|CE|SHDN");
         let points = self.spec.points("drop");
@@ -250,7 +342,7 @@ impl Device for Regulator {
         self.source = build.fresh();
         build.add(ElementDef::Regulated {
             output: self.source,
-            reference: ground,
+            reference: self.adjust.unwrap_or(ground),
             supply: input,
             volts: self.wanted(),
         });
@@ -267,6 +359,12 @@ impl Device for Regulator {
             b: self.ground,
             ohms: f64::INFINITY,
         });
+        if let Some(adjust) = self.adjust {
+            self.adjust_current = build.add(closed(self.input, adjust));
+            self.own_current = build.add(closed(self.input, output));
+            // What it bears is the voltage across it, not against ground.
+            build.power(input, output, 0.0, self.spec.num("max", 40.0), self.spec.source.clone());
+        }
         if self.spec.num("back", 0.0) > 0.0 {
             // The 1117 family has a diode from output to input inside (LM1117
             // data sheet, "Protection Diodes"). It gives the surge current
@@ -301,6 +399,9 @@ impl Device for Regulator {
     fn state(&self, seen: &Seen) -> Value {
         let volts = match self.state {
             State::Off => 0.0,
+            State::Regulating | State::Limiting if self.adjust.is_some() => {
+                seen.volts[self.output] - seen.volts[self.ground]
+            }
             State::Regulating | State::Limiting => self.wanted(),
             State::Dropout | State::Blocked => {
                 (seen.volts[self.input] - seen.volts[self.ground] - self.dropout.0).max(0.0)

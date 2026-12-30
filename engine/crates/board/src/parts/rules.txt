@@ -19,6 +19,23 @@ ldo | LM1117T*3.3* | v=3.3 drop=1.1@100m,1.2@800m i=800m iq=5m max=15 rout=20m b
 ldo | AMS1117-3.3* LM1117*3.3* LD1117*33* | v=3.3 drop=1.1@800m i=1 iq=5m max=15 rout=20m | 1=GND 2=VOUT 3=VIN | AMS1117 datasheet
 ldo | ME6211*33* | v=3.3 drop=120m@100m i=500m iq=40u max=6.5 en=1.2 rout=100m | 1=VIN 2=GND 3=EN 4=NC 5=VOUT | ME6211 datasheet
 ldo | LM7805* L7805* UA7805* MC7805* | v=5 drop=2@1 i=1.5 iq=5m max=35 rout=17m | 1=VIN 2=GND 3=VOUT | L78 datasheet
+# Adjustable: v is the reference from ADJ to the output, imin the current that has to leave the output.
+ldo | LM317 LM317_* LM317T* LM317K* LM317BT* LM317A* LM317DCY* | adj=1 v=1.25 iadj=50u imin=3.5m drop=1.6@100m,2.0@1.5 i=1.5 limit=2.2 max=40 rout=10m | 1=ADJ 2=VOUT 3=VIN | LM317 datasheet SLVS044
+ldo | LM1117*ADJ* | adj=1 v=1.25 iadj=60u imin=1.7m drop=1.1@100m,1.2@800m i=800m limit=1.2 max=15 rout=20m back=1 | 1=ADJ 2=VOUT 3=VIN | LM1117 datasheet SNOS412
+ldo | AMS1117*ADJ* | adj=1 v=1.25 iadj=55u imin=5m drop=1.1@800m i=1 limit=1.1 max=15 rout=20m | 1=ADJ 2=VOUT 3=VIN | AMS1117 datasheet
+# Switching converters, averaged. v is the feedback voltage of a chip and the trimmer of a module.
+converter | *LM2596*Module* | module=1 v=5 vmin=1.25 vmax=35 drop=1.5 uvlo=4.5 max=40 ilim=5.6 eff=0.73 iq=5m off=80u ss=2m cout=220u | 1=IN+ 2=IN- 3=OUT+ 4=OUT- | LM2596 datasheet (onsemi), module as sold
+converter | *MP1584*Module* | module=1 v=5 vmin=0.8 vmax=20 rdrop=150m uvlo=3.0 hys=0.35 max=28 ilim=4.7 eff=0.85 iq=100u off=12u ss=1.5m cout=22u en=1.5 enoff=1.2 pullup=100k | 1=IN+ 2=IN- 3=OUT+ 4=OUT- 5=EN | MP1584 datasheet rev 1.0, module as sold
+converter | *MT3608*Module* | module=1 type=boost v=5 vmin=2 vmax=28 uvlo=1.98 hys=0.1 max=24 ilim=4 eff=0.9 iq=100u off=0.1u ss=2m cout=22u | 1=IN+ 2=IN- 3=OUT+ 4=OUT- | MT3608 datasheet (Aerosemi), module as sold
+converter | *TPS63020*Module* | module=1 type=buckboost v=3.3 vmin=1.2 vmax=5.5 uvlo=1.8 hys=0.3 max=5.5 ilim=4 eff=0.9 iq=25u off=0.1u ss=1m cout=44u | 1=IN+ 2=IN- 3=OUT+ 4=OUT- | TPS63020 datasheet SLVS916, module as sold
+converter | LM2596*3.3* | v=3.3 drop=1.5 uvlo=4.5 max=40 ilim=5.6 eff=0.73 iq=5m off=80u ss=2m en=1.6 enoff=1.6 offhigh=1 | 1=VIN 2=OUT 3=GND 4=FB 5=ONOFF | LM2596 datasheet (onsemi)
+converter | LM2596*5.0* LM2596*-5 | v=5 drop=1.5 uvlo=4.5 max=40 ilim=5.6 eff=0.73 iq=5m off=80u ss=2m en=1.6 enoff=1.6 offhigh=1 | 1=VIN 2=OUT 3=GND 4=FB 5=ONOFF | LM2596 datasheet (onsemi)
+converter | LM2596*12* | v=12 drop=1.5 uvlo=4.5 max=40 ilim=5.6 eff=0.85 iq=5m off=80u ss=2m en=1.6 enoff=1.6 offhigh=1 | 1=VIN 2=OUT 3=GND 4=FB 5=ONOFF | LM2596 datasheet (onsemi)
+converter | LM2596* | v=1.23 drop=1.5 uvlo=4.5 max=40 ilim=5.6 eff=0.73 iq=5m off=80u ss=2m en=1.6 enoff=1.6 offhigh=1 | 1=VIN 2=OUT 3=GND 4=FB 5=ONOFF | LM2596 datasheet (onsemi)
+converter | MP1584* | v=0.8 vmax=25 rdrop=150m uvlo=3.0 hys=0.35 max=28 ilim=4.7 eff=0.85 iq=100u off=12u ss=1.5m en=1.5 enoff=1.2 | 1=SW 2=EN 3=COMP 4=FB 5=GND 6=FREQ 7=VIN 8=BST | MP1584 datasheet rev 1.0
+converter | MT3608* | type=boost v=0.6 vmax=28 uvlo=1.98 hys=0.1 max=24 ilim=4 eff=0.9 iq=100u off=0.1u ss=2m en=1.5 enoff=0.4 | 1=SW 2=GND 3=FB 4=EN 5=IN 6=NC | MT3608 datasheet (Aerosemi)
+converter | TPS63020* | type=buckboost v=0.5 vmax=5.5 uvlo=1.8 hys=0.3 max=5.5 ilim=4 eff=0.9 iq=25u off=0.1u ss=1m en=1.2 enoff=0.4 | 1=VINA 2=GND 3=FB 4=VOUT 5=VOUT 6=L2 7=L2 8=L1 9=L1 10=VIN 11=VIN 12=EN 13=PS 14=PG 15=PGND | TPS63020 datasheet SLVS916
+converter | TPS63021* | type=buckboost v=3.3 vmax=5.5 uvlo=1.8 hys=0.3 max=5.5 ilim=4 eff=0.9 iq=25u off=0.1u ss=1m en=1.2 enoff=0.4 | 1=VINA 2=GND 3=FB 4=VOUT 5=VOUT 6=L2 7=L2 8=L1 9=L1 10=VIN 11=VIN 12=EN 13=PS 14=PG 15=PGND | TPS63020 datasheet SLVS916
 charger | TP4056* TC4056* | v=4.2 i=1 min=3.8 max=8 rth=60 | 1=TEMP 2=PROG 3=GND 4=VCC 5=BAT 6=STDBY 7=CHRG 8=CE 9=GND | TP4056 datasheet
 protect | DW01* | ovp=4.3 ovr=4.1 uvp=2.4 uvr=3.0 oc=150m sc=1.35 max=10 | 1=OD 2=CS 3=OC 4=TD 5=VCC 6=GND | DW01A datasheet
 mos2 | FS8205*&f:*SOT* 8205*&f:*SOT* | rds=25m@4.5 vt=0.7 i=6 | 1=S1 2=D 3=S2 4=G2 5=D 6=G1 | FS8205A datasheet
@@ -54,12 +71,58 @@ selector | s:Switch:SW_SPDT* *SLIDE*SWITCH*SPDT* f:*SLIDE*SWITCH*SPDT* f:Button_
 jumper | s:Jumper:* f:Jumper:* r:JP
 ws2812 | WS2812* WS2813* WS2815* | min=3.7 works=2.7 max=5.3 led=12m reset=280u | 1=VDD 2=DOUT 3=VSS 4=DIN | WS2812B datasheet
 ws2812 | SK6812* | min=3.7 works=2.7 max=5.3 led=12m reset=80u | 1=VDD 2=DOUT 3=VSS 4=DIN | SK6812 datasheet
+apa102 | *APA102* *APA107* | | | APA102 data sheet
+apa102 | *SK9822* | sk=1 | | SK9822 data sheet
 buzzer | PKMCS* PKLCS* s:Device:Buzzer&*piezo* | type=piezo ohm=1000 | | Murata PKMCS datasheet
 buzzer | *active*buzzer* TMB12A05* | type=active i=25m hz=2300 | | TMB12A05 datasheet
 buzzer | s:Device:Buzzer* f:Buzzer_Beeper:* MLT-8530* | type=magnetic ohm=16 max=110m | | MLT-8530 datasheet
 amplifier | *PAM8403* | gain=15.8 rin=18k ron=160m iq=16m i=850m trip=2 min=2.5 max=5.5 | 1=+OUT_L 2=PGND 3=-OUT_L 4=PVDD 5=MUTE 6=VDD 7=INL 8=VREF 9=NC 10=INR 11=GND 12=SHDN 13=PVDD 14=-OUT_R 15=PGND 16=+OUT_R | PAM8403 datasheet
 speaker | s:Device:Speaker* f:Speaker* | ohm=8 w=1 l=60u f0=300 db=85 | | typical 40 mm speaker
 max98357a | *MAX98357* | ron=310m iq=2.4m standby=340u eff=0.92 i=2.8 min=2.5 max=5.5 | 1=DIN 2=GAIN 3=GND 4=SD 7=VDD 8=VDD 9=OUT+ 10=OUT- 11=GND 14=LRCLK 15=GND 16=BCLK | MAX98357A datasheet
+# Analog chips. They come before the passive parts, because a TL431 can be called D1.
+# Operational amplifiers: cm: how far below the supply the inputs end; drop: what the output loses at the supply;
+# source, sink: short circuit currents (typical); isource, isink: what an output may be asked for.
+opamp | LM358* LM258* | units=2 min=3 max=32 iq=0.7m cm=1.5 drop=1.2 gbw=700k sr=300k gain=100k load=2k source=40m sink=20m weak=50u isource=20m isink=10m bias=20n | 1=1OUT 2=1IN- 3=1IN+ 4=V- 5=2IN+ 6=2IN- 7=2OUT 8=V+ | LM358 data sheet (TI SLOS068)
+opamp | LM2904* | units=2 min=3 max=26 iq=0.7m cm=1.5 drop=1.2 gbw=700k sr=300k gain=100k load=2k source=40m sink=20m weak=50u isource=20m isink=10m bias=20n | 1=1OUT 2=1IN- 3=1IN+ 4=V- 5=2IN+ 6=2IN- 7=2OUT 8=V+ | LM2904 data sheet (TI SLOS068)
+opamp | LM324*&!s:*LM324Q* LM224* | units=4 min=3 max=32 iq=0.7m cm=1.5 drop=1.2 gbw=700k sr=300k gain=100k load=2k source=40m sink=20m weak=50u isource=20m isink=10m bias=20n | 1=1OUT 2=1IN- 3=1IN+ 4=V+ 5=2IN+ 6=2IN- 7=2OUT 8=3OUT 9=3IN- 10=3IN+ 11=V- 12=4IN+ 13=4IN- 14=4OUT | LM324 data sheet (TI SLOS066)
+opamp | LM2902* | units=4 min=3 max=26 iq=0.7m cm=1.5 drop=1.2 gbw=700k sr=300k gain=100k load=2k source=40m sink=20m weak=50u isource=20m isink=10m bias=20n | 1=1OUT 2=1IN- 3=1IN+ 4=V+ 5=2IN+ 6=2IN- 7=2OUT 8=3OUT 9=3IN- 10=3IN+ 11=V- 12=4IN+ 13=4IN- 14=4OUT | LM2902 data sheet (TI SLOS066)
+opamp | MCP6001R* | units=1 iq=100u min=1.8 max=6 gbw=1M sr=600k gain=400k source=23m sink=23m limit=6m@1.8,23m@5.5 isource=30m isink=30m | 1=OUT 2=VDD 3=IN+ 4=IN- 5=VSS | MCP6001 data sheet DS21733
+opamp | MCP6001U* | units=1 iq=100u min=1.8 max=6 gbw=1M sr=600k gain=400k source=23m sink=23m limit=6m@1.8,23m@5.5 isource=30m isink=30m | 1=IN+ 2=VSS 3=IN- 4=OUT 5=VDD | MCP6001 data sheet DS21733
+opamp | MCP6001* | units=1 iq=100u min=1.8 max=6 gbw=1M sr=600k gain=400k source=23m sink=23m limit=6m@1.8,23m@5.5 isource=30m isink=30m | 1=OUT 2=VSS 3=IN+ 4=IN- 5=VDD | MCP6001 data sheet DS21733
+opamp | MCP6002* | units=2 iq=200u min=1.8 max=6 gbw=1M sr=600k gain=400k source=23m sink=23m limit=6m@1.8,23m@5.5 isource=30m isink=30m | 1=1OUT 2=1IN- 3=1IN+ 4=V- 5=2IN+ 6=2IN- 7=2OUT 8=V+ | MCP6002 data sheet DS21733
+opamp | MCP6004* | units=4 iq=400u min=1.8 max=6 gbw=1M sr=600k gain=400k source=23m sink=23m limit=6m@1.8,23m@5.5 isource=30m isink=30m | 1=1OUT 2=1IN- 3=1IN+ 4=V+ 5=2IN+ 6=2IN- 7=2OUT 8=3OUT 9=3IN- 10=3IN+ 11=V- 12=4IN+ 13=4IN- 14=4OUT | MCP6004 data sheet DS21733
+comparator | LM393* LM293* LM2903* | units=2 min=2 max=36 cm=1.5 iq=0.4m sink=16m isink=6m bias=25n | 1=1OUT 2=1IN- 3=1IN+ 4=V- 5=2IN+ 6=2IN- 7=2OUT 8=V+ | LM393 data sheet (TI SLCS005)
+comparator | LM339* LM239* LM2901* | units=4 min=2 max=36 cm=1.5 iq=0.8m sink=16m isink=6m bias=25n | 1=2OUT 2=1OUT 3=V+ 4=1IN- 5=1IN+ 6=2IN- 7=2IN+ 8=3IN- 9=3IN+ 10=4IN- 11=4IN+ 12=V- 13=4OUT 14=3OUT | LM339 data sheet (TI SLCS006)
+# The TSSOP case of the TLC555 has 14 pins: the names of the board file count.
+timer555 | s:*TLC555xPW* | min=2 max=15 r=100k iq=100u@5,150u@12 rhigh=150 rlow=38 rdis=15 sink=0.15 i=0.1 idis=0.1 | | TLC555 data sheet (TI SLFS043)
+timer555 | TLC555* | min=2 max=15 r=100k iq=50u@1.5,100u@5,150u@12 rhigh=150 rlow=38 rdis=15 sink=0.15 i=0.1 idis=0.1 | 1=GND 2=TRIG 3=OUT 4=RESET 5=CONT 6=THRES 7=DISCH 8=VCC | TLC555 data sheet (TI SLFS043)
+timer555 | LMC555* ICM7555* | min=1.5 max=15 r=100k iq=50u@1.5,100u@5,150u@12 rhigh=150 rlow=38 rdis=15 sink=0.15 i=0.1 idis=0.1 | 1=GND 2=TRIG 3=OUT 4=RESET 5=CONT 6=THRES 7=DISCH 8=VCC | LMC555 data sheet (TI SNAS558)
+timer555 | NE555* SE555* SA555* NA555* LM555* | min=4.5 max=16 r=5k iq=3m@5,10m@15 high=1.3@1m,1.4@10m,1.7@100m rlow=13 rdis=10 sink=0.4 i=0.2 idis=0.2 | 1=GND 2=TRIG 3=OUT 4=RESET 5=CONT 6=THRES 7=DISCH 8=VCC | NE555 data sheet (TI SLFS022)
+tl431 | TL431*&f:*TO-92* | v=2.495 iref=2u imin=1m i=0.1 max=36 | 1=REF 2=A 3=K | TL431 data sheet (TI SLVS543)
+tl431 | TL431* TL432* | v=2.495 iref=2u imin=1m i=0.1 max=36 | | TL431 data sheet (TI SLVS543)
+# Optocouplers: ctr: collector current over LED current; the middle of the class that the letter names.
+optocoupler | LTV827* | units=2 ctr=1 f=1.0@1m,1.2@20m vce=35 | 1=1A 2=1K 3=2A 4=2K 5=2E 6=2C 7=1E 8=1C | LTV-8x7 data sheet (Lite-On)
+optocoupler | PC827* | units=2 ctr=1 f=1.0@1m,1.2@20m | 1=1A 2=1K 3=2A 4=2K 5=2E 6=2C 7=1E 8=1C | PC817X data sheet (Sharp)
+optocoupler | LTV847* | units=4 ctr=1 f=1.0@1m,1.2@20m vce=35 | 1=1A 2=1K 3=2A 4=2K 5=3A 6=3K 7=4A 8=4K 9=4E 10=4C 11=3E 12=3C 13=2E 14=2C 15=1E 16=1C | LTV-8x7 data sheet (Lite-On)
+optocoupler | PC847* TLP2914* | units=4 ctr=1 f=1.0@1m,1.2@20m | 1=1A 2=1K 3=2A 4=2K 5=3A 6=3K 7=4A 8=4K 9=4E 10=4C 11=3E 12=3C 13=2E 14=2C 15=1E 16=1C | PC817X data sheet (Sharp)
+optocoupler | LTV817*A EL817*A | ctr=1.2 f=1.0@1m,1.2@20m vce=35 | 1=A 2=K 3=E 4=C | LTV-8x7 data sheet (Lite-On), class A
+optocoupler | PC817*A | ctr=1.2 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | PC817X data sheet (Sharp), class A
+optocoupler | LTV817*B EL817*B | ctr=1.95 f=1.0@1m,1.2@20m vce=35 | 1=A 2=K 3=E 4=C | LTV-8x7 data sheet (Lite-On), class B
+optocoupler | PC817*B | ctr=1.95 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | PC817X data sheet (Sharp), class B
+optocoupler | LTV817*C EL817*C | ctr=3 f=1.0@1m,1.2@20m vce=35 | 1=A 2=K 3=E 4=C | LTV-8x7 data sheet (Lite-On), class C
+optocoupler | PC817*C | ctr=3 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | PC817X data sheet (Sharp), class C
+optocoupler | LTV817*D EL817*D | ctr=4.5 f=1.0@1m,1.2@20m vce=35 | 1=A 2=K 3=E 4=C | LTV-8x7 data sheet (Lite-On), class D
+optocoupler | PC817*D | ctr=4.5 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | PC817X data sheet (Sharp), class D
+optocoupler | LTV817* EL817* | ctr=1 f=1.0@1m,1.2@20m vce=35 | 1=A 2=K 3=E 4=C | LTV-8x7 data sheet (Lite-On)
+optocoupler | PC817* TLP291* | ctr=1 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | PC817X data sheet (Sharp)
+optocoupler | TLP185* | ctr=1 f=1.0@1m,1.2@20m | 1=A 3=K 4=E 6=C | TLP185 data sheet (Toshiba)
+optocoupler | SFH617A1* | ctr=0.6 i=60m vce=70 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | SFH617A data sheet (Vishay)
+optocoupler | SFH617A2* | ctr=0.94 i=60m vce=70 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | SFH617A data sheet (Vishay)
+optocoupler | SFH617A3* | ctr=1.5 i=60m vce=70 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | SFH617A data sheet (Vishay)
+optocoupler | SFH617A4* | ctr=2.4 i=60m vce=70 f=1.0@1m,1.2@20m | 1=A 2=K 3=E 4=C | SFH617A data sheet (Vishay)
+optocoupler | 4N25* 4N26* | ctr=0.5 i=60m vr=5 vce=30 f=1.0@1m,1.2@20m | 1=A 2=K 3=NC 4=E 5=C 6=B | 4N25 data sheet (Vishay)
+optocoupler | 4N27* 4N28* | ctr=0.3 i=60m vr=5 vce=30 f=1.0@1m,1.2@20m | 1=A 2=K 3=NC 4=E 5=C 6=B | 4N25 data sheet (Vishay)
+optocoupler | 4N35* 4N36* 4N37* | ctr=1 i=60m vr=5 vce=30 f=1.0@1m,1.2@20m | 1=A 2=K 3=NC 4=E 5=C 6=B | 4N35 data sheet (Vishay)
 resistor | s:Device:R s:Device:R_Small* s:Device:R_US* s:Device:R_Shunt* f:Resistor_SMD:* f:Resistor_THT:* r:R
 capacitor | s:Device:C s:Device:C_Small* s:Device:C_Polar* s:Device:CP* f:Capacitor_SMD:* f:Capacitor_THT:* r:C
 inductor | s:Device:L s:Device:L_* f:Inductor_SMD:* f:Inductor_THT:* r:L
@@ -185,3 +248,24 @@ qmc5883 | *QMC5883* | | 1=SCL 2=VDD 9=GND 11=GND 13=VDDIO 15=DRDY 16=SDA | QMC58
 # Accelerometer on I2C or SPI.
 adxl345 | *ADXL345*Module* *GY-291* *Adafruit*ADXL345* | regulator=3.3 pullup=4.7k | | ADXL345 data sheet (Analog Devices)
 adxl345 | *ADXL345* | | 1=VDD_IO 2=GND 4=GND 5=GND 6=VS 7=CS 8=INT1 9=INT2 12=SDO 13=SDA 14=SCL | ADXL345 data sheet (Analog Devices)
+# Packages with several units; the table of each chip is in packages.rs.
+multi | *74HC138* | chip=74HC138 min=2 max=6 | 1=A0 2=A1 3=A2 4=E1 5=E2 6=E3 7=Y7 8=GND 9=Y6 10=Y5 11=Y4 12=Y3 13=Y2 14=Y1 15=Y0 16=VCC | SN74HC138 data sheet (TI SCLS107)
+multi | *74HCT138* | chip=74HC138 min=4.5 max=5.5 ttl=1 | 1=A0 2=A1 3=A2 4=E1 5=E2 6=E3 7=Y7 8=GND 9=Y6 10=Y5 11=Y4 12=Y3 13=Y2 14=Y1 15=Y0 16=VCC | SN74HCT138 data sheet (TI)
+multi | *74HC14 *74HC14D* *74HC14N* | chip=74HC14 min=2 max=6 | 1=1A 2=1Y 3=2A 4=2Y 5=3A 6=3Y 7=GND 8=4Y 9=4A 10=5Y 11=5A 12=6Y 13=6A 14=VCC | 74HC_HCT14 data sheet (Nexperia)
+multi | *74HCT14 *74HCT14D* *74HCT14N* | chip=74HC14 min=4.5 max=5.5 ttl=1 | 1=1A 2=1Y 3=2A 4=2Y 5=3A 6=3Y 7=GND 8=4Y 9=4A 10=5Y 11=5A 12=6Y 13=6A 14=VCC | 74HC_HCT14 data sheet (Nexperia)
+multi | *74HC74* | chip=74HC74 min=2 max=6 | 1=~1CLR 2=1D 3=1CLK 4=~1PRE 5=1Q 6=~1Q 7=GND 8=~2Q 9=2Q 10=~2PRE 11=2CLK 12=2D 13=~2CLR 14=VCC | SN74HC74 data sheet (TI)
+multi | *74HCT74* | chip=74HC74 min=4.5 max=5.5 ttl=1 | 1=~1CLR 2=1D 3=1CLK 4=~1PRE 5=1Q 6=~1Q 7=GND 8=~2Q 9=2Q 10=~2PRE 11=2CLK 12=2D 13=~2CLR 14=VCC | SN74HCT74 data sheet (TI)
+multi | *CD4017* *4017B* | chip=CD4017 min=3 max=18 | 1=Q5 2=Q1 3=Q0 4=Q2 5=Q6 6=Q7 7=Q3 8=VSS 9=Q8 10=Q4 11=Q9 12=COUT 13=INH 14=CLK 15=RST 16=VDD | CD4017B data sheet (TI)
+multi | *74HC393* | chip=74HC393 min=2 max=6 | 1=1CP 2=1MR 3=1Q0 4=1Q1 5=1Q2 6=1Q3 7=GND 8=2Q3 9=2Q2 10=2Q1 11=2Q0 12=2MR 13=2CP 14=VCC | SN74HC393 data sheet (TI SCLS143)
+analog | *74HC4051* | chip=4051 min=2 max=6 ron=70 | 1=Y4 2=Y6 3=COM 4=Y7 5=Y5 6=E 7=VEE 8=GND 9=S2 10=S1 11=S0 12=Y3 13=Y0 14=Y1 15=Y2 16=VCC | CD74HC4051 data sheet SCHS122 (TI): 70 ohm typical at 4.5 V
+analog | *74HCT4051* | chip=4051 min=4.5 max=5.5 ttl=1 ron=70 | 1=Y4 2=Y6 3=COM 4=Y7 5=Y5 6=E 7=VEE 8=GND 9=S2 10=S1 11=S0 12=Y3 13=Y0 14=Y1 15=Y2 16=VCC | CD74HCT4051 data sheet SCHS122 (TI): 70 ohm typical at 4.5 V
+analog | *CD4051* | chip=4051 min=3 max=18 | 1=Y4 2=Y6 3=COM 4=Y7 5=Y5 6=E 7=VEE 8=VSS 9=S2 10=S1 11=S0 12=Y3 13=Y0 14=Y1 15=Y2 16=VDD | CD4051B data sheet (TI SCHS047)
+
+# LED drivers and the MPR121 touch controller. Modules before the bare chip; APA102 stands with WS2812.
+ht16k33 | *HT16K33*14SEG* *HT16K33*ALPHA* | face=14seg | | HT16K33 data sheet (Holtek rev 1.20)
+ht16k33 | *HT16K33*7SEG* *HT16K33*SEGMENT* | face=7seg | | HT16K33 data sheet (Holtek rev 1.20)
+ht16k33 | *HT16K33*16x8* | face=16x8 | | HT16K33 data sheet (Holtek rev 1.20)
+ht16k33 | *HT16K33*8x8* *HT16K33*MATRIX* | face=8x8 | | HT16K33 data sheet (Holtek rev 1.20)
+ht16k33 | *HT16K33* *VK16K33* | | | HT16K33 data sheet (Holtek rev 1.20)
+mpr121 | *MPR121* | | 1=IRQ 2=SCL 3=SDA 4=ADDR 5=VREG 6=VSS 7=REXT 8=ELE0 9=ELE1 10=ELE2 11=ELE3 12=ELE4 13=ELE5 14=ELE6 15=ELE7 16=ELE8 17=ELE9 18=ELE10 19=ELE11 20=VDD | MPR121 data sheet (Freescale)
+tlc5947 | *TLC5947* | | | TLC5947 data sheet (TI SBVS114B)
