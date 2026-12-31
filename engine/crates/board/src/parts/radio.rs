@@ -234,6 +234,8 @@ struct Lora {
     len: usize,
     antenna: bool,
     sent: u32,
+    /// The text of the last packet, or nothing if it was none.
+    text: String,
     got: u32,
     lost: u32,
     /// Counts the timers for preambles.
@@ -286,6 +288,7 @@ impl Lora {
             len: 0,
             antenna: true,
             sent: 0,
+            text: String::new(),
             got: 0,
             lost: 0,
             heads: 0,
@@ -345,6 +348,12 @@ impl Lora {
             self.air.send(context, &self.ear, dbm, times, info, data);
         }
         self.sent = self.sent.wrapping_add(1);
+        let text = data.iter().all(|byte| (b' '..=b'~').contains(byte));
+        self.text = if text {
+            data.iter().map(|&byte| byte as char).collect()
+        } else {
+            String::new()
+        };
         self.on_air += times[2] - times[0];
         times[2] - context.t
     }
@@ -463,6 +472,7 @@ impl Lora {
             "sf": self.ear.key,
             "bw": self.ear.bw,
             "sent": self.sent,
+            "text": self.text,
             "received": self.got,
             "damaged": self.lost,
             "airtime": self.on_air as f64 * 1e-12,

@@ -33,6 +33,7 @@ build xiaolight -mcpu=cortex-m0plus 0 256K 32K
 cubesat=$root/studio/projects/cubesat
 compile cubesat "$cubesat/source/main.c" "$cubesat/obc.elf" -mcpu=cortex-m0plus 0 256K 32K
 compile cubesat-first "$cubesat/source/main.c" "$cubesat/obc-first.elf" "-mcpu=cortex-m0plus -DFIRST" 0 256K 32K
+compile fc2 "$root/studio/projects/fc2/source/main.c" "$root/studio/projects/fc2/fc2.elf" -mcpu=cortex-m0plus 0 256K 32K
 for name in buses can clock screen usb; do
     test_program stm32 $name f103 -mcpu=cortex-m3 0x08000000 64K 20K
 done

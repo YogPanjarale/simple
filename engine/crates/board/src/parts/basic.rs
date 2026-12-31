@@ -20,9 +20,10 @@ pub(super) fn make(spec: &Spec, part: &Part) -> Option<Result<Box<dyn Device>, S
     let bad = |what: &str| Some(Err(format!("{what} is not readable from {:?}", part.value)));
     match spec.kind.as_str() {
         "resistor" => match number(spec, part, &["Sim.R", "Resistance"]) {
-            Some(ohms) if ohms.is_finite() && ohms > 0.0 => boxed(Passive {
+            // A bridge of "0 ohm" has at most 50 milliohm: Yageo RC data sheet, jumpers.
+            Some(ohms) if ohms.is_finite() && ohms >= 0.0 => boxed(Passive {
                 element: 0,
-                kind: PassiveKind::Resistor(ohms),
+                kind: PassiveKind::Resistor(if ohms == 0.0 { 0.05 } else { ohms }),
             }),
             _ => bad("the resistance"),
         },

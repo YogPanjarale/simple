@@ -286,6 +286,17 @@ fn pad_of(chip: &dyn Chip, function: &str) -> Option<u8> {
     })
 }
 
+/// Whether a net has more on it than this part and capacitors.
+fn is_fed(design: &Design, chip: usize, node: NodeId) -> bool {
+    design.parts.iter().enumerate().any(|(index, part)| {
+        let name = part.id.rsplit('.').next().unwrap_or("");
+        let capacitor = name
+            .strip_prefix('C')
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+        index != chip && !capacitor && part.pins.iter().any(|pin| pin.node == node)
+    })
+}
+
 fn supply_names(index: u8) -> String {
     match index {
         0 => "IOVDD|VDDIO|VDDIN|VDD|3V3|VCC|VDD3P3|VDDA3P3|AVDD".into(),
@@ -530,11 +541,22 @@ impl Board {
                             break;
                         };
                         let names = supply_names(index);
-                        let node = design.parts[part_index]
-                            .find(&names)
-                            .into_iter()
-                            .next()
-                            .map(|pin| design.parts[part_index].pins[pin].node)
+                        let part = &design.parts[part_index];
+                        // Pins of one name are one supply: the first that something feeds counts.
+                        let same: Vec<_> = part.find(&names).into_iter().map(|pin| &part.pins[pin]).collect();
+                        let (alive, dead): (Vec<&crate::design::Pin>, Vec<_>) = same.into_iter().partition(|pin| {
+                            let rail = &design.nodes[pin.node].name;
+                            side.power.iter().any(|(net, ..)| net == rail) || is_fed(&design, part_index, pin.node)
+                        });
+                        for pin in dead.iter().filter(|_| index == 0) {
+                            let message = format!(
+                                "supply pin {} ({}) is connected to nothing that could feed it",
+                                pin.number, pin.function
+                            );
+                            missing.push(Finding::new(0, Severity::Warning, "supply-pin-open", message).of(&id));
+                        }
+                        let fed = alive.first().or(dead.first()).map(|pin| pin.node);
+                        let node = fed
                             .or_else(|| {
                                 (index > 0)
                                     .then(|| {

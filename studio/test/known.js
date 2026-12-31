@@ -14,7 +14,7 @@ const KINDS = {
   ws2812: 'addressable RGB LED', apa102: 'addressable RGB LED', tlc5947: 'LED driver', pca9685: 'PWM driver', ht16k33: 'display driver',
   ssd1306: 'display', st7789: 'display', st7735: 'display', st7920: 'display', pcd8544: 'display', lcd: 'character LCD',
   buzzer: 'buzzer', speaker: 'speaker', amplifier: 'amplifier', max98357a: 'amplifier', opamp: 'operational amplifier', comparator: 'comparator', timer555: 'timer',
-  tl431: 'voltage reference', optocoupler: 'optocoupler', can: 'CAN / RS-485 transceiver', translator: 'level shifter', buffer: 'logic IC', multi: 'logic IC', analog: 'analog switch',
+  tl431: 'voltage reference', optocoupler: 'optocoupler', ssr: 'solid state relay', can: 'CAN / RS-485 transceiver', translator: 'level shifter', buffer: 'logic IC', multi: 'logic IC', analog: 'analog switch',
   hc595: 'logic IC', hc165: 'logic IC', eeprom: 'EEPROM', flash: 'flash memory', sd: 'memory card', terminal: 'USB-UART bridge',
   ntc: 'NTC thermistor', ds18b20: 'temperature sensor', max6675: 'thermocouple converter, temperature sensor', max31855: 'thermocouple converter, temperature sensor',
   dht: 'environmental sensor', bmp280: 'environmental sensor', sht3x: 'environmental sensor', aht20: 'environmental sensor', bh1750: 'light sensor', sonar: 'distance sensor', vl53l0x: 'distance sensor',

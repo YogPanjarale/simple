@@ -439,6 +439,16 @@ impl Device for Bmp280 {
                 source.clone(),
             );
         }
+        // Modules bring the resistors of the bus along.
+        if let Some(ohms) = self.spec.opt("pullup") {
+            for line in [sck, sdi] {
+                build.add(ElementDef::Resistor {
+                    a: self.supply,
+                    b: line,
+                    ohms,
+                });
+            }
+        }
         self.i2c = Some(I2cWire::new(build, sck, sdi));
         if let (false, Some(csb)) = (self.only_i2c, self.csb) {
             build.logic(

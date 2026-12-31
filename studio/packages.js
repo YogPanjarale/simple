@@ -346,21 +346,41 @@ function jst(count, pitch) {
   };
 }
 
-/** A block of screw terminals. */
-function screws(count, pitch) {
+/** A block of screw terminals, `half` of its depth on each side of the pins; the wires go in at +y. */
+function screws(count, pitch, half = 4) {
   return {
-    ext: [-pitch / 2, -4, (count - 0.5) * pitch, 4], high: 10, through: true,
+    ext: [-pitch / 2, -half, (count - 0.5) * pitch, half], high: 10, through: true,
     paint(g, t) {
-      t.block(g, -pitch / 2, -4, count * pitch, 8, '#2f7d4a', { high: 10, rx: 0.4 });
+      t.block(g, -pitch / 2, -half, count * pitch, 2 * half, '#2f7d4a', { high: 10, rx: 0.4 });
       for (let i = 0; i < count; i++) {
         const x = i * pitch;
         t.round(g, x, -0.6, pitch * 0.36, '#bfc4c8', { shade: false });
         line(g, `M${x - pitch * 0.25} -.6h${pitch * 0.5}`, '#4e545a', 0.45);
-        rect(g, x - pitch * 0.3, 2.6, pitch * 0.6, 1.4, '#0d0f10');
+        rect(g, x - pitch * 0.3, half - 1.4, pitch * 0.6, 1.4, '#0d0f10');
       }
     },
   };
 }
+
+/** AMASS XT60 lying flat: the yellow case reaches out at -y, round behind the two contacts. */
+const xt60 = {
+  ext: [-4.15, -16.35, 11.35, 0.95], high: 8, through: true,
+  paint(g, t) {
+    const d = 'M-4.15-15.1L-2.9-16.35H10.1L11.35-15.1V-2.15C11.35-.45 10.6.6 9.88.95H-2.68C-3.4.6-4.15-.45-4.15-2.15Z';
+    draw('path', { d, fill: '#000', opacity: 0.34, transform: 'translate(.5 .5)' }, g);
+    draw('path', { d, fill: '#e9b91c', stroke: '#a67f0c', 'stroke-width': 0.2 }, g);
+    draw('path', { d, fill: `url(#sheen${t.way})` }, g);
+    // The mouth of the plug, then the ridge where the case is gripped.
+    rect(g, -3.55, -15.5, 14.3, 5.6, '#f5cc38', { rx: 0.5, stroke: '#a67f0c', 'stroke-width': 0.18 });
+    line(g, 'M-4.15-8.9H11.35M-4.15-7.6H11.35', '#a67f0c', 0.3);
+    for (const x of [0, 7.2]) {
+      dot(g, x, -3.6, 1.1, '#c99a10');
+      rect(g, x - 1, -3.6, 2, 3.6, GOLD);
+      t.round(g, x, 0, 2.05, GOLD, { shade: false });
+      dot(g, x, 0, 0.9, '#f4e0a4', { stroke: '#8d7332', 'stroke-width': 0.2 });
+    }
+  },
+};
 
 /** The shell of a USB-C socket, its mouth at -y. */
 function usbShell(g, t, x, y, w = 9, h = 7.3) {
@@ -602,6 +622,30 @@ const rfm = {
   },
 };
 
+/** The Ra-02 radio module: a dark board with half holes on two sides, the shield and the aerial socket. */
+const ra02 = {
+  ext: [-8.5, -8.5, 8.5, 8.5], high: 3,
+  paint(g, t, part) {
+    t.block(g, -8.5, -8.5, 17, 17, '#1b2226', { high: 1.5, rx: 0.3 });
+    for (let x = -7; x <= 7; x += 2) {
+      for (const side of [-1, 1]) {
+        rect(g, x - 0.6, side < 0 ? -8.5 : 7, 1.2, 1.5, GOLD);
+        draw('path', { d: `M${x - 0.42} ${side * 8.5}a.42 .42 0 0 ${side < 0 ? 0 : 1} .84 0Z`, fill: '#6f5a22' }, g);
+      }
+    }
+    // The shield leaves a corner free for the aerial socket.
+    const d = 'M-7-6H7V6H-3V2H-7Z';
+    draw('path', { d, fill: '#000', opacity: 0.34, transform: 'translate(.3 .3)' }, g);
+    draw('path', { d, fill: '#c9ced1', stroke: '#8d9398', 'stroke-width': 0.2, 'stroke-linejoin': 'round' }, g);
+    draw('path', { d, fill: `url(#sheen${t.way})` }, g);
+    t.block(g, -7.4, 3.6, 2.8, 2.8, '#b9bfc4', { high: 1.2, rx: 0.3 });
+    t.round(g, -6, 5, 1.05, GOLD, { shade: false });
+    dot(g, -6, 5, 0.7, '#e8e6dc');
+    dot(g, -6, 5, 0.3, GOLD);
+    t.say(g, 0.6, -0.6, 'Ra-02', 2.6, '#33383d', part.angle);
+  },
+};
+
 /** The 0.96 inch OLED module: its board with four holes, the glass and the lit area in it. */
 const oled96 = {
   ext: [-9.84, -1.9, 17.46, 25.9], high: 4,
@@ -643,6 +687,25 @@ const oled91 = {
 
 /** A round pin of tin at each pad. */
 const pins = (g, part, r = 0.5) => { for (const { local: at } of part.pads) if (at) dot(g, ...at, r, TIN); };
+
+/** A DIP case on the middle of its pads, which need not start at the origin; in a socket if the name says so. */
+function dipAt(count, w, part, socketed) {
+  const half = Math.ceil(count / 2), [x1, y1, x2, y2] = boxOfPads(part, 0, 0);
+  const round = v => Math.round(v * 100) / 100 || 0;
+  const dx = round((x1 + x2 - w) / 2), dy = round((y1 + y2) / 2 - (half - 1) * 1.27);
+  const chip = dip(count, w), [a, b, c, d] = socketed ? [-1.6, -1.27, w + 1.6, (half - 1) * 2.54 + 1.27] : chip.ext;
+  return {
+    ext: [a + dx, b + dy, c + dx, d + dy], high: chip.high,
+    paint(g, t) {
+      const at = dx || dy ? draw('g', { transform: `translate(${dx} ${dy})` }, g) : g;
+      if (socketed) {
+        t.block(at, a, b, c - a, d - b, '#121416', { high: 2.5, rx: 0.3 });
+        rect(at, a + 0.35, b + 0.35, c - a - 0.7, d - b - 0.7, 'none', { stroke: '#3b4046', 'stroke-width': 0.18, rx: 0.2 });
+      }
+      chip.paint(at, t, part);
+    },
+  };
+}
 
 /** A DIP case: pin 1 at the origin, the rows `w` apart. */
 function dip(count, w) {
@@ -728,7 +791,9 @@ const lamp = d => ({
   ext: [1.27 - d / 2 - 0.4, -d / 2, 1.27 + d / 2 + 0.4, d / 2], high: 8, spots: { '': { kind: 'led', at: [1.27, 0], r: d * 0.42 } },
   paint(g, t, part) {
     const color = Object.keys(LAMPS).find(name => String(part.value).toLowerCase().includes(name));
-    const fill = color ? `color-mix(in srgb, ${LAMPS[color]} 55%, #26282a)` : '#b9bcb9', r = d / 2 + 0.4;
+    // A value without a colour is a red LED, as the engine takes it; a clear case stays grey until lit.
+    const tint = color ?? (/clear|white|ir/i.test(part.footprint.split(':').pop().slice(4)) ? null : 'red');
+    const fill = tint ? `color-mix(in srgb, ${LAMPS[tint]} ${d <= 3 ? 75 : 55}%, #26282a)` : '#b9bcb9', r = d / 2 + 0.4;
     pins(g, part);
     // The rim, flat on the side of the cathode.
     draw('path', { d: `M${1.27 - r * 0.88} ${-r * 0.47}A${r} ${r} 0 1 1 ${1.27 - r * 0.88} ${r * 0.47}Z`, fill }, g);
@@ -892,6 +957,9 @@ const RULES = [
   [/^JST_XH_B(\d+)B/, m => jst(number(m[1]), 2.5)],
   [/^JST_PH_B(\d+)B/, m => jst(number(m[1]), 2)],
   [/^TerminalBlock.*?_1x(\d+).*?_P([\d.]+)mm/, m => screws(number(m[1]), number(m[2]))],
+  [/^TerminalBlock_bornier-(\d+)_P([\d.]+)mm/, m => screws(number(m[1]), number(m[2]), 3.75)],
+  [/^AMASS_XT60IPW-[MF]/, () => xt60],
+  [/(?:^|[_-])RA-0[12](?:[_-]|$)/i, () => ra02],
   [/^USB_C_/, () => usbC],
   [/^SMA_.*Edge/, () => smaEdge],
   [/^Battery(?:Holder)?_/, (m, part) => cell(...boxOfPads(part, 6, 4))],
@@ -912,7 +980,7 @@ const RULES = [
   [/^ER_OLEDM0\.91/, () => oled91],
   [/^MountingHole/, () => ({ ext: null })],
   // Common parts of KiCad's libraries, with the sizes from their names.
-  [/^(?:CER)?P?DIP-(\d+)_W([\d.]+)mm/, m => dip(number(m[1]), number(m[2]))],
+  [/^(?:CER)?P?DIP-(\d+)_W([\d.]+)mm/, (m, part) => dipAt(number(m[1]), number(m[2]), part, /Socket/i.test(m.input))],
   [/^R_Axial_.*?_L([\d.]+)mm_D([\d.]+)mm_P([\d.]+)mm_Horizontal/, m => axial(number(m[1]), number(m[2]), number(m[3]), axialResistor)],
   [/^R_Axial_.*?_D([\d.]+)mm_P([\d.]+)mm_Vertical/, m => upright(number(m[1]), number(m[2]), '#c5a87c')],
   [/^D_(DO-\d+(?:AD)?|A-405).*?_P([\d.]+)mm_Horizontal/, m => diode(m[1], number(m[2]))],

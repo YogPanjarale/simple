@@ -1,0 +1,13 @@
+{
+  "board": "fc2.kicad_pcb",
+  "parts": {
+    "J3": { "kind": "source", "type": "bench", "v": 7.4, "limit": 5, "r": 0.05, "pins": { "1": "+", "2": "-" } },
+    "J2": { "kind": "bmp280", "pullup": 10000, "temperature": 20, "pressure": 101325, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA" } },
+    "J4": { "kind": "igniter", "ohm": 1.5, "fire": 0.005 },
+    "J5": { "kind": "igniter", "ohm": 1.5, "fire": 0.005 },
+    "J6": { "kind": "igniter", "ohm": 0.2, "wire": 1 },
+    "SW1": { "kind": "button" },
+    "R3": { "value": "10k" }, "R4": { "value": "10k" }, "R5": { "value": "10k" },
+    "R7": { "value": "330" }, "R8": { "value": "330" }
+  }
+}

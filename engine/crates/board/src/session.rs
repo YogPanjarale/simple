@@ -162,6 +162,7 @@ impl Session {
                 None => return Err("no board text or copper file".into()),
             }
         };
+        crate::cables::solder(&mut design, &configuration, &mut side)?;
         for (id, net) in &side.clipped {
             design.clip_supply(id, net)?;
         }

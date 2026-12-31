@@ -37,6 +37,7 @@ mod humidity;
 mod hx711;
 mod i2c;
 mod i2s;
+mod igniter;
 mod ili9341;
 mod infrared;
 mod inmp441;
@@ -417,6 +418,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| timer555::make(spec, part))
         .or_else(|| shunt::make(spec, part))
         .or_else(|| optocoupler::make(spec, part))
+        .or_else(|| igniter::make(spec, part))
         .or_else(|| switching::make(spec, part))
         .or_else(|| ht16k33::make(spec, part))
         .or_else(|| mpr121::make(spec, part))

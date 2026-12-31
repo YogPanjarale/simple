@@ -1,0 +1,15 @@
+{
+  "name": "igniter 2 is open: told on the pad",
+  "steps": [
+    {
+      "expect": {
+        "within": "2s",
+        "state": {
+          "U3": {
+            "text": "PAD h 0 top 0 ign OPEN"
+          }
+        }
+      }
+    }
+  ]
+}

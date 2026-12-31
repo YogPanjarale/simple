@@ -214,6 +214,22 @@ export const PROJECTS = [
     ],
   },
   {
+    id: 'fc2',
+    name: 'FC2 rocket flight computer',
+    chip: 'SAMD21G18A',
+    group: 'full',
+    what: 'Pressure sensor BMP280, LoRa telemetry on 433 MHz, flight log in EEPROM, two igniters behind solid state relays CPC1020N, bench supply 7.4 V.',
+    hint: 'Run scripted test: flight to 300 m in 17 s, PYRO1 at the top, PYRO2 below 150 m. Finds the battery voltage on PA16 and PA17 after each firing.',
+    preview: 'projects/fc2/preview.webp',
+    files: ['projects/fc2/project.json', 'projects/fc2/fc2.kicad_pcb', 'projects/fc2/fc2.elf', 'projects/fc2/test.json'],
+    needsRom: false,
+    kicad: true,
+    variants: [
+      { id: 'open-igniter', name: 'Open igniter', what: 'Igniter 2 has no bridge wire: the continuity check on the pad finds it, fast blinking LED and "ign OPEN" by radio.', parts: { J5: { ohm: 1e6 } }, script: 'test-open.json', finds: [] },
+      { id: 'as-drawn', name: 'Supply pins without copper', what: 'The board as first drawn: pins 17 and 36 (VDDIO) and ground pin 18 of U1 are not connected, the processor does not start.', swap: { 'fc2.kicad_pcb': 'fc2-drawn.kicad_pcb' }, script: 'test-drawn.json', finds: ['supply-pin-open'] },
+    ],
+  },
+  {
     id: 'console',
     name: 'Handheld game console',
     chip: 'ESP32-C3 SuperMini',
