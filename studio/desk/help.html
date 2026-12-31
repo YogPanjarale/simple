@@ -63,7 +63,7 @@
     <li>The <code>5V</code> part is the 5 V of the first board in the diagram.</li>
     <li><b class="ui">Console</b> has a box per board and port.</li>
     <li>Not supported: MicroPython with several boards.</li>
-    <li>CAN needs two transceivers and 120 ohm at both ends of the bus. The <code>SN65HVD230</code> module has its resistor on board; on a module in the middle set its termination to off under <b class="ui">Properties</b>. A frame without acknowledgement is repeated continuously, which simulates slowly.</li>
+    <li>CAN needs two transceivers and 120 ohm at both ends of the bus. The <code>SN65HVD230</code> module has its resistor on board; on a module in the middle set its termination to off under <b class="ui">Properties</b>. A frame without acknowledgement is repeated continuously, which simulates slowly. The <code>MCP2515</code> module, a CAN controller on SPI with a TJA1050 and an 8 MHz crystal, needs 5 V on <code>VCC</code> and has its resistor on board too.</li>
   </ul>
 
   <h2 id="nomcu">Circuits without a microcontroller</h2>
@@ -152,7 +152,7 @@ wires
 
   <h2 id="stm32">STM32</h2>
   <p>STM32F103, F405, F407 and F411. Library: Blue Pill (F103C8) and Black Pill (F411CE); in circuit code <code>Blue-Pill</code> and <code>Black-Pill</code>. No boot ROM file is needed. Firmware is <code>.elf</code> or <code>.bin</code>; a plain <code>.bin</code> is placed at 0x08000000.</p>
-  <p>CAN, the clock output MCO and I2S are not modelled; a program that uses them gets the note <code>unmodelled-register</code>. The factory boot program is not included: with BOOT0 high the chip reports <code>boot-mode</code>.</p>
+  <p>CAN (bxCAN) works on the CAN_TX and CAN_RX pins through a transceiver; the F411 has none, and time-triggered mode is not modelled. The clock output MCO and I2S are not modelled; a program that uses them gets the note <code>unmodelled-register</code>. The factory boot program is not included: with BOOT0 high the chip reports <code>boot-mode</code>.</p>
 
   <h2 id="samd21">SAMD21</h2>
   <p>SAMD21G18A. Library: XIAO SAMD21; in circuit code <code>XIAO-SAMD21</code>. No boot ROM file is needed. Firmware is <code>.elf</code>, <code>.uf2</code> or <code>.bin</code>. Programs built for a board with a boot loader (Arduino) start directly behind it.</p>

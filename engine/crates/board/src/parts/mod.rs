@@ -41,6 +41,7 @@ mod keypad;
 mod lcd;
 mod logic;
 mod max7219;
+mod mcp2515;
 mod mcp3x0x;
 mod motor;
 mod mpr121;
@@ -367,6 +368,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| mpu6050::make(spec, part))
         .or_else(|| ili9341::make(spec, part))
         .or_else(|| max7219::make(spec, part))
+        .or_else(|| mcp2515::make(spec, part))
         .or_else(|| expander::make(spec, part))
         .or_else(|| converters::make(spec, part))
         .or_else(|| bmp280::make(spec, part))

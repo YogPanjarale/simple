@@ -286,6 +286,7 @@
 ["MAX98357","amplifier"],
 ["MC7805","voltage regulator"],
 ["MCP23017","I/O expander"],
+["MCP2515","CAN controller"],
 ["MCP2551","CAN / RS-485 transceiver"],
 ["MCP2562","CAN / RS-485 transceiver"],
 ["MCP3008","ADC"],

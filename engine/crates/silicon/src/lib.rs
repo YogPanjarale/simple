@@ -1,3 +1,4 @@
+pub mod can;
 pub mod chip;
 pub mod core;
 pub mod counter;

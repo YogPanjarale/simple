@@ -9,6 +9,7 @@
 mod adc;
 mod base;
 mod bus;
+mod can;
 mod chip;
 mod dac;
 mod data;

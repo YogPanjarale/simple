@@ -84,6 +84,7 @@ const LIST = [
   ['TCA9548A', 'simple-tca9548a', 'TCA9548A I2C switch', 'ICs'],
   ['DS1307', 'wokwi-ds1307', 'DS1307 RTC', 'ICs'],
   ['SN65HVD230', 'simple-sn65hvd230', 'CAN transceiver SN65HVD230', 'ICs', [{ key: 'termination', name: '120 ohm termination', main: true, choose: ['on', 'off'], start: 'on' }]],
+  ['MCP2515', 'simple-mcp2515', 'CAN module, MCP2515 with TJA1050', 'ICs', [{ key: 'termination', name: '120 ohm termination', main: true, choose: ['on', 'off'], start: 'on' }]],
   ['SD-card', 'wokwi-microsd-card', 'microSD card', 'ICs'],
   ['NOT', 'wokwi-gate-not', 'NOT gate', 'ICs'],
   ['AND', 'wokwi-gate-and-2', 'AND gate', 'ICs'],

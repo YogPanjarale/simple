@@ -1,40 +1,13 @@
-//! CAN 2.0 frames as bits, and a node that reads and drives a bus bit by bit: arbitration,
+//! A node that reads and drives a bus bit by bit: arbitration,
 //! stuffing, checksum, acknowledge and error flags of ISO 11898-1. Its transceiver is a part
 //! on the board.
 //!
 //! Not modelled: overload frames, and the error counters: a node never goes off the bus.
 
+pub(crate) use silicon::can::decode;
+pub use silicon::can::{Frame, wire_bits};
 use silicon::time::{NEVER, Ps};
 use std::collections::VecDeque;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Frame {
-    pub id: u32,
-    /// 29 bits of identifier instead of 11.
-    pub extended: bool,
-    pub remote: bool,
-    pub length: u8,
-    pub data: [u8; 8],
-}
-
-impl Frame {
-    /// `None` when there are more than 8 bytes or the identifier has more than 29 bits.
-    pub fn new(id: u32, bytes: &[u8]) -> Option<Self> {
-        let mut data = [0; 8];
-        data.get_mut(..bytes.len())?.copy_from_slice(bytes);
-        (id < 1 << 29).then_some(Self {
-            id,
-            extended: id > 0x7ff,
-            remote: false,
-            length: bytes.len() as u8,
-            data,
-        })
-    }
-
-    pub fn bytes(&self) -> &[u8] {
-        &self.data[..self.length.min(8) as usize]
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -53,83 +26,6 @@ pub enum Event {
     Sent,
     LostArbitration,
     Failed { error: Error, transmitting: bool },
-}
-
-fn checksum(bits: &[bool]) -> u32 {
-    bits.iter().fold(0, |sum, &bit| {
-        let next = bit as u32 ^ (sum >> 14 & 1);
-        (sum << 1 & 0x7fff) ^ if next != 0 { 0x4599 } else { 0 }
-    })
-}
-
-/// Bits from the start of the frame to the end of the checksum, stuffed. Recessive is `true`.
-/// Returns the bits and how many of them belong to arbitration.
-pub fn wire_bits(frame: &Frame) -> (Vec<bool>, usize) {
-    let mut bits = vec![false];
-    let mut put = |value: u32, count: u32| bits.extend((0..count).rev().map(|bit| value >> bit & 1 != 0));
-    if frame.extended {
-        put(frame.id >> 18, 11);
-        put(0b11, 2);
-        put(frame.id & 0x3_ffff, 18);
-        put(frame.remote as u32, 1);
-        put(0, 2);
-    } else {
-        put(frame.id, 11);
-        put(frame.remote as u32, 1);
-        put(0, 2);
-    }
-    let arbitration = if frame.extended { 32 } else { 13 };
-    put(frame.length as u32, 4);
-    if !frame.remote {
-        frame.bytes().iter().for_each(|byte| put(*byte as u32, 8));
-    }
-    let sum = checksum(&bits);
-    bits.extend((0..15).rev().map(|bit| sum >> bit & 1 != 0));
-
-    let mut wire: Vec<bool> = Vec::new();
-    let (mut equal, mut arbitration_end) = (0, 0);
-    for (index, bit) in bits.into_iter().enumerate() {
-        equal = if wire.last() == Some(&bit) { equal + 1 } else { 1 };
-        wire.push(bit);
-        if index < arbitration {
-            arbitration_end = wire.len();
-        }
-        if equal == 5 {
-            wire.push(!bit);
-            equal = 1;
-        }
-    }
-    (wire, arbitration_end)
-}
-
-/// The frame in unstuffed bits, once they are complete; whether its checksum is right.
-pub(crate) fn decode(bits: &[bool]) -> Option<(Frame, bool)> {
-    let number = |from: usize, count: usize| {
-        let bits = bits.get(from..from + count)?;
-        Some(bits.iter().fold(0u32, |number, &bit| number << 1 | bit as u32))
-    };
-    // The bit behind the remote bit tells the two formats apart.
-    let extended = *bits.get(13)?;
-    let (id, remote, control) = if extended {
-        (number(1, 11)? << 18 | number(14, 18)?, *bits.get(32)?, 35)
-    } else {
-        (number(1, 11)?, *bits.get(12)?, 15)
-    };
-    let length = number(control, 4)? as u8;
-    let count = if remote { 0 } else { length.min(8) as usize };
-    let body = control + 4 + 8 * count;
-    let sum = number(body, 15)?;
-    let mut frame = Frame {
-        id,
-        extended,
-        remote,
-        length,
-        data: [0; 8],
-    };
-    for (index, byte) in frame.data.iter_mut().enumerate().take(count) {
-        *byte = number(control + 4 + 8 * index, 8)? as u8;
-    }
-    Some((frame, sum == checksum(&bits[..body])))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -82,6 +82,10 @@ impl Bus {
             self.usb_attach();
         }
     }
+    /// The F1's USB is out of power-down and reset.
+    pub fn fs_uses_ram(&self) -> bool {
+        self.usb.present && self.usb.cntr & (USB_CNTR_PDWN | USB_CNTR_FRES) == 0 && self.is_on(Kind::Usb, 0)
+    }
     fn fs_flags(&mut self) {
         let u = &mut self.usb;
         // CTR reports the lowest endpoint that has something to say.
@@ -230,6 +234,7 @@ impl Bus {
                 self.fs_flags();
                 self.usb_attach();
                 self.usb_host_arm();
+                self.can_usb_shared();
             }
             0x44 => {
                 u.istr &= v | 0x801f;

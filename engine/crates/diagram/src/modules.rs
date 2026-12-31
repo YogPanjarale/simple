@@ -222,6 +222,17 @@ pub(crate) fn pins(kind: &str) -> Option<&'static [&'static [&'static str]]> {
         ],
         "simple-speaker" => &[&["1"], &["2"]],
         "simple-sn65hvd230" => &[&["3V3"], &["GND"], &["CTX"], &["CRX"], &["CANH"], &["CANL"]],
+        "simple-mcp2515" => &[
+            &["INT"],
+            &["SCK"],
+            &["SI"],
+            &["SO"],
+            &["CS"],
+            &["GND"],
+            &["VCC"],
+            &["H"],
+            &["L"],
+        ],
         "wokwi-ds1307" => &[&["GND"], &["5V"], &["SDA"], &["SCL"], &["SQW"]],
         "wokwi-gas-sensor" | "wokwi-flame-sensor" | "wokwi-small-sound-sensor" | "wokwi-big-sound-sensor" => {
             &[&["VCC"], &["GND"], &["DOUT"], &["AOUT"]]
@@ -890,6 +901,46 @@ impl Translation<'_> {
                     ("CANL", low.clone()),
                 ];
                 self.write(&name, "SN65HVD230", "Interface_CAN_LIN:SN65HVD230", &pins, json!({}));
+                match attribute("termination").unwrap_or("on") {
+                    "on" => self.resistor(format!("{name}-R"), "120", high, low),
+                    "off" => {}
+                    _ => self.problem(part, "has a termination that is on or off"),
+                }
+            }
+            // The blue board that is sold: an MCP2515 with a crystal of 8 MHz, a TJA1050 that
+            // needs 5 V, and 120 ohm between the screw terminals unless `termination` is off.
+            "simple-mcp2515" => {
+                let mut lines = ["H", "L"].map(|pin| self.net(part, pin));
+                for (net, pin) in lines.iter_mut().zip(["H", "L"]) {
+                    if net == "-" {
+                        *net = self.free(format!("{name}-{pin}"));
+                    }
+                }
+                let [high, low] = lines;
+                let (supply, ground) = (self.net(part, "VCC"), self.net(part, "GND"));
+                let (transmit, receive) = (self.free(format!("{name}-TXCAN")), self.free(format!("{name}-RXCAN")));
+                let mut pins: Vec<_> = ["CS", "SCK", "SI", "SO", "INT"]
+                    .map(|pin| (pin, self.net(part, pin)))
+                    .into();
+                pins.extend([
+                    ("VDD", supply.clone()),
+                    ("VSS", ground.clone()),
+                    ("TXCAN", transmit.clone()),
+                    ("RXCAN", receive.clone()),
+                ]);
+                let settings = json!({"kind": "mcp2515", "f": "8M"});
+                self.write(&name, "MCP2515", "Interface_CAN_LIN:MCP2515-xSO", &pins, settings);
+                let pins = [
+                    ("VCC", supply),
+                    ("GND", ground.clone()),
+                    ("TXD", transmit),
+                    ("RXD", receive),
+                    ("CANH", high.clone()),
+                    ("CANL", low.clone()),
+                    ("S", ground),
+                ];
+                let transceiver = self.piece(part, "bus");
+                self.write(&transceiver, "TJA1050", "Interface_CAN_LIN:TJA1050", &pins, json!({}));
                 match attribute("termination").unwrap_or("on") {
                     "on" => self.resistor(format!("{name}-R"), "120", high, low),
                     "off" => {}

@@ -433,7 +433,7 @@ impl Bus {
             }
             if i {
                 g.ins.push((a.sig, a.pin));
-                if matches!(a.sig.dev, Dev::Tim | Dev::Usart | Dev::Spi | Dev::I2c) {
+                if matches!(a.sig.dev, Dev::Tim | Dev::Usart | Dev::Spi | Dev::I2c | Dev::Can) {
                     g.listen |= 1u128.checked_shl(a.pin as u32).unwrap_or(0);
                 }
             }
@@ -473,6 +473,7 @@ impl Bus {
                         Dev::Spi => self.spi.iter().any(|spi| spi.n == s.n && spi.on()),
                         Dev::I2c => self.i2c.iter().any(|c| c.n == s.n && c.on()),
                         Dev::Usart => self.usart.iter().any(|u| u.n == s.n && u.enabled()),
+                        Dev::Can => self.can.iter().any(|c| c.n == s.n && c.listens()),
                         _ => false,
                     }
             })
@@ -490,6 +491,7 @@ impl Bus {
                 Dev::Usart => self.usart_level(s.n, s.f),
                 Dev::Spi | Dev::I2s => self.spi_level(s),
                 Dev::I2c => self.i2c_level(s.n, s.f),
+                Dev::Can => self.can_level(s.n, s.f),
                 _ => None,
             };
             if l.is_some() {
@@ -571,6 +573,7 @@ impl Bus {
                         Dev::Tim => self.tim_input(s.n, s.f, high),
                         Dev::Spi => self.spi_input(s.n, s.f, high),
                         Dev::I2c => self.i2c_input(s.n, s.f, high),
+                        Dev::Can if s.f == RX => self.can_input(s.n, high),
                         Dev::Usart if s.f == crate::data::CTS => self.usart_cts_edge(s.n, high),
                         _ => {}
                     }

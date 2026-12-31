@@ -231,6 +231,9 @@ const DIP = { size: [84, 54], pins: { ...line('1a 2a 3a 4a 5a 6a 7a 8a', 8.4, 52
 // The small CAN board: four pins at the left, the two bus lines at the right, on the grid of a
 // breadboard; about 22 by 15 mm.
 const CAN = { size: [84.8, 56], pins: { ...Object.fromEntries('3V3 GND CTX CRX'.split(' ').map((name, i) => [name, [4, 13.6 + i * PITCH]])), CANH: [80.8, 23.2], CANL: [80.8, 32.8] }, shape: 'can' };
+// The blue CAN module with its SPI controller: seven pins at the left, the screw terminal at the
+// right; about 40 by 23 mm.
+const CAN_SPI = { size: [152, 84.8], pins: { ...Object.fromEntries('INT SCK SI SO CS GND VCC'.split(' ').map((name, i) => [name, [4, 13.6 + i * PITCH]])), H: [148, 32.8], L: [148, 42.4] }, shape: 'canspi' };
 // DIP-8: pins 2.54 mm apart in two rows 7.62 mm apart, pin 1 at the lower left, counted anticlockwise.
 const dip8 = (below, above) => ({ size: [38.4, 36], pins: { ...line(below, 4.8, 32.4), ...line(above, 4.8, 3.6) }, shape: 'dip8' });
 // Two legs 5.08 mm apart.
@@ -362,6 +365,7 @@ const KINDS = {
   'simple-max98357a': AMPLIFIER,
   'simple-speaker': SPEAKER,
   'simple-sn65hvd230': CAN,
+  'simple-mcp2515': CAN_SPI,
   'simple-capacitor': CAPACITOR,
   'simple-diode': DIODE,
   'simple-npn': transistor('E B C'),

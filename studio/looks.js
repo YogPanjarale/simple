@@ -1426,6 +1426,20 @@ export const SHAPES = {
     const note = reading(g, 41, 9);
     return ({ state }) => { note.textContent = state.up === false ? 'off' : ''; };
   },
+  canspi(part, g) {
+    plate(part, g, '#1d4a86', 'small');
+    // The controller, its crystal, the transceiver, the jumper and the screw terminal.
+    chip(g, 52, 42, 18, 38, 'MCP2515', 2);
+    box(g, 71, 20, 10, 24, { rx: 5, fill: '#c3c8cc' });
+    words(g, 76, 33, '8.000', 4, { fill: '#1d2023', transform: 'rotate(90 76 32)' });
+    chip(g, 98, 42, 15, 19, 'TJA1050', 2);
+    box(g, 121, 58, 12, 8, { fill: '#1d2023' });
+    if (part.attrs.termination !== 'off') box(g, 122, 59, 10, 6, { rx: 1, fill: '#d6b23c' });
+    words(g, 127, 72, '120R', 4, { fill: '#e8ecf0' });
+    box(g, 134, 25, 18, 25, { rx: 1.5, fill: '#2f7a4a' });
+    const note = reading(g, 52, 11);
+    return ({ state }) => { note.textContent = state.mode ?? ''; };
+  },
   speaker(part, g) {
     draw('path', { class: 'leg', d: 'M55.2 112V128M64.8 112V128' }, g);
     draw('circle', { cx: 60, cy: 58, r: 57, fill: 'url(#metal)', stroke: '#565d64', 'stroke-width': 1.2 }, g);

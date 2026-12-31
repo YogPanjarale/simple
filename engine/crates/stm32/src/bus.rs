@@ -9,6 +9,7 @@
 
 use crate::adc::{Adc, AdcCommon};
 use crate::base::{BankId, Clock, Deadlines, Drive, Mem, Pin, ResetCause};
+use crate::can::Can;
 use crate::dac::Dac;
 use crate::data::Data;
 use crate::dma::Dma;
@@ -55,7 +56,8 @@ pub mod td {
     pub const RTC: usize = 18;
     pub const USB: usize = 21;
     pub const RNG: usize = 22;
-    pub const N: usize = 23;
+    pub const CAN: usize = 23;
+    pub const N: usize = 25;
 }
 
 /// Bank numbers in the order `Bus::memory` creates them.
@@ -151,6 +153,7 @@ pub struct Bus {
     pub usart: Vec<Usart>,
     pub spi: Vec<Spi>,
     pub i2c: Vec<I2c>,
+    pub can: Vec<Can>,
     pub adc: Vec<Adc>,
     pub adcc: AdcCommon,
     pub dac: Dac,
@@ -317,6 +320,7 @@ impl Bus {
             usart: of(Kind::Usart).map(|n| Usart::new(n, d)).collect(),
             spi: of(Kind::Spi).map(|n| Spi::new(n, d)).collect(),
             i2c: of(Kind::I2c).map(|n| I2c::new(n, d)).collect(),
+            can: of(Kind::Can).map(|n| Can::new(n, part, d)).collect(),
             adc: of(Kind::Adc).map(|n| Adc::new(n, d)).collect(),
             adcc: AdcCommon::default(),
             dac: Dac::new(d),
@@ -378,6 +382,7 @@ impl Bus {
             Kind::Usart => self.usart_reset(i),
             Kind::Spi => self.spi_reset(i),
             Kind::I2c => self.i2c_reset(i),
+            Kind::Can => self.can_reset(i),
             Kind::Adc => self.adc_reset(i),
             Kind::AdcCommon => self.adcc = AdcCommon::default(),
             Kind::Dac => self.dac_reset(),
@@ -505,6 +510,7 @@ impl Bus {
             td::RTC..td::USB => self.rtc_due(i - td::RTC, t),
             td::USB => self.usb_host_due(t),
             td::RNG => self.rng_due(t),
+            td::CAN..td::N => self.can_due(i - td::CAN, t),
             _ => {}
         }
     }
@@ -642,6 +648,7 @@ impl Bus {
             Kind::Usart => self.usart_read(i, off),
             Kind::Spi => self.spi_read(i, off),
             Kind::I2c => self.i2c_read(i, off),
+            Kind::Can => self.can_read(i, off),
             Kind::Adc => self.adc_read(i, off),
             Kind::AdcCommon => self.adcc_read(off),
             Kind::Dac => self.dac_read(off),
@@ -686,6 +693,7 @@ impl Bus {
             Kind::Usart => self.usart_write(i, off, v),
             Kind::Spi => self.spi_write(i, off, v),
             Kind::I2c => self.i2c_write(i, off, v),
+            Kind::Can => self.can_write(i, off, v),
             Kind::Adc => self.adc_write(i, off, v),
             Kind::AdcCommon => self.adcc_write(off, v),
             Kind::Dac => self.dac_write(off, v),
