@@ -56,7 +56,9 @@ The group **Full projects** holds the car, a handheld console, a touch music kit
 mainboard. Their programs are in their folders under `projects/`, each with `source/`, `licences/` and
 `PROGRAMS.md` (what each file is built from, under which licence, and how); the printer also needs
 the RP2040 boot ROM. **Variants** under an example open it
-with a typical failure.
+with a typical failure. It also holds the on-board computer of a CubeSat (SAMD21, solar cell and
+lithium cell, LoRa beacon, FRAM, watchdog). Its time is scaled by 450: an orbit of 5400 s runs in
+12 s, and the cell's capacity is divided by the same number.
 
 File > **Export project...** writes everything into one `NAME.project.json`: circuit, program,
 test script and changed values (`desk/bundle.js`). It opens like any other file. Text stays
@@ -323,9 +325,9 @@ simulation falls behind; the page does not claim real-time speed.
 
 A speaker plays the waveform that the board works out (48,000 samples a second)
 while the board keeps up with real time (`sound.js`). A slower board would
-leave holes in it, so then each speaker is heard as one tone with the pitch and
-strength of the moment, as a buzzer always is. On a slow board the pitch stays
-right and the tones last longer.
+leave holes in it, so its samples are collected from the first sound to the next
+silence (at most 5 s) and played at true speed when the piece is complete: right,
+but late. A buzzer is one tone with the pitch and strength of the moment.
 
 ## Projects
 

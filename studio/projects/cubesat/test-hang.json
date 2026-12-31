@@ -1,0 +1,10 @@
+{
+  "name": "SDA shorted for 1 s: the program waits for ever, U4 resets it",
+  "steps": [
+    { "expect": { "within": "1s", "serial": { "J4": "beacon: start 1" } } },
+    { "wait": "4550ms" },
+    { "expect": { "state": { "U4": { "resets": 1 }, "U7": { "sent": 1 } }, "findings": ["watchdog-reset"] } },
+    { "expect": { "within": "500ms", "serial": { "J4": "obc: start 2, cause watchdog" } } },
+    { "expect": { "within": "1s", "serial": { "J4": "beacon: start 2" } } }
+  ]
+}

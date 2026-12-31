@@ -1,0 +1,8 @@
+{
+  "name": "SDA shorted for 1 s and WDO open: the program stays where it waits",
+  "steps": [
+    { "expect": { "within": "1s", "serial": { "J4": "beacon: start 1" } } },
+    { "wait": "9s" },
+    { "expect": { "state": { "U4": { "resets": 2 }, "U7": { "sent": 1 } }, "findings": ["watchdog-reset"] } }
+  ]
+}

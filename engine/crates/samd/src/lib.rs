@@ -11,6 +11,7 @@
 //! Not modelled: I2S, the comparators and touch inputs. Using them gives a note.
 
 mod adc;
+mod bod;
 mod chip;
 mod clocks;
 mod debug;

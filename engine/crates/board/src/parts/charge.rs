@@ -78,6 +78,12 @@ struct Charger {
     low: u32,
     open: u32,
     told_open: bool,
+    /// Share left by the limiter of a solar input, and the lowest input since the last look.
+    weak: f64,
+    input_low: f64,
+    /// Since when TEMP is too low, and whether charging stands still for it.
+    cold_since: Ps,
+    cold: bool,
     told_heat: bool,
 }
 
@@ -108,7 +114,62 @@ impl Charger {
             open: 0,
             told_open: false,
             told_heat: false,
+            // A charger with an input floor starts gently, or it would pull a panel down at once.
+            weak: if spec.opt("floor").is_some() { 0.01 } else { 1.0 },
+            input_low: f64::INFINITY,
+            cold_since: NEVER,
+            cold: false,
         }
+    }
+
+    /// Takes current back while the input is below its floor, as the CN3065 does for a solar panel.
+    fn hold_floor(&mut self, context: &mut Context) {
+        let Some(floor) = self.spec.opt("floor") else {
+            return;
+        };
+        let supply = self.supply_volts(context);
+        self.input_low = self.input_low.min(supply);
+        if supply < floor && self.limit > 0.0 && self.weak > 0.01 {
+            self.weak = (self.weak * 0.93).max(0.01);
+            self.limit *= 0.93;
+            context.current(self.current, self.limit);
+        }
+    }
+
+    /// TEMP below its share of VIN for a while stops charging (CN3065 Rev 1.0, page 9).
+    fn too_cold_or_hot(&mut self, context: &mut Context, supply: f64) -> bool {
+        let Some(node) = self.temperature else {
+            return false;
+        };
+        let volts = context.volts(node) - context.volts(self.ground);
+        // A grounded TEMP switches the check of the thermistor off.
+        let Some(least) = self.spec.opt("temp") else {
+            let share = volts / supply.max(0.1);
+            return share > 0.1 && !(0.45..=0.80).contains(&share);
+        };
+        // Less than half a millivolt is ground.
+        let bad = volts > 5e-4 && volts < least * supply;
+        if bad == self.cold {
+            self.cold_since = NEVER;
+            return self.cold;
+        }
+        self.cold_since = self.cold_since.min(context.t);
+        if context.t - self.cold_since >= (self.spec.num("temp_delay", 0.15) * 1e12) as Ps {
+            self.cold = bad;
+            self.cold_since = NEVER;
+            if bad {
+                context.note(
+                    Severity::Warning,
+                    "charge-temperature",
+                    format!(
+                        "charging is suspended because TEMP stayed below {:.0} % of VIN; {}",
+                        least * 100.0,
+                        self.spec.source
+                    ),
+                );
+            }
+        }
+        self.cold
     }
 
     fn supply_volts(&self, context: &Context) -> f64 {
@@ -183,7 +244,7 @@ impl Charger {
                 Severity::Warning,
                 "charge-program-open",
                 format!(
-                    "charging is off because the resistor at PROG is open; {}",
+                    "charging is off because the resistor at PROG or ISET is open; {}",
                     self.spec.source
                 ),
             );
@@ -201,13 +262,16 @@ impl Charger {
             let lost = (supply - battery).max(0.0) * amps;
             self.heat += (25.0 + lost * kelvin_per_watt - self.heat) * seconds;
         }
-        let powered = supply >= self.spec.num("min", 3.8);
+        let powered = supply >= self.spec.num("uvlo", self.spec.num("min", 3.8));
+        if let Some(floor) = self.spec.opt("floor") {
+            // Recovery is gradual; dips act at once in `input`. These steps are
+            // choices of this model, not data sheet timing.
+            let step = if self.input_low.min(supply) < floor { 0.93 } else { 1.02 };
+            self.weak = (self.weak * step).clamp(0.01, 1.0);
+            self.input_low = supply;
+        }
         self.read_program(context, powered);
-        // A grounded TEMP switches the check of the thermistor off.
-        let wrong_temperature = self.temperature.is_some_and(|node| {
-            let share = (context.volts(node) - context.volts(self.ground)) / supply.max(0.1);
-            share > 0.1 && !(0.45..=0.80).contains(&share)
-        });
+        let wrong_temperature = self.too_cold_or_hot(context, supply);
         let enabled = self
             .enable
             .is_none_or(|node| context.volts(node) - context.volts(self.ground) >= 1.2);
@@ -224,12 +288,15 @@ impl Charger {
         let precharge = self.spec.num("precharge", 2.9);
         match self.phase {
             Phase::Full if battery > self.spec.num("recharge", 4.05) => return,
-            Phase::Charging if battery > precharge - 0.08 => {}
+            Phase::Charging if battery > precharge - self.spec.num("pre_hyst", 0.08) => {}
             _ if battery < precharge => self.enter(context, Phase::Trickle),
             _ => self.enter(context, Phase::Charging),
         }
         self.regulate(context, supply - battery, amps);
-        let little = self.phase == Phase::Charging && battery > 4.1 && amps < self.spec.num("term", 0.1) * self.asked;
+        let little = self.phase == Phase::Charging
+            && battery > 4.1
+            && self.weak > 0.99
+            && amps < self.spec.num("term", 0.1) * self.asked;
         self.low = if little { self.low + 1 } else { 0 };
         if self.low >= 3 {
             self.enter(context, Phase::Full);
@@ -260,14 +327,14 @@ impl Charger {
                 Severity::Warning,
                 "charge-current",
                 format!(
-                    "the resistor at PROG asks for {:.1} A, the chip is made for {most} A; {}",
+                    "the resistor at PROG or ISET asks for {:.1} A, the chip is made for {most} A; {}",
                     self.asked, self.spec.source
                 ),
             );
         }
         // Close to the cell's voltage only the resistance of the transistor is left.
         let transistor = across.max(0.0) / self.spec.num("rds", 0.3);
-        let wanted = (self.asked * share * cooling).min(1.3 * most).min(transistor);
+        let wanted = (self.asked * share * cooling).min(1.3 * most).min(transistor) * self.weak;
         self.set_limit(context, wanted);
         let shown = (amps / self.asked).clamp(0.06, 1.0);
         self.set_program(context, self.spec.num("prog", 1.0) * shown);
@@ -319,13 +386,22 @@ impl Device for Charger {
             b: ground,
             ohms: 5.0 / self.spec.num("off_iq", 55e-6),
         });
+        if self.spec.opt("floor").is_some() {
+            // The pass transistor cannot pull its input below the cell: what
+            // the input cannot give goes back through here.
+            build.add(ElementDef::Diode {
+                anode: inside,
+                cathode: supply,
+                model: DECIDER,
+            });
+        }
         // The cell loses 2.5 uA into BAT while the charger sleeps.
         build.add(ElementDef::Resistor {
             a: self.battery,
             b: ground,
             ohms: 1.7e6,
         });
-        let program_pin = build.pin("PROG|2");
+        let program_pin = build.pin("PROG|ISET|2");
         let program_inside = build.fresh();
         self.program = build.add(ElementDef::Voltage {
             plus: program_inside,
@@ -356,6 +432,7 @@ impl Device for Charger {
     fn input(&mut self, context: &mut Context, node: NodeId, _volts: f64) {
         if node == self.supply || node == self.ground {
             self.hold_end_voltage(context);
+            self.hold_floor(context);
         }
     }
 
@@ -371,7 +448,11 @@ impl Device for Charger {
             Phase::Charging => "charging",
             Phase::Full => "full",
         };
-        json!({ "kind": "charger", "phase": phase, "amps": seen.amps(self.output), "temp": self.heat })
+        let mut state = json!({ "kind": "charger", "phase": phase, "amps": seen.amps(self.output), "temp": self.heat });
+        if self.spec.opt("floor").is_some() {
+            state["input_scale"] = json!(self.weak);
+        }
+        state
     }
 }
 

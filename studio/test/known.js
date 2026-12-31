@@ -21,6 +21,7 @@ const KINDS = {
   motion: 'motion sensor', mpu6050: 'motion sensor', adxl345: 'motion sensor', hmc5883: 'magnetometer', qmc5883: 'magnetometer', mpr121: 'touch sensor',
   ds1307: 'real-time clock', ds3231: 'real-time clock', pcf8563: 'real-time clock', pcf8574: 'I/O expander', mcp23017: 'I/O expander', ads1115: 'ADC', mcp3x0x: 'ADC', mcp4725: 'DAC',
   i2cswitch: 'I2C switch', inmp441: 'microphone', pcm5102: 'audio DAC', dfplayer: 'MP3 player',
+  lis3mdl: 'magnetometer', fram: 'FRAM memory', solar: 'solar cell', sx1276: 'LoRa radio', max6373: 'watchdog timer', max6374: 'watchdog timer',
   ina219: 'current sensor', ina226: 'current sensor', acs712: 'current sensor', mcp2515: 'CAN controller',
 };
 

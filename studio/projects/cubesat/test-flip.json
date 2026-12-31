@@ -1,0 +1,10 @@
+{
+  "name": "one bit of copy 2 flips: outvoted and repaired",
+  "steps": [
+    { "expect": { "within": "1s", "serial": { "J4": "beacon: start 1" } } },
+    { "do": { "part": "U6", "do": "flip", "value": { "address": 41, "bit": 4 } } },
+    { "expect": { "within": "300ms", "serial": { "J4": "fram: copy 2 repaired" } } },
+    { "wait": "4300ms" },
+    { "expect": { "state": { "U7": { "sent": [3, 3], "hz": [868090000, 868110000] }, "U6": { "flips": 1 } }, "findings": "none" } }
+  ]
+}
