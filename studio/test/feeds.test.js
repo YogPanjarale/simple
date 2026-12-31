@@ -6,9 +6,9 @@ import { DEVICES, feedsDrawn, feedsOnBoard, leaving, placeFeeds, speakersBeside 
 const box = { x: 0, y: 0, w: 600, h: 400 };
 const within = (place, { x, y, w, h }) => place.x >= x && place.y >= y && place.x + place.w <= x + w && place.y + place.h <= y + h;
 
-test('a device stands beside the circuit, on the side of its plug, and the window holds it', () => {
+test('a device stands beside the circuit, on the side of its pins, and the window holds it', () => {
   for (const [x, side] of [[100, -1], [500, 1]]) {
-    const { box: all, places: [place] } = placeFeeds(box, [{ type: 'laptop', ends: [{ at: [x, 390], way: [0, 1] }] }]);
+    const { box: all, places: [place] } = placeFeeds(box, [{ type: 'bench', ends: [{ at: [x, 390] }, { at: [x + 10, 390] }] }]);
     assert.equal(place.side, side);
     assert.ok(side < 0 ? place.x + place.w < 0 : place.x > 600);
     assert.ok(within(place, all));
@@ -16,7 +16,16 @@ test('a device stands beside the circuit, on the side of its plug, and the windo
     const [, , [cx], [ex]] = place.cables[0];
     assert.equal(ex, side < 0 ? place.x + place.w : place.x);
     assert.ok(side < 0 ? cx > ex : cx < ex);
-    assert.ok(all.y + all.h > 400, 'the bend below the socket is in the window');
+    assert.ok(all.y + all.h > 400, 'the bend below the pins is in the window');
+  }
+});
+
+test('a USB cable goes straight out of its socket and the window holds it, pulled out too', () => {
+  for (const way of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    const { box: all, places: [place] } = placeFeeds(box, [{ type: 'laptop', ends: [{ at: [300, 200], way }] }], 2);
+    const long = way[0] ? place.w : place.h;
+    assert.ok(long >= 2 * (146 + 34) && within(place, all));
+    assert.ok(within({ x: 300, y: 200, w: 0, h: 0 }, place));
   }
 });
 
@@ -57,7 +66,7 @@ test('on a KiCad board the leads go to the pads of the part, or to the connector
 });
 
 test('each supply that can be chosen has a device with its cables on it', () => {
-  for (const { size: [wide, high], out, below } of Object.values(DEVICES)) assert.ok(out ? out.every(y => y > 0 && y < high) : below.every(x => x > 0 && x < wide));
+  for (const { size: [wide, high] = [], out, below, cord } of Object.values(DEVICES)) assert.ok(cord ? !out : out ? out.every(y => y > 0 && y < high) : below.every(x => x > 0 && x < wide));
 });
 
 test('a speaker on a header stands beside the board with a wire to each pin, one on the board does not', () => {
