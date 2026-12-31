@@ -25,7 +25,7 @@ import { createSession } from './session.js';
 import { unknownParts } from './missing.js';
 import { BEGIN, isMicroPython, mainOf } from './python.js';
 import { report } from './report.js';
-import { createReporting } from './reporting.js';
+import { createReporting, thumbnail } from './reporting.js';
 import { createSchematic } from './schemaview.js';
 import { fileName, kicadSchematic } from './kicadsch.js';
 import { boardOfName, chooseBoard } from './boardtabs.js';
@@ -58,7 +58,7 @@ let keys = [];
 let bound = new Map();
 let back = false, factor = 1, suggested = false, boardName = '';
 /** Pictures of the displays, for when the board is turned over. */
-let pictures = new Map();
+let pictures = new Map(), portrait = 0;
 const boards = { base: null, piece: null };
 const findings = new Map(), notes = new Set(), rows = new Map(), canvases = new Map(), serials = new Map();
 /** Serial boxes in which the reader has scrolled up. */
@@ -210,6 +210,12 @@ function opened() {
   table();
   measure.opened(given(), now.circuit?.tools);
   start.opened(project);
+  // A picture for the list of projects, once the page has nothing else to do.
+  clearTimeout(portrait);
+  if (project.id === 'own') portrait = setTimeout(async () => {
+    if (body.classList.contains('drawing') || !boards.base) return;
+    try { await start.pictured(project.name, await thumbnail(svg, boards.base)); } catch { /* The list works without it. */ }
+  }, 1500);
 }
 
 function supplyForm() {

@@ -636,6 +636,231 @@ const oled91 = {
   },
 };
 
+// ---------------------------------------------------------------- through-hole parts; KiCad's names carry their sizes
+
+/** A round pin of tin at each pad. */
+const pins = (g, part, r = 0.5) => { for (const { local: at } of part.pads) if (at) dot(g, ...at, r, TIN); };
+
+/** A DIP case: pin 1 at the origin, the rows `w` apart. */
+function dip(count, w) {
+  const half = Math.ceil(count / 2), h = half * 2.54 - 0.3, y = -1.27 + 0.15, x = 0.62, wide = w - 2 * x;
+  return {
+    ext: [-0.4, y, w + 0.4, y + h], high: 3.5,
+    paint(g, t, part) {
+      for (let i = 0; i < half; i++) {
+        for (const side of [0, 1]) {
+          rect(g, side ? w - x - 0.05 : -0.2, i * 2.54 - 0.72, x + 0.25, 1.44, TIN, { rx: 0.1 });
+          rect(g, side ? w - 0.25 : -0.25, i * 2.54 - 0.25, 0.5, 0.5, '#e8eaec');
+        }
+      }
+      t.block(g, x, y, wide, h, '#232629', { high: 3.5, rx: 0.2 });
+      draw('path', { d: `M${w / 2 - 0.8} ${y}a.8 .8 0 0 0 1.6 0Z`, fill: '#0e0f11' }, g);
+      dot(g, x + 0.8, y + 1.1, 0.35, '#111315', { stroke: '#4a4f55', 'stroke-width': 0.08 });
+      const name = mark(part.value, 12);
+      t.say(g, w / 2, y + h / 2, name, fit(name, h * 0.82, Math.min(1.5, wide * 0.3)), INK, -90);
+    },
+  };
+}
+
+/** A body on two wires, from pad 1 at the origin to pad 2 at `pitch`. */
+function axial(l, d, pitch, body) {
+  const x = (pitch - l) / 2;
+  return {
+    ext: [-0.5, -d / 2, pitch + 0.5, d / 2], high: d,
+    paint(g, t, part) {
+      line(g, `M0 0H${pitch}`, '#8f9599', 0.7);
+      line(g, `M0-.12H${pitch}`, '#e2e5e7', 0.25);
+      body(g, t, part, x, l, d);
+    },
+  };
+}
+const RINGS = ['#17181a', '#6b4021', '#b3302a', '#d07a2c', '#d8b93a', '#2f7d45', '#2f58a8', '#74489a', '#7f858a', '#e6e6e0'];
+function axialResistor(g, t, part, x, l, d) {
+  t.block(g, x, -d / 2, l, d, '#c5a87c', { high: d, rx: d * 0.35 });
+  const digits = code(part.value).match(/^\d{3}$/) ? [...code(part.value)] : [];
+  for (const [i, digit] of digits.entries()) rect(g, x + l * (0.17 + 0.17 * i), -d / 2, l * 0.08, d, RINGS[digit], { opacity: 0.88 });
+  rect(g, x + l * 0.76, -d / 2, l * 0.08, d, '#a8853a', { opacity: 0.88 });
+}
+/** The ring is at the cathode, which is pad 1. */
+const axialDiode = glass => (g, t, part, x, l, d) => {
+  t.block(g, x, -d / 2, l, d, glass ? '#a9552f' : '#232629', { high: d, rx: glass ? d * 0.35 : 0.2 });
+  rect(g, x + l * 0.12, -d / 2, l * 0.13, d, glass ? '#17181a' : '#b9bec3');
+  if (!glass) t.say(g, x + l * 0.62, 0, mark(part.value), fit(mark(part.value), l * 0.66, d * 0.45));
+};
+/** Stands on one end: its body over pad 1, the wire bent over to the other. */
+const upright = (d, pitch, fill) => ({
+  ext: [-d / 2, -d / 2, pitch + 0.5, d / 2], high: 6,
+  paint(g, t) { t.round(g, 0, 0, d / 2, fill, { high: 6 }); line(g, `M0 0H${pitch}`, '#c6cbce', 0.6); },
+});
+const DIODES = { 'DO-35': [4, 2, true], 'DO-34': [3, 1.7, true], 'DO-41': [5.2, 2.7], 'DO-15': [7.6, 3.6], 'DO-201AD': [9.5, 5.3], 'A-405': [5.2, 2.7] };
+const diode = (name, pitch) => { const [l, d, glass] = DIODES[name] ?? []; return l && axial(l, d, pitch, axialDiode(glass)); };
+
+/** Capacitors that stand between two pads. */
+const discCap = (d, w, pitch) => ({
+  ext: [(pitch - d) / 2, -w / 2, (pitch + d) / 2, w / 2], high: 6,
+  paint(g, t, part) { pins(g, part); t.block(g, (pitch - d) / 2, -w / 2, d, w, '#b5834a', { high: 5, rx: w / 2 }); },
+});
+const boxCap = (l, w, pitch) => ({
+  ext: [(pitch - l) / 2, -w / 2, (pitch + l) / 2, w / 2], high: 7,
+  paint(g, t, part) {
+    pins(g, part);
+    t.block(g, (pitch - l) / 2, -w / 2, l, w, '#9c2f27', { high: 6, rx: 0.2 });
+    t.say(g, pitch / 2, 0, mark(part.value), fit(mark(part.value), l * 0.8, w * 0.4), '#ecd9d5');
+  },
+});
+/** An aluminium can from above: the scored lid, and the sleeve with its stripe at the minus pad, which is pad 2. */
+const can = (d, pitch) => ({
+  ext: [(pitch - d) / 2, -d / 2, (pitch + d) / 2, d / 2], high: 11,
+  paint(g, t) {
+    const c = pitch / 2, r = d / 2, a = r * 0.5, b = r * 0.866;
+    t.round(g, c, 0, r, '#25303f', { high: 7 });
+    draw('path', { d: `M${c + b} ${-a}A${r} ${r} 0 0 1 ${c + b} ${a}Z`, fill: '#b9bfc5' }, g);
+    dot(g, c, 0, r * 0.84, '#b7bcc0');
+    dot(g, c, 0, r * 0.84, `url(#dome${t.way})`);
+    line(g, `M${c - r * 0.5} 0h${r}M${c} ${-r * 0.5}v${r}`, '#858b90', r * 0.05);
+  },
+});
+
+const lamp = d => ({
+  ext: [1.27 - d / 2 - 0.4, -d / 2, 1.27 + d / 2 + 0.4, d / 2], high: 8, spots: { '': { kind: 'led', at: [1.27, 0], r: d * 0.42 } },
+  paint(g, t, part) {
+    const color = Object.keys(LAMPS).find(name => String(part.value).toLowerCase().includes(name));
+    const fill = color ? `color-mix(in srgb, ${LAMPS[color]} 55%, #26282a)` : '#b9bcb9', r = d / 2 + 0.4;
+    pins(g, part);
+    // The rim, flat on the side of the cathode.
+    draw('path', { d: `M${1.27 - r * 0.88} ${-r * 0.47}A${r} ${r} 0 1 1 ${1.27 - r * 0.88} ${r * 0.47}Z`, fill }, g);
+    t.round(g, 1.27, 0, d / 2, fill, { high: 5 });
+  },
+});
+
+const to92 = {
+  high: 5,
+  paint(g, t, part) {
+    pins(g, part);
+    const [cx] = middle0(part), d = `M${cx - 2.1} 1.5A2.4 2.4 0 1 1 ${cx + 2.1} 1.5Z`;
+    draw('path', { d, fill: '#000', opacity: 0.34, transform: 'translate(.3 .3)' }, g);
+    draw('path', { d, fill: '#25282b' }, g);
+    draw('path', { d, fill: `url(#sheen${t.way})` }, g);
+    t.say(g, cx, 0.4, mark(part.value, 8), fit(mark(part.value, 8), 3.9, 0.8));
+  },
+};
+const middle0 = part => { const xs = part.pads.map(pad => pad.local?.[0] ?? 0); return [(Math.min(...xs) + Math.max(...xs)) / 2]; };
+/** TO-220 that stands: the case and the edge of its tab. */
+const to220up = {
+  ext: [-2.46, -3.15, 7.54, 1.25], high: 12,
+  paint(g, t, part) {
+    pins(g, part, 0.55);
+    t.block(g, -2.46, -3.15, 10, 1.3, '#b3b8bc', { high: 7, rx: 0.1 });
+    t.block(g, -2.46, -1.85, 10, 3.1, '#232629', { high: 7, rx: 0.2 });
+    t.say(g, 2.54, -0.3, mark(part.value), fit(mark(part.value), 9, 1.3));
+  },
+};
+/** DPAK and D2PAK: the legs from `end` to the case at `front`, the tab at +x. */
+const dpak = (end, front, tab, w) => ({
+  ext: [end, -w / 2, tab, w / 2], high: 2.3,
+  paint(g, t, part) {
+    for (const { local: at } of part.pads) if (at && at[0] < front) rect(g, end, at[1] - 0.4, front - end + 0.1, 0.8, TIN);
+    t.block(g, tab - 3, -w * 0.42, 3, w * 0.84, '#b3b8bc', { high: 1, rx: 0.2 });
+    t.block(g, front, -w / 2, tab - 1.3 - front, w, '#232629', { high: 2.3, rx: 0.2 });
+    t.say(g, (tab - 1.3 + front) / 2, 0, mark(part.value), fit(mark(part.value), w * 0.85, 1.3), INK, -90);
+  },
+});
+/** A diode in a small case: the ring at pad 1. */
+const smallDiode = (l, w, reach) => ({
+  ext: [-reach, -w / 2, reach, w / 2], high: 1.2,
+  paint(g, t, part) {
+    for (const x of [-reach, reach - 0.7]) rect(g, x, -w * 0.22, 0.7, w * 0.44, TIN);
+    t.block(g, -l / 2, -w / 2, l, w, '#202327', { high: 1.2, rx: 0.1 });
+    rect(g, -l * 0.38, -w / 2, l * 0.13, w, '#b9bec3');
+    t.say(g, l * 0.1, 0, mark(part.value, 8), fit(mark(part.value, 8), l * 0.58, w * 0.4));
+  },
+});
+/** A moulded tantalum capacitor: the band is at the plus side, pad 1. */
+const tantalum = (l, w) => ({
+  ext: [-l / 2, -w / 2, l / 2, w / 2], high: 1.9,
+  paint(g, t, part) {
+    for (const x of [-l / 2 - 0.1, l / 2 - 0.4]) rect(g, x, -w * 0.32, 0.5, w * 0.64, TIN);
+    t.block(g, -l / 2 + 0.05, -w / 2, l - 0.1, w, '#c79a3a', { high: 1.9, rx: 0.12 });
+    rect(g, -l / 2 + 0.05, -w / 2, l * 0.17, w, '#6a4a12');
+    t.say(g, l * 0.07, 0, mark(part.value), fit(mark(part.value), l * 0.62, w * 0.34), '#3a2808');
+  },
+});
+/** An LED of a metric size, as the one of 0603. */
+const lampOf = (l, w) => ({ ext: [-l / 2, -w / 2, l / 2, w / 2], high: 0.7, spots: { '': { kind: 'led', at: [0, 0], r: w * 0.5 } }, paint: (g, t) => led0603().paint(draw('g', { transform: `scale(${l / 1.6} ${w / 0.8})` }, g), t) });
+const hc49 = (pitch = 4.88) => ({
+  ext: [pitch / 2 - 5.5, -2.3, pitch / 2 + 5.5, 2.3], high: 4,
+  paint(g, t, part) {
+    pins(g, part);
+    t.block(g, pitch / 2 - 5.5, -2.3, 11, 4.6, '#aeb4b8', { high: 3.5, rx: 2.3 });
+    rect(g, pitch / 2 - 4.9, -1.75, 9.8, 3.5, '#c3c8cb', { rx: 1.75 });
+    t.say(g, pitch / 2, 0, mark(part.value), fit(mark(part.value), 7, 1.2), '#50565c');
+  },
+});
+/** A trimmer: a blue block, its screw is what turns. */
+const trimpot = (x, y, w, h, sx, sy) => ({
+  ext: [x, y, x + w, y + h], high: 6, spots: { '': { kind: 'knob', at: [sx, sy], r: 1.1 } },
+  paint(g, t) {
+    t.block(g, x, y, w, h, '#27508f', { high: 5, rx: 0.2 });
+  },
+});
+/** The cube of a relay such as the SRD. */
+const cube = (x, y, w, h) => ({
+  ext: [x, y, x + w, y + h], high: 15,
+  paint(g, t, part) {
+    t.block(g, x, y, w, h, '#27549c', { high: 7, rx: 0.3 });
+    rect(g, x + 0.5, y + 0.5, w - 1, h - 1, 'none', { stroke: '#1b3a6d', 'stroke-width': 0.2, rx: 0.2 });
+    t.say(g, x + w / 2, y + h / 2, mark(part.value, 14), fit(mark(part.value, 14), w * 0.85, 1.7), '#c5cfdf');
+  },
+});
+/** A socket in a shell of sheet metal, open towards `way`: 1 for +y, -1 for -y, 0 for +x. */
+const shell = ([x1, y1, x2, y2], way) => ({
+  ext: [x1, y1, x2, y2], high: 4,
+  paint(g, t) {
+    t.block(g, x1, y1, x2 - x1, y2 - y1, '#bfc4c8', { high: 3, rx: 0.3 });
+    const lip = 0.5;
+    if (way) rect(g, x1, way > 0 ? y2 - lip : y1, x2 - x1, lip, '#dfe2e4');
+    else rect(g, x2 - lip, y1, lip, y2 - y1, '#dfe2e4');
+    line(g, `M${(x1 + x2) / 2} ${y1 + 0.5}V${(y1 + y2) / 2}`, '#8a9198', 0.15);
+  },
+});
+/** An Espressif module: its board, lid and aerial, with the aerial at -y. */
+const espModule = (w, top, h, aerial, name) => ({
+  ext: [-w / 2, top, w / 2, top + h], high: 3.1,
+  paint(g) {
+    rect(g, -w / 2 + 0.3, top + 0.4, w, h, '#000', { opacity: 0.3 });
+    radio(pixels(g, -w / 2, top), (w / 2) * MM, 0, { w: w * MM, h: h * MM, aerial: aerial * MM, name });
+  },
+});
+const ESP = [
+  [/^ESP32-WROOM-32/, 18, -15.74, 25.5], [/^ESP32-S3-WROOM/, 18, -12.75, 25.5], [/^ESP32-S2-WROOM|^ESP32-S2-WROVER/, 18, -15.5, 31],
+  [/^ESP32-C6-WROOM/, 18, -12.75, 25.5], [/^ESP32-C3-WROOM/, 18, -13.1, 20], [/^ESP-?(?:12|WROOM-02)/, 16, -12, 24],
+];
+const esp = (match, part) => {
+  const [, w, top, h] = ESP.find(([pattern]) => pattern.test(match.input)) ?? [];
+  // Drawn only where the pads lie as in KiCad's own footprint.
+  const [x1, y1, x2, y2] = w ? boxOfPads(part, 0, 0) : [];
+  return w && x1 > -w / 2 - 1.5 && x2 < w / 2 + 1.5 && y1 > top && y2 < top + h + 1.5 ? espModule(w, top, h, 6, match.input.split('_')[0]) : null;
+};
+/** A Raspberry Pi Pico on its pins, the first one at the origin. */
+const pico = {
+  ext: [-1.61, -2.67, 19.39, 49.63], high: 4,
+  paint(g, t) {
+    t.block(g, -1.61, -1.37, 21, 51, '#1a6b3c', { high: 2, rx: 0.5 });
+    for (const x of [0, 17.78]) for (let i = 0; i < 20; i++) { dot(g, x, i * 2.54, 0.8, GOLD); rect(g, x - 0.3, i * 2.54 - 0.3, 0.6, 0.6, '#e9d28c'); }
+    usbShell(g, t, 8.89, -2.67);
+    square(56, 7, 0.4).paint(draw('g', { transform: 'translate(8.89 22.5)' }, g), t, { value: 'RP2040' });
+    gullwing(8, 3.9, 4.9, 1.27).paint(draw('g', { transform: 'translate(8.89 33) scale(.8)' }, g), t, { value: 'FLASH' });
+    crystal(3.2, 2.5).paint(draw('g', { transform: 'translate(8.89 15.4)' }, g), t, { value: '12' });
+    t.block(g, 4.2, 9.2, 3.2, 4.2, '#e6e8e6', { high: 1.5, rx: 0.3 });
+    for (const [x, y] of [[12, 8], [12, 10], [12, 12], [5, 17.5], [12.8, 17.5], [5, 28], [12.8, 28]]) passive('C', 1, 0.5).paint(draw('g', { transform: `translate(${x} ${y})` }, g), t, {});
+  },
+};
+/** Pins in two rows. */
+const doubleHeader = (count, pitch) => ({
+  ext: [-pitch / 2, -pitch / 2, pitch * 1.5, (count - 0.5) * pitch], high: 8, through: true,
+  paint(g, t) { for (const x of [0, pitch]) header(count, pitch).paint(draw('g', { transform: `translate(${x} 0)` }, g), t); },
+});
+
 // ---------------------------------------------------------------- which drawing
 
 const number = text => Number(text);
@@ -683,6 +908,36 @@ const RULES = [
   [/^OLED_SSD1306_0\.96/, () => oled96],
   [/^ER_OLEDM0\.91/, () => oled91],
   [/^MountingHole/, () => ({ ext: null })],
+  // Common parts of KiCad's libraries, with the sizes from their names.
+  [/^(?:CER)?P?DIP-(\d+)_W([\d.]+)mm/, m => dip(number(m[1]), number(m[2]))],
+  [/^R_Axial_.*?_L([\d.]+)mm_D([\d.]+)mm_P([\d.]+)mm_Horizontal/, m => axial(number(m[1]), number(m[2]), number(m[3]), axialResistor)],
+  [/^R_Axial_.*?_D([\d.]+)mm_P([\d.]+)mm_Vertical/, m => upright(number(m[1]), number(m[2]), '#c5a87c')],
+  [/^D_(DO-\d+(?:AD)?|A-405).*?_P([\d.]+)mm_Horizontal/, m => diode(m[1], number(m[2]))],
+  [/^C_Disc_D([\d.]+)mm_W([\d.]+)mm_P([\d.]+)mm/, m => discCap(number(m[1]), number(m[2]), number(m[3]))],
+  [/^C_Rect_L([\d.]+)mm_W([\d.]+)mm_P([\d.]+)mm/, m => boxCap(number(m[1]), number(m[2]), number(m[3]))],
+  [/^CP?_Radial_D([\d.]+)mm_(?:H[\d.]+mm_)?P([\d.]+)mm/, m => can(number(m[1]), number(m[2]))],
+  [/^LED_D([\d.]+)mm(?:_(?:Clear|FlatTop|IR\w+|H\w+))?(?:-2)?$/, m => lamp(number(m[1]))],
+  [/^TO-92/, (m, part) => { const [cx] = middle0(part); return { ...to92, ext: [cx - 2.4, -2.5, cx + 2.4, 1.5] }; }],
+  [/^TO-220(?:F)?-3_Vertical/, () => to220up],
+  [/^TO-252-[23]/, () => dpak(-5.81, -3.1, 4.11, 6.5)],
+  [/^TO-263-[23]/, () => dpak(-9.32, -4.6, 5.62, 10)],
+  [/^D_SOD-123/, () => smallDiode(2.8, 1.8, 1.9)],
+  [/^D_SOD-323/, () => smallDiode(1.8, 1.3, 1.3)],
+  [/^D_SMB/, () => smallDiode(4.6, 4, 2.8)],
+  [/^D_SMC/, () => smallDiode(7, 6, 4)],
+  [/^D_\d+_(\d\d)(\d\d)Metric/, m => smallDiode(m[1] / 10, m[2] / 10, m[1] / 20)],
+  [/^LED_\d+_(\d\d)(\d\d)Metric/, m => lampOf(m[1] / 10, m[2] / 10)],
+  [/^CP_EIA-(\d\d)(\d\d)/, m => tantalum(m[1] / 10, m[2] / 10)],
+  [/^Fuse_\d+_(\d\d)(\d\d)Metric/, m => passive('C', m[1] / 10, m[2] / 10)],
+  [/^Crystal_HC(?:49|18|50|51).*Vertical/, (m, part) => hc49(boxOfPads(part, 0, 0)[2])],
+  [/^PinHeader_2x(\d+)_P([\d.]+)mm_Vertical/, m => doubleHeader(number(m[1]), number(m[2]))],
+  [/^USB_(?:Micro|Mini)-?A?B/i, (m, part) => { const [x1, y1, x2] = boxOfPads(part, 0, 0); return shell([Math.max(x1, -3.75), y1 + 0.4, Math.min(x2, 3.75), y1 + 5.4], 1); }],
+  [/^USB_B_OST/, () => shell([-1.49, -4.8, 15.01, 7.3], 0)],
+  [/^USB_A_.*48037/, () => shell([-9.38, -6, 9.38, 6], 1)],
+  [/^Relay_SPDT_SANYOU_SRD/, () => cube(-1.3, -7.7, 19.6, 15.4)],
+  [/^Potentiometer_Bourns_3296W/, () => trimpot(-7.3, -2.41, 9.53, 4.83, 1, 1.2)],
+  [/^ESP(?:32|-)/, esp],
+  [/^RaspberryPi_Pico(?:_W)?_Common/, (m, part) => (Math.abs(part.pads[0]?.local?.[0] ?? 9) < 0.1 && part.pads.length >= 40 ? pico : null)],
 ];
 
 /** The pads of a part in its own coordinates, with some room around them. */
@@ -730,15 +985,51 @@ export function middle(part) {
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
 }
 
-/** For a footprint without a drawing: a neutral dark body over its pads. */
+/** What the letters of a reference say about a part with two pads. */
+const TWO = { R: 'R', RN: 'R', RV: 'R', TH: 'R', FB: 'C', C: 'C', F: 'C' };
+/** For a footprint without a drawing: a resistor, capacitor or diode by its reference, or a case with legs at its pads. */
 export function unknown(part) {
-  const [x, y, w, h] = part.box;
+  const [x, y, w, h] = part.box, long = Math.max(w, h), short = Math.min(w, h);
+  const letters = String(part.ref ?? part.id ?? '').match(/^[A-Z]+/)?.[0] ?? '';
+  const two = part.pads.length === 2 && long > short * 1.2;
   return {
     spots: {}, high: 1,
     paint(g) {
-      const t = tools({ ...part, at: [0, 0], angle: 0, back: false });
-      t.block(g, x, y, w, h, '#2a2d31', { high: 1, rx: 0.3 });
-      t.say(g, x + w / 2, y + h / 2, mark(part.value, 14), fit(mark(part.value, 14), w * 0.9, Math.min(1.6, h * 0.5)));
+      const t = tools({ ...part, at: [0, 0], angle: 0, back: false }), spots = part.pads.map(centre);
+      if (two && (TWO[letters] || letters === 'D')) {
+        const [a, b] = spots, turn = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+        const l = Math.max(long * 0.86, Math.hypot(b[0] - a[0], b[1] - a[1])), thick = Math.min(short, l * 0.5);
+        const inner = draw('g', { transform: `translate(${x + w / 2} ${y + h / 2}) rotate(${turn})` }, g);
+        const made = letters === 'D' ? smallDiode(l * 0.8, thick, l / 2) : passive(TWO[letters], l, thick);
+        made.paint(inner, { ...t, say: () => null }, part);
+        return;
+      }
+      // Pads at the edge get a leg each; the case leaves them in sight.
+      const inset = part.pads.length > 2 ? short * 0.16 : 0, cx = x + w / 2, cy = y + h / 2;
+      // Balls and pads under the case stay hidden.
+      const under = spots.filter(([px, py]) => Math.abs(px - cx) < w * 0.38 && Math.abs(py - cy) < h * 0.38).length > Math.max(2, spots.length * 0.2);
+      const flat = under || (part.pads.length > 2 && short < long * 0.22) ? 0 : inset;
+      const [bx, by, bw, bh] = [x + flat, y + flat, w - 2 * flat, h - 2 * flat], leg = Math.min(0.5, short * 0.08);
+      if (flat) {
+        // A pad at a corner goes the way of its row: the side that has more pads.
+        const kinds = i => new Set(spots.map(at => at[i].toFixed(1))).size, wide = kinds(0) < kinds(1);
+        for (const [px, py] of spots) {
+          const dx = w / 2 - Math.abs(px - cx), dy = h / 2 - Math.abs(py - cy), across = Math.abs(dx - dy) < 0.6 ? wide : dx < dy;
+          line(g, across ? `M${px} ${py}H${cx}` : `M${px} ${py}V${cy}`, TIN, leg);
+        }
+      }
+      if (/^SW|^S$|^BTN/.test(letters) && part.pads.length <= 6 && short > long * 0.5) {
+        t.block(g, bx, by, bw, bh, '#aeb4b8', { high: 1.6, rx: Math.min(0.3, short * 0.06) });
+        dot(g, cx, cy, Math.min(bw, bh) * 0.32, FLAT.cap, rimmed(Math.min(bw, bh) * 0.32));
+        return;
+      }
+      t.block(g, bx, by, bw, bh, '#232629', { high: 1.4, rx: Math.min(0.3, short * 0.08) });
+      if (part.pads.length > 3) {
+        const [px, py] = spots[0], r = Math.min(0.35, short * 0.06);
+        const near = (at, low, size) => Math.min(low + size - r * 2.4, Math.max(low + r * 2.4, at));
+        dot(g, near(px, bx, bw), near(py, by, bh), r, '#0e0f11', { stroke: '#4a4f55', 'stroke-width': r * 0.25 });
+      }
+      t.say(g, cx, cy, mark(part.value, 14), fit(mark(part.value, 14), bw * 0.86, Math.min(1.6, bh * 0.4)));
     },
     box: true,
   };

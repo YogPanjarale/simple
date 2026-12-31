@@ -3,7 +3,7 @@ import { drawBench } from '../bench.js';
 import { GROUPS, PROJECTS } from '../projects.js';
 import { exampleBy, withVariant } from '../variants.js';
 import { readDiagram } from '../wokwi.js';
-import { freeName, isDrawn, lookUp, withRecent } from './arrive.js';
+import { freeName, isDrawn, lookUp, withPreview, withRecent } from './arrive.js';
 import { keepRecent, keptRecent } from './files.js';
 
 const MOST = 8;
@@ -64,6 +64,12 @@ export function createStart({ $, make, session, body, before }) {
       if (example) row($('recent'), example.name, 'example', () => choose(example));
       else if (old.given) {
         const choice = row($('recent'), old.name, `${isDrawn(old) ? 'circuit' : 'imported'}, ${day.format(old.when)}`, () => choose(old));
+        if (old.preview) {
+          const image = document.createElement('img');
+          Object.assign(image, { className: 'thumb', alt: '', src: URL.createObjectURL(new Blob([old.preview], { type: 'image/webp' })) });
+          for (const end of ['load', 'error']) image.addEventListener(end, () => URL.revokeObjectURL(image.src), { once: true });
+          choice.prepend(image);
+        }
         if (isDrawn(old)) gone(choice.parentElement, old);
       }
     }
@@ -188,6 +194,8 @@ export function createStart({ $, make, session, body, before }) {
       const when = Date.now();
       return write(kept => withRecent(was === null ? kept : kept.filter(({ id, name }) => id !== 'own' || name !== was), project, when));
     },
+    /** The picture of an own project for the list. */
+    pictured: (name, preview) => write(kept => withPreview(kept, name, preview)),
     /** A name that no other project of the person has. */
     async free(name) { await loading; return freeName(recent, name); },
   };

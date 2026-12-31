@@ -28,9 +28,9 @@ export function still(svg, piece) {
 
 const addressOf = copy => URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
 
-/** A drawing as a JPEG on white: `{ bytes, width, height }`. */
-async function jpeg(copy, { w, h }) {
-  const scale = Math.min(1600 / w, 1200 / h), width = Math.round(w * scale), height = Math.round(h * scale);
+/** A drawing as pixels, `{ bytes, width, height }`, that fit into `most`. Without `ground` it stays clear. */
+async function pixels(copy, { w, h }, { most: [wide, high], ground, type, quality }) {
+  const scale = Math.min(wide / w, high / h), width = Math.round(w * scale), height = Math.round(h * scale);
   copy.setAttribute('width', width);
   copy.setAttribute('height', height);
   const url = addressOf(copy), image = new Image();
@@ -38,13 +38,16 @@ async function jpeg(copy, { w, h }) {
     image.src = url;
     await image.decode();
     const canvas = Object.assign(document.createElement('canvas'), { width, height }), paper = canvas.getContext('2d');
-    paper.fillStyle = 'white';
-    paper.fillRect(0, 0, width, height);
+    if (ground) { paper.fillStyle = ground; paper.fillRect(0, 0, width, height); }
     paper.drawImage(image, 0, 0, width, height);
-    const file = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
+    const file = await new Promise(done => canvas.toBlob(done, type, quality));
     return { bytes: new Uint8Array(await file.arrayBuffer()), width, height };
   } finally { URL.revokeObjectURL(url); }
 }
+/** For paper: a JPEG on white. */
+const jpeg = (copy, size) => pixels(copy, size, { most: [1600, 1200], ground: 'white', type: 'image/jpeg', quality: 0.9 });
+/** For the list of projects: the bytes of a small WebP. */
+export const thumbnail = async (svg, piece) => (await pixels(still(svg, piece), piece, { most: [320, 200], type: 'image/webp', quality: 0.8 })).bytes;
 
 /** `gather()` answers `{ blocks, name }`; `piece()` is the part of the drawing that shows everything. */
 export function createReporting({ $, make, session, svg, body, gather, piece, buttons }) {

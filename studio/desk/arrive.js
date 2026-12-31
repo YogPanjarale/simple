@@ -86,12 +86,16 @@ export function withRecent(list, project, when) {
   const same = old => old.id === id && (id !== 'own' || old.name === name);
   const rest = list.filter(old => !same(old));
   if (id !== 'own') return shortened([{ id, name, when }, ...rest]);
+  // Until the new picture is taken the old one stands.
+  const preview = list.find(same)?.preview;
   const large = given.reduce((sum, file) => sum + file.bytes.length, 0) > LARGEST;
   if (large && !isDrawn(project)) return rest;
   // Of a drawing at least the circuit stays; the program can be added again.
   const files = large ? given.filter(({ name }) => /\.simple$/i.test(name)) : given;
-  return shortened([{ id, name, when, given: files, changes, wokwi, kicad, needsRom }, ...rest]);
+  return shortened([{ id, name, when, given: files, changes, wokwi, kicad, needsRom, preview }, ...rest]);
 }
+/** The list with a picture for this project of the person. */
+export const withPreview = (list, name, preview) => list.map(old => (old.id === 'own' && old.name === name ? { ...old, preview } : old));
 
 const plain = text => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 /**
