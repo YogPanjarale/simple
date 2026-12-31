@@ -1,5 +1,6 @@
 // The supplies as things beside the circuit: a laptop, a charger, an adapter, a bench supply or a
-// battery, each with the cable that goes to the board. A click plugs one in or pulls it out. A speaker
+// battery, each with the cable that goes to the board. A click on the device opens its settings, one on
+// the plug or on the key of the bench supply plugs it in or pulls it out. A speaker
 // on a connector stands beside the board as well, on two jumper wires.
 import { SHAPES, draw } from '../looks.js';
 import { display } from './power.js';
@@ -141,7 +142,7 @@ const ART = {
       draw('path', { d: `M134 ${y - 8.5}v5`, stroke: '#eef1f3', 'stroke-width': 1.4 }, g);
     }
     const lamps = [['CV', 20], ['CC', 48]].map(([name, x]) => { say(g, x + 11, 73, name, 8, '#343a40', { 'font-weight': 700 }); return draw('circle', { cx: x, cy: 70, r: 3, stroke: '#4b5259', 'stroke-width': 0.6 }, g); });
-    const key = rect(g, 80, 63, 28, 14, '#444b52', { rx: 2, stroke: '#23272b', 'stroke-width': 0.8 }), word = say(g, 94, 73, '', 8, '#fff', { 'font-weight': 700 });
+    const switching = draw('g', { class: 'switching' }, g), key = rect(switching, 80, 63, 28, 14, '#444b52', { rx: 2, stroke: '#23272b', 'stroke-width': 0.8 }), word = say(switching, 94, 73, '', 8, '#fff', { 'font-weight': 700 });
     return state => {
       const seen = state.output ?? state.volts ?? 0;
       volts(Math.abs(seen) < 0.005 ? '0.00' : seen.toFixed(2));
@@ -205,20 +206,36 @@ export function socketOf(svg, part) {
   return { at: [at.x, at.y], way: way.map(value => value / long) };
 }
 
+/** Makes a piece of the drawing a button. */
+function button(g, kind, press, focus = true) {
+  g.classList.add('control', kind);
+  g.setAttribute('role', 'button');
+  if (focus) g.setAttribute('tabindex', 0);
+  g.addEventListener('click', press);
+  g.addEventListener('keydown', event => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    if (!event.repeat) press();
+  });
+}
+
 /**
- * Draws the supplies. Cables go below `under`, or on top. `unit` is a CSS pixel in the drawing.
+ * Draws the supplies. Cables go below `under`, or on top. `unit` is a CSS pixel in the drawing; `settings(id)`
+ * opens what can be set on a supply.
  * Answers `show(states)`; the window of the drawing grows so that all of them are in it.
  */
-export function drawFeeds(svg, feeds, act, { unit = 1, under = null } = {}) {
+export function drawFeeds(svg, feeds, act, { unit = 1, under = null, settings = () => {} } = {}) {
   if (!feeds.length) return () => {};
   const [x, y, w, h] = svg.getAttribute('viewBox').split(' ').map(Number);
   const { box, places } = placeFeeds({ x, y, w, h }, feeds, unit);
   svg.setAttribute('viewBox', [box.x, box.y, box.w, box.h].map(value => Number(value.toFixed(3))).join(' '));
   const updates = feeds.map((feed, i) => {
-    const place = places[i], jumper = feed.type === 'speaker', single = Boolean(feed.ends[0].way), wires = draw('g', { class: 'feed-cable', 'pointer-events': 'none' }, svg);
+    const place = places[i], jumper = feed.type === 'speaker', single = Boolean(feed.ends[0].way), wires = draw('g', {}, svg), switches = [];
+    let on = null;
+    const flip = () => act(feed.id, on ? 'off' : 'on');
     if (under && single) under.before(wires);
     const cables = place.ends.map(({ at, way }, n) => {
-      const colour = single ? '#24272b' : (jumper ? JUMPERS : LEADS)[n], plug = jumper ? draw('g', {}, wires) : null, back = draw('path', { fill: 'none', 'stroke-linecap': 'round' }, wires), top = draw('path', { fill: 'none', 'stroke-linecap': 'round' }, wires);
+      const colour = single ? '#24272b' : (jumper ? JUMPERS : LEADS)[n], plug = jumper ? draw('g', {}, wires) : null, line = { fill: 'none', 'stroke-linecap': 'round', 'pointer-events': 'none' }, back = draw('path', line, wires), top = draw('path', line, wires);
       back.setAttribute('stroke', jumper ? '#15181b' : single || n ? '#6b737b' : '#5e1512');
       back.setAttribute('stroke-width', (single ? 8 : 5 * place.slim) * unit);
       top.setAttribute('stroke', colour);
@@ -231,6 +248,8 @@ export function drawFeeds(svg, feeds, act, { unit = 1, under = null } = {}) {
       }
       const end = draw('g', {}, wires), angle = (Math.atan2(way[1], way[0]) * 180) / Math.PI;
       if (single) usbPlug(end); else clip(end, colour);
+      button(end, 'plug', flip, !n);
+      switches.push(end);
       return on => {
         const off = on ? 0 : GAP * unit, move = [way[0] * off, way[1] * off], [a, b, ...rest] = place.cables[n];
         const d = lineOf([[a[0] + move[0], a[1] + move[1]], [b[0] + move[0], b[1] + move[1]], ...rest]);
@@ -240,27 +259,26 @@ export function drawFeeds(svg, feeds, act, { unit = 1, under = null } = {}) {
     });
     const transform = `translate(${place.x} ${place.y}) scale(${place.scale})`;
     if (jumper) {
-      const show = ART.speaker(draw('g', { class: 'feed', 'data-feed': feed.id, transform }, svg));
+      const show = ART.speaker(draw('g', { 'data-feed': feed.id, transform }, svg));
       return states => { if (states[feed.name]) show(states[feed.name]); };
     }
-    const device = draw('g', { class: 'feed control', 'data-feed': feed.id, tabindex: 0, role: 'button', transform }, svg);
-    const update = ART[feed.type](device);
-    let on = null;
-    const flip = () => act(feed.id, on ? 'off' : 'on');
-    device.addEventListener('click', flip);
-    device.addEventListener('keydown', event => {
-      if (event.key !== ' ' && event.key !== 'Enter') return;
-      event.preventDefault();
-      if (!event.repeat) flip();
-    });
+    const root = draw('g', { 'data-feed': feed.id, transform }, svg), device = draw('g', {}, root), update = ART[feed.type](device);
+    button(device, 'settings', () => settings(feed.id));
+    const key = device.querySelector('.switching');
+    if (key) {
+      root.append(key);
+      button(key, 'switching', flip);
+      switches.push(key);
+    }
     return states => {
       const state = states[feed.name];
       if (!state) return;
       update(state);
       if (state.on === on) return;
       on = state.on;
-      device.setAttribute('aria-pressed', on);
-      device.setAttribute('aria-label', `${DEVICES[feed.type].name}, ${feed.title}: ${on ? 'connected' : 'disconnected'}`);
+      const label = `${DEVICES[feed.type].name}, ${feed.title}: ${on ? 'connected' : 'disconnected'}`;
+      for (const one of [device, ...switches]) one.setAttribute('aria-label', label);
+      for (const one of switches) one.setAttribute('aria-pressed', on);
       for (const cable of cables) cable(on);
     };
   });
