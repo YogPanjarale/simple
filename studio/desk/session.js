@@ -266,6 +266,15 @@ export function createSession(worker, on, fetchFile = load) {
       keep(withKeys(whole, list));
       now.keys = readKeys(whole);
     },
+    /** Another test script for this project, from the next run of it on. */
+    setScript(script) {
+      if (!now.open) return;
+      const base = name => name.split('/').pop(), old = whole.find(({ name }) => base(name) === 'test.json'), main = whole.find(({ name }) => /(^|\/)(project\.json|diagram\.json)$|\.(kicad_pcb|simple)$/i.test(name));
+      const name = old?.name ?? `${main ? main.name.slice(0, main.name.length - base(main.name).length) : ''}test.json`;
+      keep([...whole.filter(file => file !== old), { name, bytes: new TextEncoder().encode(`${JSON.stringify(script, null, 2)}\n`) }]);
+      now.describe.script = script;
+      updated = true;
+    },
     /** The settings of a supply `{ type, volts, amps }`: kept with the project, or with `swap` another one from the start. */
     feed(id, what, swap = false) {
       if (!now.open) return;

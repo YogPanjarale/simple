@@ -1,6 +1,6 @@
 // Parts of a KiCad board as they look from above, drawn by us from the datasheets. Sizes in mm, in
 // the coordinates of the footprint; the light comes from the top left of the board.
-import { draw, radio, BOARDS } from './looks.js';
+import { draw, radio, BOARDS, FLAT } from './looks.js';
 
 const MM = 96 / 25.4;
 const TIN = '#c6cbce', GOLD = '#d8b65a', DARK = '#1f2225', CREAM = '#e9e4d4', INK = '#a9afb4';
@@ -408,23 +408,24 @@ function slide() {
     ext: [-2.2, -2.6, 8.2, 2.6], high: 5, through: true,
     spots: { '': { kind: 'slide', at: [3, 0], travel: 1.5 } },
     paint(g, t) {
-      t.block(g, -2.2, -2.6, 10.4, 5.2, '#bcc1c5', { high: 4, rx: 0.3 });
-      for (const x of [-1.6, 7.6]) line(g, `M${x}-2.6V2.6`, '#8b9197', 0.25);
-      rect(g, -0.2, -1.6, 6.4, 3.2, '#0f1113', { rx: 0.3 });
+      flat(g, -2.2, -2.6, 10.4, 5.2);
+      rect(g, -0.2, -1.6, 6.4, 3.2, FLAT.well, { rx: 0.3 });
     },
   };
 }
 
-/** A switch with four legs on a square: the small ones have a metal lid. */
+/** The case of what a hand operates: flat, with the same outline everywhere. */
+const flat = (g, x, y, w, h, rx = 0.35) => rect(g, x, y, w, h, FLAT.body, { rx, stroke: FLAT.edge, 'stroke-width': Math.min(0.3, 0.05 * Math.min(w, h)) });
+const rimmed = r => ({ stroke: FLAT.rim, 'stroke-opacity': 0.75, 'stroke-width': Math.min(0.3, r * 0.12) });
+
+/** A switch with four legs on a square. */
 const tact = (size, reach, rows, button) => ({
   ext: [-reach, -size / 2, reach, size / 2], high: 4.3,
   spots: { '': { kind: 'tact', at: [0, 0], r: button } },
   paint(g, t) {
     for (const x of [-reach, size / 2 - 0.2]) for (const y of rows) rect(g, x, y - 0.35, reach - size / 2 + 0.2, 0.7, TIN);
-    t.block(g, -size / 2, -size / 2, size, size, '#202326', { high: 3, rx: 0.3 });
-    rect(g, -size * 0.42, -size * 0.42, size * 0.84, size * 0.84, '#c2c7cb', { rx: 0.35 });
-    for (const x of [-1, 1]) for (const y of [-1, 1]) dot(g, x * size * 0.3, y * size * 0.3, size * 0.055, '#7c838a');
-    dot(g, 0, 0, button * 1.25, '#9ba1a7');
+    flat(g, -size / 2, -size / 2, size, size);
+    dot(g, 0, 0, button * 1.25, FLAT.well);
   },
 });
 
@@ -433,7 +434,7 @@ const PTS810 = {
   spots: { '': { kind: 'tact', at: [0, 0], r: 0.75 } },
   paint(g, t) {
     for (const x of [-2.6, 1.9]) for (const y of [-1.05, 1.05]) rect(g, x, y - 0.3, 0.7, 0.6, TIN);
-    t.block(g, -2.1, -1.6, 4.2, 3.2, '#c2c7cb', { high: 2, rx: 0.4 });
+    flat(g, -2.1, -1.6, 4.2, 3.2);
   },
 };
 
@@ -442,10 +443,8 @@ const push12 = {
   spots: { '': { kind: 'push', at: [0, 0], r: 4.4 } },
   paint(g, t) {
     for (const x of [-6.6, 5.6]) for (const y of [-2.5, 2.5]) rect(g, x, y - 0.5, 1, 1, TIN);
-    t.block(g, -6.1, -6.1, 12.2, 12.2, '#1d2023', { high: 4, rx: 0.8 });
-    rect(g, -5.6, -5.6, 11.2, 11.2, '#b7bcc0', { rx: 0.8 });
-    for (const x of [-4.4, 4.4]) for (const y of [-4.4, 4.4]) t.round(g, x, y, 0.7, '#3a3f44', { shade: false });
-    dot(g, 0, 0, 4.9, '#2b2f34');
+    flat(g, -6.1, -6.1, 12.2, 12.2, 0.8);
+    dot(g, 0, 0, 4.9, FLAT.well);
   },
 };
 
@@ -456,11 +455,8 @@ const encoder = {
   paint(g, t) {
     for (const [x, y] of [[0, 0], [0, 2.5], [0, 5], [14.5, 0], [14.5, 5]]) rect(g, x < 1 ? x - 0.2 : x - 1.6, y - 0.45, 1.8, 0.9, TIN);
     for (const y of [-3.55, 7.2]) rect(g, 6.3, y, 2.4, 1.35, TIN, { rx: 0.2 });
-    t.block(g, 1.5, -3.3, 12, 11.6, '#b9bec2', { high: 7, rx: 0.6 });
-    rect(g, 2.4, -2.4, 10.2, 9.8, '#a6acb1', { rx: 0.4 });
-    for (const x of [3.3, 11.7]) for (const y of [-1.5, 6.5]) dot(g, x, y, 0.5, '#7b8288');
-    t.round(g, 7.5, 2.5, 4.4, '#c9ced2', { high: 3 });
-    dot(g, 7.5, 2.5, 3.5, '#8d949a');
+    flat(g, 1.5, -3.3, 12, 11.6, 0.6);
+    dot(g, 7.5, 2.5, 4.4, FLAT.well);
   },
 };
 
@@ -758,13 +754,12 @@ export function mover(g, spot, part) {
   const t = tools(part), [x, y] = spot.at;
   const cap = (r, fill) => {
     const piece = draw('g', { class: 'cap' }, g);
-    t.round(piece, x, y, r, fill, { high: 2 });
+    dot(piece, x, y, r, fill, rimmed(r));
     return piece;
   };
   if (spot.kind === 'tact' || spot.kind === 'push') {
-    const piece = cap(spot.r, spot.kind === 'push' ? '#c13b34' : '#26292d');
-    if (spot.kind === 'push') dot(piece, x, y, spot.r * 0.72, 'none', { stroke: '#e2635b', 'stroke-width': 0.3 });
-    // Pressed, the cap goes down: it looks a little smaller, and its shadow is gone.
+    const piece = cap(spot.r, spot.kind === 'push' ? FLAT.red : FLAT.cap);
+    // Pressed, the cap goes down: it looks a little smaller.
     return closed => {
       piece.setAttribute('transform', closed ? `translate(${x * 0.1} ${y * 0.1}) scale(0.9)` : '');
       piece.classList.toggle('low', closed);
@@ -772,8 +767,8 @@ export function mover(g, spot, part) {
   }
   if (spot.kind === 'slide') {
     const piece = draw('g', { class: 'cap' }, g);
-    t.block(piece, x - 1.6, y - 1.5, 3.2, 3, '#2d3136', { high: 3, rx: 0.3 });
-    line(piece, `M${x - 0.7} ${y - 1.1}v2.2M${x} ${y - 1.1}v2.2M${x + 0.7} ${y - 1.1}v2.2`, '#6d747b', 0.22);
+    rect(piece, x - 1.6, y - 1.5, 3.2, 3, FLAT.cap, { rx: 0.3, ...rimmed(1.6) });
+    line(piece, `M${x - 0.7} ${y - 1.1}v2.2M${x} ${y - 1.1}v2.2M${x + 0.7} ${y - 1.1}v2.2`, FLAT.edge, 0.2);
     return closed => piece.setAttribute('transform', `translate(${closed ? -spot.travel : spot.travel} 0)`);
   }
   if (spot.kind === 'solder') {
@@ -792,7 +787,7 @@ export function mover(g, spot, part) {
   }
   if (spot.kind === 'rocker') {
     const r = spot.r ?? 1.6, piece = draw('g', { class: 'cap' }, g);
-    t.block(piece, x - r, y - r * 1.4, 2 * r, 2.8 * r, '#1d2023', { high: 5, rx: r * 0.3 });
+    flat(piece, x - r, y - r * 1.4, 2 * r, 2.8 * r, r * 0.3);
     const lever = rect(piece, x - r * 0.7, y - r * 1.1, r * 1.4, r * 1.1, '#e2e5e7', { rx: r * 0.2 });
     return closed => {
       lever.setAttribute('y', closed ? y - r * 1.1 : y);
@@ -801,33 +796,30 @@ export function mover(g, spot, part) {
   }
   if (spot.kind === 'wheel' || spot.kind === 'knob') {
     const r = spot.r, piece = draw('g', { class: 'cap' }, g);
-    t.round(piece, x, y, r, '#c9ced2', { high: 4 });
+    dot(piece, x, y, r, FLAT.body, { stroke: FLAT.edge, 'stroke-width': Math.min(0.3, r * 0.1) });
     const turning = draw('g', {}, piece);
     let teeth = '';
     for (let a = 0; a < 360; a += 20) {
       const [dx, dy] = turned([0, 1], a);
       teeth += `M${x + dx * r * 0.82} ${y + dy * r * 0.82}L${x + dx * r} ${y + dy * r}`;
     }
-    line(turning, teeth, '#6f767d', r * 0.08);
-    dot(turning, x, y, r * 0.62, '#2b2f34');
+    line(turning, teeth, FLAT.edge, r * 0.08);
+    dot(turning, x, y, r * 0.62, FLAT.cap);
     line(turning, `M${x} ${y}v${-r * 0.92}`, '#f4f6f8', Math.max(0.3, r * 0.16), { 'stroke-linecap': 'round' });
     // The mark stands upright on the board, however the part lies.
     return angle => turning.setAttribute('transform', `rotate(${angle + part.angle} ${x} ${y})`);
   }
   // The shaft of an encoder: knurled, with a flat.
   const r = spot.r, piece = draw('g', { class: 'cap' }, g);
-  dot(piece, x + 0.5, y + 0.5, r, '#000', { opacity: 0.3 });
   const turning = draw('g', {}, piece);
-  dot(turning, x, y, r, '#aeb4b9');
+  dot(turning, x, y, r, FLAT.cap, rimmed(r));
   let teeth = '';
   for (let a = 0; a < 360; a += 15) {
     const [dx, dy] = turned([0, 1], a);
     teeth += `M${x + dx * r * 0.76} ${y + dy * r * 0.76}L${x + dx * r} ${y + dy * r}`;
   }
-  line(turning, teeth, '#5d646b', 0.28);
-  dot(turning, x, y, r * 0.74, '#d3d7da');
-  line(turning, `M${x - r * 0.5} ${y - r * 0.52}h${r}`, '#5d646b', 0.45);
-  dot(piece, x, y, r, `url(#dome${t.way})`);
+  line(turning, teeth, FLAT.edge, 0.2);
+  line(turning, `M${x} ${y - r * 0.3}v${-r * 0.5}`, '#fff', 0.5, { 'stroke-linecap': 'round' });
   return angle => turning.setAttribute('transform', `rotate(${angle + part.angle} ${x} ${y})`);
 }
 

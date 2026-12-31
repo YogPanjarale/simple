@@ -2,6 +2,12 @@
 // pointer or the focus is on. And the window that gives keys to functions.
 import { assigned, functionsOf, give, keyName, legend } from './keys.js';
 
+/** Four corners around a rectangle, as an outline. */
+export function corners(x, y, w, h) {
+  const a = Math.min(w, h) * 0.28, right = x + w, low = y + h;
+  return `M${x} ${y + a}V${y}H${x + a}M${right - a} ${y}H${right}V${y + a}M${right} ${low - a}V${low}H${right - a}M${x + a} ${low}H${x}V${low - a}`;
+}
+
 const HOW = [
   ['[role=slider]', 'Turn: click, then wheel or arrow keys'],
   ['.skin', 'Touch: click and hold'],
@@ -12,13 +18,23 @@ const HOW = [
 
 /** `list()` has the keys of the project, `partOf(element)` the name of a part in the drawing. */
 export function createPointing({ $, svg, list, partOf }) {
-  const card = $('pointing');
+  const card = $('pointing'), frame = $('corners'), path = frame.querySelector('path');
   let on = null;
+  /** The corners stay around the control while the drawing is moved or the control turns. */
+  function follow() {
+    if (!on?.isConnected) { if (on) show(null); return; }
+    const { left, top, width, height } = on.getBoundingClientRect(), d = corners(left - 4, top - 4, width + 8, height + 8);
+    if (path.getAttribute('d') !== d) path.setAttribute('d', d);
+    requestAnimationFrame(follow);
+  }
   function show(target) {
     const control = target?.closest?.('.control, .skin') ?? null;
     if (control === on) return;
+    const idle = !on;
     on = control;
     card.hidden = !control;
+    frame.toggleAttribute('hidden', !control);
+    if (control && idle) follow();
     if (!control) return;
     // The browser's own hint would cover this one.
     for (const title of control.querySelectorAll('title')) title.remove();

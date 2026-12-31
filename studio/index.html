@@ -128,6 +128,7 @@
     <div id="trouble" role="alert" hidden></div>
     <div id="d-pin" aria-hidden="true" hidden></div>
     <div id="pointing" aria-hidden="true" hidden></div>
+    <svg id="corners" aria-hidden="true" hidden><path/></svg>
     <div id="legend" role="group" aria-label="Keys" hidden><button type="button" title="Edit keys">Keys</button><div></div></div>
     <section id="table" aria-label="Circuit editor" hidden>
       <div class="bar" role="toolbar" aria-label="Drawing">
@@ -251,6 +252,7 @@
           <span id="walk"><button id="earlier" class="b" type="button" aria-label="Earlier">◂</button><button id="later" class="b" type="button" aria-label="Later">▸</button></span>
           <button id="reference" class="b" type="button" title="Store this run as the reference for comparison" disabled>Set reference</button>
           <button id="save-vcd" class="b" type="button">Export VCD</button>
+          <span class="pair">Buttons <div class="kinds" role="group" aria-label="Buttons as"><button type="button" class="b" data-inputs="blocks" title="Button presses as blocks">Blocks</button><button type="button" class="b" data-inputs="lines" title="Button presses as lines">Lines</button><button type="button" class="b" data-inputs="off" title="Hide button presses">Off</button></div></span>
         </div>
         <div class="feed" id="bus-form" hidden>
           <label>Protocol <select id="bus-kind"><option value="i2c">I2C</option><option value="spi">SPI</option><option value="serial">UART</option><option value="onewire">1-Wire</option><option value="can">CAN</option></select></label>
@@ -265,6 +267,7 @@
         </div>
         <div id="plot-box">
           <svg id="plot" tabindex="0" role="img" aria-label="Voltage vs. time"></svg>
+          <svg id="inputs" role="img" aria-label="Button presses vs. time" hidden></svg>
           <p id="reading" class="soft" role="status"></p>
           <p id="reference-says" class="soft" hidden></p>
         </div>
@@ -275,9 +278,13 @@
       </div>
     </section>
     <section id="p-play" class="pane" data-tab="play" aria-labelledby="t-play">
-      <p id="no-play" class="soft">No test script. Add <code>test.json</code> with stimuli and expected values.</p>
-      <div id="play-box" hidden>
+      <p id="no-play" class="soft">No test script. Add <code>test.json</code> with stimuli and expected values, or add a press.</p>
+      <div id="play-run" hidden>
         <div class="row"><button id="play" class="b" type="button">Run test</button> <b id="script-name"></b> <span id="play-text" role="status"></span></div>
+      </div>
+      <div id="press-tools" class="row" hidden><div class="kinds" role="group" aria-label="Buttons as"><button type="button" class="b" data-inputs="blocks" title="Button presses as blocks">Blocks</button><button type="button" class="b" data-inputs="lines" title="Button presses as lines">Lines</button></div><label>Button <select id="press-what"></select></label><button id="press-add" class="b" type="button">Add press</button><button id="press-gone" class="b" type="button" disabled>Delete press</button></div>
+      <svg id="times" role="group" aria-label="Test script vs. time"></svg>
+      <div id="play-box" hidden>
         <ol id="steps"></ol>
         <details id="coverage" hidden>
           <summary id="coverage-summary"></summary>

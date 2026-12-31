@@ -1,6 +1,9 @@
 // How boards and parts look, drawn by us from their datasheets and user guides. In an imported
 // project a CSS pixel is 1/96 inch; boards are described in millimetres.
 import { keypadKeys, knobAngle, litPath, slideEnds, pixelPlace, REMOTE_KEYS } from './wokwi.js';
+
+/** The colours of everything that a hand operates: case, outline, recess, cap, red cap. */
+export const FLAT = { body: '#2a2d31', edge: '#8b949e', well: '#14171a', cap: '#454d56', red: '#c9372f', rim: '#e3e7eb' };
 import { formatMilliamps, ledLight, rgbToRgba } from './view.js';
 
 export const draw = (tag, attributes, parent, text) => {
@@ -637,21 +640,17 @@ export const SHAPES = {
     draw('path', { d: shape, fill: 'url(#shadow)' }, g);
     draw('title', {}, g, `${part.id}: ${part.attrs.value ?? 1000} ohm`);
   },
+  // What a hand operates is flat, with one outline, on every board.
   button(part, g) {
     const [w, h] = part.size, r = h * 0.27, x = w / 2, y = h / 2, half = h / 2 - 1;
     for (const [px, py] of Object.values(part.pins)) draw('path', { class: 'leg wide', d: `M${px} ${py}H${px < x ? x - half : x + half}` }, g);
     draw('rect', { class: 'case', x: x - half, y: 1, width: 2 * half, height: 2 * half, rx: 2.5 }, g);
-    box(g, x - half + 2, 3, 2 * half - 4, 2 * half - 4, { rx: 1.5, fill: 'url(#metal)', stroke: '#7b8289', 'stroke-width': 0.4 });
-    for (const dx of [-1, 1]) for (const dy of [-1, 1]) draw('circle', { cx: x + dx * (half - 5), cy: y + dy * (half - 5), r: h * 0.045, fill: '#34393e' }, g);
-    draw('circle', { cx: x, cy: y, r: r + 2, fill: '#1a1d20' }, g);
-    const cap = draw('circle', { class: 'cap', cx: x, cy: y, r, fill: colour(part.attrs.color, LENS.red) }, g);
-    const gloss = draw('circle', { cx: x, cy: y, r, fill: 'url(#gloss)' }, g);
+    draw('circle', { cx: x, cy: y, r: r + 2, fill: FLAT.well }, g);
+    const cap = draw('circle', { class: 'cap rimmed', cx: x, cy: y, r, fill: colour(part.attrs.color, FLAT.red) }, g);
     if (part.attrs.key) draw('text', { class: 'key', x, y: y + 3.5, 'text-anchor': 'middle', transform: `rotate(${-part.rotate} ${x} ${y})` }, g, String(part.attrs.key).slice(0, 5).toUpperCase());
     return ({ state }) => {
       const now = state.closed === true;
       cap.setAttribute('r', now ? r * 0.86 : r);
-      gloss.setAttribute('r', now ? r * 0.86 : r);
-      gloss.setAttribute('opacity', now ? 0.5 : 1);
       g.classList.toggle('down', now);
       g.setAttribute('aria-pressed', now);
     };
@@ -661,19 +660,18 @@ export const SHAPES = {
       draw('path', { class: 'leg wide', d: `M${x} 56V69` }, g);
       draw('circle', { cx: x, cy: 60.5, r: 1, fill: '#4a5057' }, g);
     }
-    draw('path', { class: 'case', d: 'M24 44H52V57.5H24Z', fill: '#7b4a26' }, g);
-    draw('circle', { class: 'case metal', cx: 38, cy: 31, r: 29.5, stroke: '#757c83', 'stroke-width': 0.8 }, g);
-    draw('path', { d: 'M20.3 48.7A25 25 0 1 1 55.7 48.7', fill: 'none', stroke: '#4a5057', 'stroke-width': 1.3, 'stroke-dasharray': '1 4' }, g);
+    draw('path', { class: 'case', d: 'M22 44H54V57.5H22Z' }, g);
+    draw('circle', { class: 'case', cx: 38, cy: 31, r: 29.5 }, g);
+    draw('path', { d: 'M20.3 48.7A25 25 0 1 1 55.7 48.7', fill: 'none', stroke: FLAT.edge, 'stroke-width': 1.3, 'stroke-dasharray': '1 4' }, g);
     const knob = draw('g', {}, g), ribs = [];
     for (let i = 0; i < 36; i++) {
       const a = (i * Math.PI) / 18;
       ribs.push(`M${(38 + 17 * Math.sin(a)).toFixed(2)} ${(31 - 17 * Math.cos(a)).toFixed(2)}L${(38 + 20 * Math.sin(a)).toFixed(2)} ${(31 - 20 * Math.cos(a)).toFixed(2)}`);
     }
     draw('circle', { class: 'knob', cx: 38, cy: 31, r: 20 }, knob);
-    draw('path', { d: ribs.join(''), stroke: '#0b0d0f', 'stroke-width': 1 }, knob);
+    draw('path', { d: ribs.join(''), stroke: FLAT.edge, 'stroke-width': 0.8 }, knob);
     draw('path', { d: 'M38 27V12.5', stroke: '#fff', 'stroke-width': 2.6, 'stroke-linecap': 'round' }, knob);
-    draw('circle', { cx: 38, cy: 31, r: 13, fill: 'url(#round)' }, g);
-    Object.keys(part.pins).forEach((name, i) => draw('text', { class: 'pin dark', x: 29 + i * 10, y: 56.5, 'text-anchor': 'middle' }, g, name[0]));
+    Object.keys(part.pins).forEach((name, i) => draw('text', { class: 'pin', x: 29 + i * 10, y: 56.5, 'text-anchor': 'middle' }, g, name[0]));
     return ({ state }) => {
       knob.setAttribute('transform', `rotate(${knobAngle(state.at ?? 0).toFixed(1)} 38 31)`);
       g.setAttribute('aria-valuenow', Math.round((state.at ?? 0) * 100));
@@ -683,12 +681,11 @@ export const SHAPES = {
     const [w, h] = part.size, [left, right] = slideEnds(part), y = 53;
     for (const [x, py] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} ${py}H${x < w / 2 ? 24 : w - 24}` }, g);
     draw('rect', { class: 'case', x: 22, y: 30, width: w - 44, height: h - 60, rx: 3 }, g);
-    box(g, 24, 32, w - 48, h - 64, { rx: 2, fill: 'url(#metal)', stroke: '#7b8289', 'stroke-width': 0.5 });
     for (const x of [30, w - 30]) draw('circle', { cx: x, cy: y, r: 3, fill: '#4a5057' }, g);
-    box(g, left - 3, y - 3, right - left + 6, 6, { rx: 2, fill: '#101214' });
+    box(g, left - 3, y - 3, right - left + 6, 6, { rx: 2, fill: FLAT.well });
     for (const [name, [x, py]] of Object.entries(part.pins)) words(g, x < w / 2 ? 4 : w - 4, py - 4, name, 4.6, { class: 'pin dark', 'text-anchor': x < w / 2 ? 'start' : 'end' });
     const handle = draw('g', {}, g);
-    draw('rect', { class: 'cap', x: -7, y: y - 20, width: 14, height: 40, rx: 2, fill: 'url(#plastic)' }, handle);
+    draw('rect', { class: 'cap rimmed', x: -7, y: y - 20, width: 14, height: 40, rx: 2, fill: FLAT.cap }, handle);
     draw('path', { d: `M0 ${y - 16}V${y + 16}`, stroke: '#fff', 'stroke-width': 1.6 }, handle);
     const put = at => handle.setAttribute('transform', `translate(${(left + at * (right - left)).toFixed(1)} 0)`);
     put(Math.min(1, Math.max(0, (Number(part.attrs.value) || 0) / 1023)));
@@ -724,11 +721,9 @@ export const SHAPES = {
   slide(part, g) {
     for (const [x] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} 22V34` }, g);
     draw('rect', { class: 'case', x: 1, y: 6, width: 30, height: 18, rx: 1.5 }, g);
-    box(g, 1.6, 6.6, 28.8, 16.8, { rx: 1.2, fill: 'url(#metal)' });
-    for (const x of [3.6, 28.4]) draw('circle', { cx: x, cy: 15, r: 1.1, fill: '#4a5057' }, g);
-    box(g, 6, 11, 20, 8, { rx: 0.6, fill: '#101214' });
+    box(g, 6, 11, 20, 8, { rx: 0.6, fill: FLAT.well });
     const handle = draw('g', {}, g);
-    draw('rect', { class: 'cap', x: 6, y: 9.5, width: 9, height: 11, rx: 1, fill: 'url(#plastic)' }, handle);
+    draw('rect', { class: 'cap rimmed', x: 6, y: 9.5, width: 9, height: 11, rx: 1, fill: FLAT.cap }, handle);
     draw('path', { d: 'M8.5 11V19M10.5 11V19M12.5 11V19', stroke: '#747b82', 'stroke-width': 0.8 }, handle);
     const put = right => handle.setAttribute('transform', `translate(${right ? 11 : 0} 0)`);
     put(String(part.attrs.value) === '1');
@@ -999,12 +994,11 @@ export const SHAPES = {
   },
   joystick(part, g) {
     board(part, g, 'black', 104, 110);
-    draw('circle', { cx: 52, cy: 50, r: 42, fill: '#1b1e21', stroke: '#3a4046', 'stroke-width': 1.5 }, g);
-    draw('circle', { cx: 52, cy: 50, r: 34, fill: 'url(#round)' }, g);
+    draw('circle', { cx: 52, cy: 50, r: 42, fill: FLAT.body, stroke: FLAT.edge, 'stroke-width': 1.2 }, g);
+    draw('circle', { cx: 52, cy: 50, r: 34, fill: FLAT.well }, g);
     const stick = draw('g', { class: 'stick' }, g), cap = draw('g', {}, stick);
-    draw('circle', { class: 'cap', cx: 52, cy: 50, r: 24, fill: '#2b3036', stroke: '#50575e', 'stroke-width': 1 }, cap);
+    draw('circle', { class: 'cap rimmed', cx: 52, cy: 50, r: 24, fill: FLAT.cap }, cap);
     draw('circle', { cx: 52, cy: 50, r: 18, fill: 'none', stroke: '#50575e', 'stroke-width': 1.5, 'stroke-dasharray': '2 2' }, cap);
-    draw('circle', { cx: 52, cy: 50, r: 24, fill: 'url(#gloss)' }, cap);
     return Object.assign(({ piece }) => {
       const x = 1 - 2 * (piece('x').at ?? 0.5), y = 1 - 2 * (piece('y').at ?? 0.5), down = piece('button').closed === true;
       cap.setAttribute('transform', `translate(${(16 * x).toFixed(1)} ${(16 * y).toFixed(1)})`);
@@ -1014,9 +1008,9 @@ export const SHAPES = {
   },
   encoder(part, g) {
     board(part, g, 'black', 104, 72);
-    box(g, 30, 12, 48, 48, { rx: 3, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.8 });
+    box(g, 30, 12, 48, 48, { rx: 3, fill: FLAT.body, stroke: FLAT.edge, 'stroke-width': 1.2 });
     const knob = draw('g', {}, g), press = draw('g', {}, knob);
-    draw('circle', { class: 'cap', cx: 54, cy: 36, r: 17, fill: '#2b3036', stroke: '#0b0d0f' }, press);
+    draw('circle', { class: 'cap rimmed', cx: 54, cy: 36, r: 17, fill: FLAT.cap }, press);
     draw('path', { d: 'M54 31V21', stroke: '#fff', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, press);
     const arrow = (x, d, name, by) => {
       const key = draw('g', { class: 'pad-key' }, g);

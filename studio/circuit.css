@@ -46,8 +46,10 @@
 .bench .leg.wide { stroke-width: 3.4; stroke-linecap: butt; }
 .bench .case:not([fill]) { fill: #2a2e33; }
 .bench .case { stroke: #20262c; stroke-width: 1; }
+.bench .control .case:not([fill], .keyface) { fill: #2a2d31; stroke: #8b949e; stroke-width: 1.2; }
 .bench .knob { fill: #2c3136; stroke: #0b0d0f; stroke-width: 1; }
 .bench .cap { stroke: #15181c; stroke-width: .8; }
+.bench .cap.rimmed { stroke: rgb(227 231 235 / .75); stroke-width: 1.1; }
 .bench .glow { filter: blur(5px); pointer-events: none; }
 .bench .absent { opacity: .4; }
 .bench .blank { fill: #ece8dc; stroke: #6d6a62; stroke-dasharray: 4 3; }
@@ -73,8 +75,7 @@
 .bench .case.keyface.sign { fill: #5b6168; }
 .bench .control.down .case.keyface { fill: #15181c; transform: translateY(1px); }
 :is(#circuit, .picture).bench .legend { font-size: 18px; font-weight: 700; fill: #fff; pointer-events: none; }
-.bench .control:hover .case { stroke: #0b62c4; stroke-width: 1.8; }
-:is(#circuit, .picture).bench .control:focus-visible .case { stroke: #0b62c4; stroke-width: 3; }
+:is(#circuit, .picture).bench .control:focus-visible .case { stroke: #ffd83a; stroke-width: 2; }
 
 /* A KiCad board, in millimetres. */
 :is(#circuit, .picture).kicad { max-width: 100%; max-height: 80vh; }
@@ -97,8 +98,8 @@
 .kicad .area:hover { fill: rgb(242 217 138 / .2); stroke: #f2d98a; }
 .kicad .area.down { fill: rgb(111 180 255 / .45); stroke: #6fb4ff; }
 .kicad .outline { fill: transparent; stroke: transparent; stroke-width: .3; }
-.kicad .control:hover .outline, .kicad .control.hold.down .outline { stroke: #8fc7ff; }
-:is(#circuit, .picture).kicad .control:focus-visible .outline { stroke: #8fc7ff; stroke-width: .6; }
+.kicad .control.hold.down .outline { stroke: #8fc7ff; }
+:is(#circuit, .picture).kicad .control:focus-visible .outline { stroke: #ffd83a; stroke-width: .4; }
 .kicad .lit { fill: #beebff; pointer-events: none; }
 .kicad .shine { pointer-events: none; }
 .kicad .tinned { pointer-events: none; }
