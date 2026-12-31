@@ -89,6 +89,7 @@ h1 { margin: 0 10px 0 2px; font-size: 13px; letter-spacing: .06em; }
 #projects li:not(:has(.drawing)) { align-self: start; }
 #projects button:hover { border-color: var(--act); }
 #projects .drawing { display: block; align-self: stretch; height: 136px; padding: 8px; color-scheme: dark; background: var(--desk); border-bottom: 1px solid var(--line); pointer-events: none; }
+#projects img.picture { display: block; width: 100%; height: 100%; object-fit: contain; }
 #projects .picture.bench { display: block; width: 100%; height: 100%; background: none; }
 #projects .words { display: block; padding: 8px 12px 12px; }
 #projects b, #projects small, #projects .words span { display: block; }
@@ -306,12 +307,12 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple #openers { position: absolute; right: 16px; bottom: 18px; z-index: 3; display: flex; gap: 8px; }
 .simple #side { position: absolute; right: 16px; top: 14px; bottom: 74px; z-index: 6; width: 330px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; pointer-events: none; }
 .simple .pane { pointer-events: auto; background: var(--face); border: 1px solid var(--edge); border-radius: 2px; box-shadow: 0 2px 8px #0006; overflow: auto; }
-.simple #p-findings, .simple #p-sensors, .simple #p-serial, .simple #p-measure, .simple #p-program { display: none; }
+.simple #p-findings, .simple #p-sensors, .simple #p-power, .simple #p-serial, .simple #p-measure, .simple #p-program { display: none; }
 .simple.with-measure #p-measure { display: flex; flex-direction: column; position: absolute; left: 16px; right: 16px; bottom: 84px; z-index: 5; height: min(330px, 45%); }
 .simple.with-measure #circuit { height: calc(100% - 170px - min(330px, 45%)); }
 .simple.with-measure #side { bottom: calc(96px + min(330px, 45%)); }
 .simple.with-measure.with-serial #p-measure { right: 362px; }
-.simple.with-findings #p-findings, .simple.with-sensors #p-sensors { display: block; }
+.simple.with-findings #p-findings, .simple.with-sensors #p-sensors, .simple.with-power #p-power { display: block; }
 .simple.with-serial #p-serial { display: block; position: absolute; right: 16px; bottom: 68px; z-index: 7; width: 330px; max-height: 40%; }
 .simple.with-serial #serial { max-height: 220px; }
 #p-program { flex-direction: column; }
@@ -320,7 +321,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 .simple.with-program.with-serial #p-program { bottom: calc(40% + 78px); }
 .simple.with-program.with-serial #p-serial { width: 440px; }
 .simple.with-serial #side { bottom: calc(40% + 78px); }
-.simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit { width: calc(100% - 386px); }
+.simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-power #circuit, .simple.with-serial #circuit { width: calc(100% - 386px); }
 .simple.with-program #circuit { width: calc(100% - 496px); }
 .simple #suggest { position: absolute; left: 16px; bottom: 70px; z-index: 4; max-width: 330px; }
 @media (max-width: 1040px) and (min-width: 761px) { .simple #slow { display: none; } .advanced #hint { visibility: hidden; } }
@@ -420,8 +421,9 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #circuit .spot:hover { fill: var(--brass); }
 #circuit .aim { fill: none; stroke: var(--brass); stroke-width: 2; pointer-events: none; }
 #d-pin { position: fixed; z-index: 30; max-width: 280px; padding: 3px 7px; font-size: 12px; color: var(--ink); background: var(--face); border: 1px solid var(--line); pointer-events: none; }
-#d-pin b, #d-pin span { display: block; }
-#d-pin span { color: var(--soft); }
+#pointing { position: fixed; z-index: 30; max-width: 300px; padding: 5px 9px; font-size: 12.5px; color: var(--ink); background: var(--face); border: 1px solid var(--focus); pointer-events: none; }
+:is(#d-pin, #pointing) :is(b, span) { display: block; }
+:is(#d-pin, #pointing) span { color: var(--soft); }
 #circuit .rubber { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
 #circuit .rubber.edge { stroke: var(--brass); stroke-width: 5; opacity: .75; }
 #circuit .target { fill: none; stroke: var(--brass); stroke-width: 2.4; pointer-events: none; }
@@ -611,7 +613,7 @@ body.simple:not(.drawing) #count:not([hidden]) ~ #switch { margin-left: 8px; }
   .simple #side { left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; max-height: 52%; }
   .simple.with-serial #p-serial { left: 8px; right: 8px; bottom: 60px; width: auto; max-height: 52%; }
   .simple.with-program #p-program { left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; height: 52%; }
-  .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-serial #circuit, .simple.with-program #circuit { width: calc(100% - 16px); height: calc(48% - 84px); }
+  .simple.with-findings #circuit, .simple.with-sensors #circuit, .simple.with-power #circuit, .simple.with-serial #circuit, .simple.with-program #circuit { width: calc(100% - 16px); height: calc(48% - 84px); }
   #report-page { padding: 18px 16px 24px; }
   .drawing, .drawing.as-text { --left: 0px; --right: 0px; }
   #d-keys { display: none; }
@@ -704,3 +706,34 @@ body.simple:not(.drawing) #count:not([hidden]) ~ #switch { margin-left: 8px; }
   #tour .x { order: 1; width: 44px; height: 44px; min-width: 44px; }
   #tour-text { order: 2; flex-basis: 100%; }
 }
+
+/* The keys of the project, and what can be clicked */
+#legend { pointer-events: none; position: absolute; right: 10px; bottom: 10px; max-width: min(420px, 60%); padding: 5px 9px; font-size: 12px; color: var(--soft); background: color-mix(in srgb, var(--face) 88%, transparent); border: 1px solid var(--line); }
+#legend > button { pointer-events: auto; padding: 0; font: 700 11px var(--mono); color: var(--ink); background: none; border: 0; cursor: pointer; }
+#legend > button:hover { color: var(--act); text-decoration: underline; }
+#legend > div { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 4px; }
+#legend kbd { display: inline-block; min-width: 18px; margin: 0 1px; padding: 1px 5px; font: 12px var(--mono); text-align: center; color: var(--ink); background: var(--bg); border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 3px; }
+#legend .down { color: var(--ink); }
+#legend .down kbd { border-color: var(--focus); }
+#keys-box .scroll { max-height: 55vh; overflow: auto; }
+#keys-box :is(th, td) { padding: 3px 14px 3px 0; text-align: left; font-weight: 400; }
+#keys-box td .b { margin-right: 5px; }
+@media (max-width: 700px) { #legend { display: none; } }
+.simple #legend { bottom: 62px; right: 16px; }
+
+/* The supplies */
+.supply { --volts: #ffd83a; --amps: #ff7a62; padding: 8px 12px 10px; }
+.supply + .supply { border-top: 1px solid var(--line); }
+.supply .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.supply .meter { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; background: #0b0d10; border: 1px solid var(--edge); border-bottom: 0; }
+.supply .meter span { padding: 4px 10px; font: 13px var(--mono); color: var(--volts); text-align: right; }
+.supply .meter span + span { color: var(--amps); border-left: 1px solid #2a3036; }
+.supply .meter output { margin-right: 7px; font-size: 22px; font-variant-numeric: tabular-nums; }
+.supply canvas { display: block; width: 100%; height: 90px; font-family: var(--mono); color: #a6afb9; background: #0b0d10; border: 1px solid #2a3036; outline: 1px solid var(--edge); outline-offset: -1px; }
+.supply .set { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 12px; }
+.supply .set input { width: 62px; margin: 0 3px 0 5px; }
+.supply .set label { white-space: nowrap; }
+.supply.off :is(canvas, .meter, .set label) { display: none; }
+.supply .out[aria-pressed=true] { border-color: #2f9e5f; }
+.supply .mode { margin-left: auto; font-size: 12px; font-weight: 700; }
+.supply .mode.limit { color: var(--bad); }

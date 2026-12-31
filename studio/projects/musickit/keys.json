@@ -1,0 +1,14 @@
+[
+  {"keys": ["1"], "part": "J5", "do": "touch", "value": "S1", "label": "pad S1", "group": "touch pads"},
+  {"keys": ["2"], "part": "J5", "do": "touch", "value": "S2", "label": "pad S2", "group": "touch pads"},
+  {"keys": ["3"], "part": "J5", "do": "touch", "value": "S3", "label": "pad S3", "group": "touch pads"},
+  {"keys": ["4"], "part": "J5", "do": "touch", "value": "S4", "label": "pad S4", "group": "touch pads"},
+  {"keys": ["5"], "part": "J5", "do": "touch", "value": "S5", "label": "pad S5", "group": "touch pads"},
+  {"keys": ["6"], "part": "J5", "do": "touch", "value": "S6", "label": "pad S6", "group": "touch pads"},
+  {"keys": ["7"], "part": "J5", "do": "touch", "value": "S7", "label": "pad S7", "group": "touch pads"},
+  {"keys": ["ArrowLeft"], "part": "ENC1", "do": "turn", "value": -1, "label": "knob left", "group": "knob"},
+  {"keys": ["ArrowRight"], "part": "ENC1", "do": "turn", "value": 1, "label": "knob right", "group": "knob"},
+  {"keys": ["Enter"], "part": "ENC1", "do": "press", "label": "knob press"},
+  {"keys": ["Z"], "part": "BT1", "do": "press", "label": "BT1"},
+  {"keys": ["X"], "part": "BT2", "do": "press", "label": "BT2"}
+]

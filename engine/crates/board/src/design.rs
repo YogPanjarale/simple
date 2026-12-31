@@ -409,6 +409,31 @@ impl Design {
         Ok(())
     }
 
+    /// Clips a supply to a net and to the ground of its board. It is a part like any other.
+    pub fn clip_supply(&mut self, id: &str, net: &str) -> Result<(), String> {
+        if self.part(id).is_some() {
+            return Err(format!("supply {id}: the board has a part with this name"));
+        }
+        let plus = self.find(net).ok_or_else(|| format!("no supply net called {net:?}"))?;
+        let ground = self.ground_of(&self.nodes[plus].name).or_else(|| self.ground());
+        let minus = ground.ok_or("the board has no ground net (no net name contains GND)")?;
+        let pin = |number: &str, function: &str, node| Pin {
+            number: number.into(),
+            function: function.into(),
+            given: function.into(),
+            node,
+        };
+        self.parts.push(Part {
+            id: id.into(),
+            pins: vec![pin("1", "+", plus), pin("2", "-", minus)],
+            ..Part::default()
+        });
+        if let Some(layout) = &mut self.copper {
+            layout.part_pads.push(Vec::new());
+        }
+        Ok(())
+    }
+
     fn node(&mut self, name: &str) -> NodeId {
         if let Some(node) = self.nodes.iter().position(|node| !name.is_empty() && node.name == name) {
             return node;

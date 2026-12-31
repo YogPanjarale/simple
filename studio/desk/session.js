@@ -9,9 +9,11 @@ import { withBoardValue, withDiagramValue } from './findings.js';
 import { missing } from '../projects.js';
 import { lacksProgram, variantFiles, withProgram } from '../variants.js';
 import { supplyOf, withSupply } from '../pcb.js';
+import { withSettings, withSupplyAt, withSupplyIn } from './power.js';
 import { applySnapshot, createView } from '../view.js';
 import { boardsOf, cardFiles, clockStarts, needsRom, pickBoard, pickFiles, programStem, programs as programsOf, scriptFiles } from '../wokwi.js';
 import { SPICE, modelNames } from './spice.js';
+import { readKeys, withKeys, withoutKeys } from './keys.js';
 
 /** What an own project is called: its board file, or the folder of its diagram. */
 export function titleOf(files, ending, other) {
@@ -46,7 +48,7 @@ function withCircuitValue(files, circuit, id, value) {
 export function createSession(worker, on, fetchFile = load) {
   const now = {
     view: createView(), describe: { parts: [] }, project: null, diagram: null, circuit: null, rom: null, python: null, program: null, given: [],
-    opening: false, open: false, running: false, problem: '', fatal: false, acted: 0,
+    opening: false, open: false, running: false, problem: '', fatal: false, acted: 0, keys: { list: [], problem: '' },
   };
   let loaded = null, next = '';
   /** The running board has another program than the one it was opened with. */
@@ -109,6 +111,8 @@ export function createSession(worker, on, fetchFile = load) {
       // Files that were given have the changes of a variant in them already.
       if (!project.given) files = variantFiles(project, files);
       whole = files;
+      now.keys = readKeys(files);
+      files = withoutKeys(files);
       // The example stays open and waits for the program, which the person adds.
       if (lacksProgram(project, files)) {
         now.given = files;
@@ -229,6 +233,22 @@ export function createSession(worker, on, fetchFile = load) {
     engine.command(now.diagram ? now.describe.imported.names[id] : id, action, value);
   }
 
+  /** Other files for the open project, while the board goes on. */
+  function keep(files) {
+    const { project } = now;
+    whole = files;
+    now.given = whole;
+    now.project = { ...project, given: whole };
+    if (loaded === project) loaded = now.project;
+  }
+
+  function withFeed(id, what) {
+    if (!now.diagram) return withSettings(whole, settings => withSupplyAt(Object.keys(settings).length ? settings : now.describe.pcb?.settings ?? {}, id, what));
+    if (now.circuit) return whole.map(file => (file.name.toLowerCase().endsWith(ENDING) ? { ...file, bytes: circuitFile(withSupplyIn(now.circuit, id, what)).bytes } : file));
+    const change = file => new TextEncoder().encode(JSON.stringify(withSupplyIn(JSON.parse(new TextDecoder().decode(file.bytes)), id, what), null, 2));
+    return whole.map(file => (file.name.split('/').pop() === 'diagram.json' ? { ...file, bytes: change(file) } : file));
+  }
+
   function restart(play = false) {
     if (!loaded) return;
     if (updated) return choose(loaded, play ? 'play' : '');
@@ -240,6 +260,20 @@ export function createSession(worker, on, fetchFile = load) {
   }
 
   return {
+    /** Other keys for this project. The board goes on; the project keeps them, for export too. */
+    setKeys(list) {
+      if (!now.project) return;
+      keep(withKeys(whole, list));
+      now.keys = readKeys(whole);
+    },
+    /** The settings of a supply `{ type, volts, amps }`: kept with the project, or with `swap` another one from the start. */
+    feed(id, what, swap = false) {
+      if (!now.open) return;
+      const given = withFeed(id, what);
+      if (!swap) { keep(given); updated = true; return; }
+      now.given = given;
+      return choose({ ...now.project, given }, now.running ? 'run' : '');
+    },
     now, choose, takeFiles, addModels, addProgram, update, again, act, restart,
     /** The names of models that the files of this project hold. */
     models: () => modelNames(whole),

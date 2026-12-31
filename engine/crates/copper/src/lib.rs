@@ -17,7 +17,9 @@ mod copper;
 mod expression;
 mod shape;
 
-pub use board::{layer_name, Area, Board, Drawing, Fill, Footprint, Pad, Track, Via, COPPER_RESISTIVITY, LAYER_COUNT};
+pub use board::{
+    layer_name, Area, Board, Drawing, Fill, Footprint, Pad, Text, Track, Via, COPPER_RESISTIVITY, LAYER_COUNT,
+};
 pub use copper::{Copper, Item, Joined, Short};
 pub use expression::Error;
 pub use shape::{Point, Shape};

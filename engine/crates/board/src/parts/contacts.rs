@@ -158,6 +158,10 @@ impl Device for TouchPads {
 
     fn state(&self, _seen: &Seen) -> Value {
         let touched = self.pads.iter().filter(|pad| pad.touched);
-        json!({ "kind": "touchpads", "touched": touched.map(|pad| &pad.names[1]).collect::<Vec<_>>() })
+        json!({
+            "kind": "touchpads",
+            "pads": self.pads.iter().map(|pad| &pad.names[1]).collect::<Vec<_>>(),
+            "touched": touched.map(|pad| &pad.names[1]).collect::<Vec<_>>(),
+        })
     }
 }

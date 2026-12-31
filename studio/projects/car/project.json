@@ -6,7 +6,7 @@
     { "id": "W2", "from": "brake.J2", "to": "dash.J1", "length": 1.5, "awg": 18 }
   ],
   "parts": {
-    "engine.J1": { "kind": "source", "v": 12.6, "r": 0.02, "pins": { "1": "+", "2": "-" } },
+    "engine.J1": { "kind": "source", "type": "bench", "v": 12.6, "limit": 5, "r": 0.02, "pins": { "1": "+", "2": "-" } },
     "engine.J6": { "kind": "terminal", "pins": { "1": "RXD", "2": "GND" } },
     "brake.J6": { "kind": "terminal", "pins": { "1": "RXD", "2": "GND" } },
     "engine.J4": { "kind": "pot", "value": "10k", "at": 0.1, "pins": { "1": 3, "2": 2, "3": 1 } },

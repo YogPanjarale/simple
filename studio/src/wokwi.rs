@@ -150,12 +150,13 @@ impl Names {
         let Some(coverage) = result.get_mut("coverage").and_then(Value::as_object_mut) else {
             return;
         };
+        let own = |part: &str| self.to_diagram.get(part).filter(|id| !id.ends_with(":supply"));
         for list in coverage.values_mut() {
             match list {
                 Value::Array(parts) => {
                     *parts = parts
                         .iter()
-                        .filter_map(|part| self.to_diagram.get(part.as_str()?))
+                        .filter_map(|part| own(part.as_str()?))
                         .map(|id| json!(id))
                         .collect();
                 }
@@ -163,7 +164,7 @@ impl Names {
                     *parts = std::mem::take(parts)
                         .into_iter()
                         .filter_map(|(part, nets)| {
-                            Some((self.to_diagram.get(&part)?.clone(), nets))
+                            Some((own(&part)?.clone(), nets))
                         })
                         .collect();
                 }

@@ -39,10 +39,24 @@
   <ul>
     <li><b class="ui">Run</b> starts or pauses, <b class="ui">Reset</b> returns to t = 0.</li>
     <li>Operate buttons and potentiometers on the canvas. <b class="ui">Stimuli</b> sets sensor values.</li>
+    <li>Pointing at a control shows what it does and its keys. The keys of the project are listed at the bottom right of the canvas; Simulate, <b class="ui">Keys...</b> assigns them.</li>
+    <li>A speaker is heard in whole pieces when the simulation is slower than real time: the sound is right, but late.</li>
     <li><b class="ui">Console</b> shows UART and USB output and sends lines to the firmware.</li>
     <li>View, <b class="ui">Simple</b>: canvas only. <b class="ui">Advanced</b>: all panels docked.</li>
     <li><b class="ui">Report</b> lists violations, checked limits and what was not checked, with PDF export.</li>
   </ul>
+
+  <h3 id="power-help">Power supplies</h3>
+  <p><b class="ui">Power</b> shows voltage and current of every supply with their curves, and connects or disconnects it.</p>
+  <div class="scroll"><table>
+    <tr><th>Type</th><th>Current limit</th></tr>
+    <tr><td>Bench supply</td><td>1 A, voltage and limit adjustable</td></tr>
+    <tr><td>USB port, laptop</td><td>0.5 A, adjustable</td></tr>
+    <tr><td>USB supply</td><td>none</td></tr>
+    <tr><td>Power adapter</td><td>5 A, adjustable</td></tr>
+    <tr><td>Battery</td><td>none; voltage follows the charge</td></tr>
+  </table></div>
+  <p>CV: constant voltage. CC: the load is at the current limit and the voltage drops.</p>
 
   <h2 id="edit">Circuit editor</h2>
   <p>File, <b class="ui">New circuit</b> or <b class="ui">Edit circuit</b>.</p>
@@ -183,7 +197,8 @@ wires
     <tr><th>Key</th><th>Command</th></tr>
     <tr><td><kbd>+</kbd> <kbd>-</kbd></td><td>Zoom</td></tr>
     <tr><td><kbd>F</kbd> or <kbd>0</kbd></td><td>Fit</td></tr>
-    <tr><td>Arrow keys</td><td>Pan; in the editor, move the selection</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Run, pause</td></tr>
+    <tr><td>Arrow keys</td><td>Pan, unless the project uses them; in the editor, move the selection</td></tr>
     <tr><td><kbd>I</kbd></td><td>Editor: library</td></tr>
     <tr><td><kbd>E</kbd></td><td>Editor: code</td></tr>
     <tr><td><kbd>R</kbd>, <kbd>Shift</kbd>+<kbd>R</kbd></td><td>Editor: rotate, rotate back</td></tr>

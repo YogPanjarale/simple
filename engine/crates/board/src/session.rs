@@ -65,6 +65,23 @@ impl Sidecar {
         for power in value["power"].as_array().into_iter().flatten() {
             let net = power["net"].as_str().ok_or("project file: a supply needs a net")?;
             let volts = power["volts"].as_f64().ok_or("project file: a supply needs volts")?;
+            if let Some(model) = power["type"].as_str() {
+                let id = match power["id"].as_str() {
+                    Some(id) => id.to_string(),
+                    None => format!("PS{}", side.clipped.len() + 1),
+                };
+                let settings = side.parts.entry(id.clone()).or_default();
+                settings.insert("kind".into(), "source".into());
+                settings.insert("type".into(), model.into());
+                settings.insert("v".into(), volts.to_string());
+                for (key, name) in [("amps", "limit"), ("ohms", "r")] {
+                    if let Some(number) = power[key].as_f64() {
+                        settings.insert(name.into(), number.to_string());
+                    }
+                }
+                side.clipped.push((id, net.into()));
+                continue;
+            }
             let ohms = power["ohms"].as_f64().or_else(|| power["ohm"].as_f64()).unwrap_or(0.01);
             let amps = power["amps"].as_f64().unwrap_or(0.0);
             side.power.push((net.into(), volts, ohms, amps));
@@ -129,7 +146,7 @@ impl Session {
             }
             Ok(design)
         };
-        let design = if !configuration["boards"].is_null() {
+        let mut design = if !configuration["boards"].is_null() {
             let named = |name: &str, faults: &[Value]| {
                 let file = files
                     .iter()
@@ -145,6 +162,9 @@ impl Session {
                 None => return Err("no board text or copper file".into()),
             }
         };
+        for (id, net) in &side.clipped {
+            design.clip_supply(id, net)?;
+        }
         let mut session = Session::new(design, &side, registry)?;
         session.board.notes.splice(0..0, notes);
         Ok(session)

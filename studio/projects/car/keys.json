@@ -1,0 +1,6 @@
+[
+  {"keys": ["ArrowDown", "S"], "part": "engine.J4", "do": "turn", "step": -0.05, "label": "less throttle", "group": "throttle"},
+  {"keys": ["ArrowUp", "W"], "part": "engine.J4", "do": "turn", "step": 0.05, "label": "more throttle", "group": "throttle"},
+  {"keys": ["ArrowLeft", "A"], "part": "brake.J4", "do": "turn", "step": -0.05, "label": "less brake", "group": "brake"},
+  {"keys": ["ArrowRight", "D"], "part": "brake.J4", "do": "turn", "step": 0.05, "label": "more brake", "group": "brake"}
+]

@@ -30,6 +30,9 @@ import { createSchematic } from './schemaview.js';
 import { fileName, kicadSchematic } from './kicadsch.js';
 import { boardOfName, chooseBoard } from './boardtabs.js';
 import { unzip } from './unzip.js';
+import { createPlayer } from './keys.js';
+import { createKeyWindow, createLegend, createPointing } from './pointing.js';
+import { createPower } from './power.js';
 import { createSettings } from './settings.js';
 import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
@@ -48,8 +51,10 @@ const body = document.body, svg = $('circuit'), phone = matchMedia('(max-width: 
 
 /** Shows the states of the parts in the drawing on screen. */
 let update = () => {};
-/** The keys of the keyboard that press a part of the diagram. */
-let keys = new Map();
+/** The keys of the keyboard that operate parts: those of the project, and those in the diagram. */
+let keys = [];
+/** The keys that a diagram gives to its buttons. */
+let bound = new Map();
 let back = false, factor = 1, suggested = false, boardName = '';
 /** Pictures of the displays, for when the board is turned over. */
 let pictures = new Map();
@@ -61,6 +66,7 @@ const left = new WeakSet();
 const sound = createSound(() => new AudioContext({ sampleRate: 48000 }));
 const session = createSession(new Worker('worker.js', { type: 'module' }), { cleared, drawing, opened, shown, changed });
 const { now, act } = session;
+const power = createPower({ box: $('power'), make, send: act, keep: (id, what) => session.feed(id, what), swap: (id, what) => session.feed(id, what, true) });
 const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => (boards.base ? boards.base.w / (phone.matches ? 16 : 34) / 20 : 1), count: () => findings.size });
 
 /* What is open */
@@ -71,7 +77,8 @@ function cleared() {
   lastPlay = null;
   for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
   for (const id of ['findings', 'notes', 'parts', 'names', 'sensors', 'displays', 'serial', 'steps']) $(id).replaceChildren();
-  for (const id of ['draw', 'code', 'schema', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'boards', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
+  power.clear();
+  for (const id of ['draw', 'code', 'schema', 'sound', 'p-sensors', 'open-sensors', 'p-power', 'open-power', 'p-displays', 'boards', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
   for (const id of ['no-serial', 'no-play', 'no-notes', 'no-findings']) $(id).hidden = false;
   if (!now.diagram) blank();
   update = () => {};
@@ -80,20 +87,25 @@ function cleared() {
   for (const id of ['t-simulated', 't-speed']) $(id).textContent = '-';
   say('lost', '');
   shut('sensors');
+  shut('power');
   measure.cleared();
+  player.stop();
+  bound = new Map();
+  showKeys();
+  pointing.hide();
 }
 
 function blank() {
   svg.replaceChildren();
   svg.classList.remove('bench', 'kicad');
-  keys = new Map();
+  keys = [];
 }
 
 function drawing() {
   blank();
   svg.classList.add('bench');
   const bench = drawBench(svg, now.diagram, act);
-  keys = bench.keys;
+  bound = bench.keys;
   whole();
   $('sensors').replaceChildren();
   const sliders = bench.sliders.map(slider => ({ slider, ...addSlider($('sensors'), slider, act) }));
@@ -127,7 +139,8 @@ function board() {
 /** The engine says in each part's state what can be set on it. */
 let sliders = () => {};
 function controls() {
-  const made = controlsOf(now.view.parts).map(control => ({ ...control, ...addSlider($('sensors'), control, act) }));
+  // Those of a supply are in its own panel.
+  const made = controlsOf(now.view.parts).filter(({ id }) => !now.view.parts[id].type || now.view.parts[id].kind !== 'source').map(control => ({ ...control, ...addSlider($('sensors'), control, act) }));
   $('p-sensors').hidden = $('open-sensors').hidden = !made.length;
   sliders = () => made.forEach(({ id, do: action, show }) => show(now.view.parts[id]?.controls?.find(control => control.do === action)?.value));
 }
@@ -184,6 +197,8 @@ function opened() {
       advice: choices && !choices.length ? 'No supported part has the same pins.' : 'Substitute an equivalent supported part.',
     });
   }
+  useKeys();
+  $('p-power').hidden = $('open-power').hidden = !power.opened(view.parts, describe.imported?.names);
   table();
   measure.opened(given(), now.circuit?.tools);
   start.opened(project);
@@ -488,6 +503,7 @@ function shown({ snapshot, screens, sounds, pace }, waiting) {
     pictures.set(screen.part, screen);
   }
   update(screens);
+  power.show(now.view.parts, now.view.t);
   for (const [name, { cell }] of rows) {
     const words = doing(now.view.parts[name]);
     if (words && cell.textContent !== words) cell.textContent = words;
@@ -917,7 +933,7 @@ $('python').addEventListener('keydown', event => {
 });
 $('python-run').addEventListener('click', () => { edited = false; say('python-says', 'Ctrl+Enter: run'); sound.allow(); session.write($('python').value); });
 
-const openers = { program: $('open-program'), findings: $('count'), sensors: $('open-sensors'), measure: $('open-measure'), serial: $('open-serial') };
+const openers = { program: $('open-program'), findings: $('count'), sensors: $('open-sensors'), power: $('open-power'), measure: $('open-measure'), serial: $('open-serial') };
 function card(name, open) {
   body.classList.toggle(`with-${name}`, open);
   openers[name].setAttribute('aria-expanded', open);
@@ -933,7 +949,7 @@ for (const [name, button] of Object.entries(openers)) {
     // On a phone there is room for one.
     if (open && phone.matches) Object.keys(openers).forEach(shut);
     // The program takes the place of the lists beside the circuit.
-    if (open) for (const other of name === 'program' ? ['findings', 'sensors'] : ['findings', 'sensors'].includes(name) ? ['program'] : []) shut(other);
+    if (open) for (const other of name === 'program' ? ['findings', 'sensors', 'power'] : ['findings', 'sensors', 'power'].includes(name) ? ['program'] : []) shut(other);
     card(name, open);
     // What the program says stands below it.
     if (name === 'program' && !phone.matches) card('serial', open);
@@ -983,6 +999,9 @@ $('sound').addEventListener('click', () => {
   const on = $('sound').textContent === 'Sound off';
   $('sound').textContent = on ? 'Sound on' : 'Sound off';
   sound.mute(!on);
+});
+$('bare').addEventListener('click', () => {
+  $('bare').textContent = svg.classList.toggle('bare') ? 'Show parts' : 'Hide parts';
 });
 $('turn').addEventListener('click', () => {
   if (!now.describe.pcb) return;
@@ -1149,30 +1168,60 @@ addEventListener('drop', async event => {
   }
 });
 
-/** Keys that the diagram gives to its buttons work anywhere on the page. */
-const down = new Set();
+/** The state of a part under the name that the person gave it. */
+const stateOf = id => now.view.parts[now.diagram ? now.describe.imported?.names[id] : id];
+const player = createPlayer(act, stateOf);
+const corner = createLegend($('legend'), make);
+const pointing = createPointing({ $, svg, list: () => keys, partOf: element => element.closest('[data-part]')?.dataset.part ?? '' });
+const RUN = { name: 'run, pause', keys: [['Space']] };
+
+/** Takes over the keys of the open project. */
+function useKeys() {
+  const { list, problem } = now.keys, own = new Set(list.map(({ part }) => part));
+  if (problem) note(problem);
+  keys = [...list, ...[...bound].filter(([, id]) => !own.has(id)).map(([key, id]) => ({ keys: [key.toUpperCase()], part: id, do: 'press', label: id }))];
+  showKeys();
+}
+function showKeys() { corner.show(now.open && !draw.active() ? keys : [], now.open && !draw.active() && keys.length ? [RUN] : []); }
+
+const openKeys = createKeyWindow({
+  $, make, list: () => keys,
+  states: () => Object.fromEntries([...given()].map(([engine, mine]) => [mine, now.view.parts[engine]])),
+  save(list) { player.stop(); session.setKeys(list); keys = now.keys.list; showKeys(); },
+});
+$('open-keys').addEventListener('click', openKeys);
+$('legend').querySelector('button').addEventListener('click', openKeys);
+
+/** The key that each place of the keyboard gave when it went down: Shift may be up before it. */
+const down = new Map();
 const typing = target => target.closest?.('input, textarea, select, [contenteditable]');
 addEventListener('keydown', event => {
-  const id = keys.get(event.key.toLowerCase());
-  if (!id || event.repeat || event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
+  if (!now.open || event.ctrlKey || event.metaKey || event.altKey || draw.active() || document.querySelector('dialog[open]') || typing(event.target)) return;
+  // Whoever goes through the page with the keyboard operates what has the focus.
+  if (/^(Enter| |Arrow.*)$/.test(event.key) && event.target.matches?.(':focus-visible') && event.target !== body && event.target !== svg) return;
+  if (!player.press(keys, event.key, event.repeat)) {
+    if (event.key !== ' ' || event.repeat || $('go').disabled) return;
+    $('go').click();
+  }
+  down.set(event.code, event.key);
+  corner.mark(player.held());
   event.preventDefault();
-  down.add(id);
-  act(id, 'press');
-});
+  event.stopPropagation();
+}, true);
 addEventListener('keyup', event => {
-  const id = keys.get(event.key.toLowerCase());
-  if (down.delete(id)) act(id, 'release');
-});
-addEventListener('blur', () => {
-  for (const id of down) act(id, 'release');
-  down.clear();
-});
+  if (!down.has(event.code)) return;
+  player.release(down.get(event.code));
+  down.delete(event.code);
+  corner.mark(player.held());
+  event.preventDefault();
+}, true);
+addEventListener('blur', () => { player.stop(); down.clear(); corner.mark(player.held()); });
 
 createMenuBar({
   $, menu,
   tool(name, kit) {
     if (kit) document.querySelector(`[data-kit=${kit}]`).click();
-    if (body.classList.contains('advanced')) { if (name !== 'sensors' || phone.matches) tab(name === 'sensors' ? 'parts' : name); }
+    if (body.classList.contains('advanced')) { const beside = name === 'sensors' || name === 'power'; if (!beside || phone.matches) tab(beside ? 'parts' : name); }
     else if (!body.classList.contains(`with-${name}`)) openers[name].click();
   },
   tab,

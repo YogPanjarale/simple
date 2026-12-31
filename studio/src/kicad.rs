@@ -74,7 +74,9 @@ pub fn complete(session: &Session, files: &mut Files) -> Result<bool, String> {
         if let Some(cell) = cell {
             settings["parts"][cell] = json!({ "kind": "battery" });
         } else if let Some((net, volts)) = rail(&nets(session, "")) {
-            settings["power"] = json!([{ "net": net, "volts": volts }]);
+            let usb = net.to_uppercase().contains("BUS") || net.to_uppercase().contains("USB");
+            let kind = if usb { "laptop" } else { "bench" };
+            settings["power"] = json!([{ "net": net, "volts": volts, "type": kind }]);
         }
     }
     if settings == before {
@@ -225,6 +227,9 @@ pub fn look(name: &str, board: &Board, session: &Session, files: &Files) -> Valu
                 value["net"] = json!(net(&board.nets[pad.net]));
                 value["front"] = json!(area.layers & 1 != 0);
                 value["back"] = json!(area.layers & 1 << BACK != 0);
+                if let Some((width, height)) = pad.drill {
+                    value["hole"] = json!(mm(width.min(height)));
+                }
                 pads.push(value);
             }
         }
@@ -236,6 +241,10 @@ pub fn look(name: &str, board: &Board, session: &Session, files: &Files) -> Valu
             "value": footprint.value(),
             "footprint": footprint.name,
             "back": footprint.back,
+            "at": [mm(footprint.position.x), mm(footprint.position.y)],
+            "angle": footprint.angle,
+            // Its name stands on the silkscreen.
+            "named": board.texts.iter().any(|text| text.names == Some(index)),
             "box": edge.value(),
             "pads": pads,
         }));
@@ -251,13 +260,25 @@ pub fn look(name: &str, board: &Board, session: &Session, files: &Files) -> Valu
         let (width, height) = pad.drill?;
         Some((pad.position, width.min(height)))
     });
-    let holes = holes.chain(board.vias.iter().map(|via| (via.position, via.drill)));
+    let round = |(at, size): (copper::Point, i64)| json!([mm(at.x), mm(at.y), mm(size)]);
+    // Copper drawn with a net, such as the plates that a finger touches.
+    let areas = board.drawings.iter().filter(|drawing| drawing.net != 0);
+    let areas = areas
+        .filter(|drawing| drawing.copper.shape.outline().2)
+        .map(|drawing| {
+            let mut value = path(&drawing.copper.shape);
+            value["net"] = json!(net(&board.nets[drawing.net]));
+            value["back"] = json!(drawing.copper.layers & 1 << BACK != 0);
+            value
+        });
     json!({
         "box": edge.value(),
         "edges": board.edges.iter().map(|shape| path(shape)["d"].clone()).collect::<Vec<_>>(),
         "front": layer(board, 0),
         "back": layer(board, BACK),
-        "holes": holes.map(|(at, size)| json!([mm(at.x), mm(at.y), mm(size)])).collect::<Vec<_>>(),
+        "holes": holes.map(round).collect::<Vec<_>>(),
+        "vias": board.vias.iter().map(|via| round((via.position, via.drill))).collect::<Vec<_>>(),
+        "areas": areas.collect::<Vec<_>>(),
         "parts": parts,
         "nets": nets(session, &prefix),
         "chips": chips(session).into_iter().filter(|chip| chip.starts_with(&prefix)).collect::<Vec<_>>(),
@@ -295,7 +316,36 @@ fn layer(board: &Board, layer: u8) -> Value {
         draw(&mut text, &area.shape);
         *entry = json!(text);
     }
-    json!({ "fills": fills, "lines": widths })
+    json!({ "fills": fills, "lines": widths, "silk": silk(board, layer == BACK) })
+}
+
+fn silk(board: &Board, back: bool) -> Value {
+    let mut fills = String::new();
+    let mut widths = std::collections::BTreeMap::<String, String>::new();
+    for (_, shape) in board.silk.iter().filter(|drawn| drawn.0 == back) {
+        let (_, radius, filled) = shape.outline();
+        if filled {
+            draw(&mut fills, shape);
+        } else {
+            draw(widths.entry(mm(2 * radius).to_string()).or_default(), shape);
+        }
+    }
+    let texts = board
+        .texts
+        .iter()
+        .filter(|text| text.back == back)
+        .map(|text| {
+            json!([
+                text.words,
+                mm(text.at.x),
+                mm(text.at.y),
+                text.angle,
+                mm(text.size),
+                text.justify.0,
+                text.justify.1
+            ])
+        });
+    json!({ "fills": fills, "lines": widths, "texts": texts.collect::<Vec<_>>() })
 }
 
 /// Hundredths of a millimetre are finer than a pixel.

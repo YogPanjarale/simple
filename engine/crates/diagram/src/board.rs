@@ -120,7 +120,8 @@ pub fn to_board(diagram: &Diagram) -> Result<Imported, Vec<String>> {
         boards.push(translation.controller(host, index, &wired));
     }
     if hosts.is_empty() && translation.rail("5V") != "-" {
-        translation.supply("5V", "5V", "5V");
+        let part = diagram.parts.iter().find(|part| part.kind == "wokwi-vcc");
+        translation.supply("5V", "5V", part, "bench");
     }
     for part in &diagram.parts {
         translation.part(part);
@@ -475,16 +476,42 @@ impl<'a> Translation<'a> {
         self.write(&name, value, "Device:R", &[("1", from), ("2", to)], settings);
     }
 
-    /// A supply called `supply-NAME` of `volts` (`3V3` or `5V`), unless the net has one.
-    fn supply(&mut self, name: &str, volts: &str, net: &str) {
+    /// The supply `supply-NET` that somebody plugs in, unless the net has one. The part it is
+    /// plugged into says in `power` what it is, and in `powerLimit` how many amperes it gives.
+    fn supply(&mut self, net: &str, volts: &str, part: Option<&Part>, usual: &str) {
         if !self.fed.insert(net.to_owned()) {
             return;
         }
-        let name = self.free(format!("supply-{name}"));
+        let name = self.free(format!("supply-{net}"));
+        let attribute = |key: &str| part?.attributes.get(key).filter(|text| !text.is_empty());
+        let mut settings = json!({"kind": "source", "type": attribute("power").map_or(usual, String::as_str)});
+        for (key, setting) in [("powerLimit", "limit"), ("powerVolts", "v")] {
+            if let Some(number) = attribute(key) {
+                settings[setting] = json!(number);
+            }
+        }
+        if settings["type"] == "battery" {
+            settings = json!({"kind": "battery", "mah": 2000, "soc": 0.8});
+        }
         let pins = [("1", net.to_owned()), ("2", "GND".to_owned())];
-        let value = volts.replace("3V3", "3.3V");
-        let settings = json!({"kind": "source"});
-        self.write(&name, &value, "Simulation_SPICE:VDC", &pins, settings);
+        self.write(&name, volts, "Simulation_SPICE:VDC", &pins, settings);
+        if let Some(part) = part {
+            self.names.insert(format!("{}:supply", part.id), name);
+        }
+    }
+
+    /// The regulator of a controller board: what it gives comes out of the 5 V.
+    fn regulator(&mut self, net: &str, feed: &str) {
+        if !self.fed.insert(net.to_owned()) {
+            return;
+        }
+        let name = self.free(format!("supply-{net}"));
+        let pins = [
+            ("1", net.to_owned()),
+            ("2", "GND".to_owned()),
+            ("FEED", feed.to_owned()),
+        ];
+        self.write(&name, "3.3V", "Simulation_SPICE:VDC", &pins, json!({"kind": "source"}));
     }
 
     /// Writes a controller board with what it carries. `wired` are the monitor's pins if its
@@ -492,16 +519,9 @@ impl<'a> Translation<'a> {
     fn controller(&mut self, host: &Host, index: usize, wired: &[Pin]) -> Board {
         let (part, controller) = (host.part, &host.controller);
         let volts3 = self.rail(&host.net_name("3V3"));
-        self.supply(&host.net_name("3V3"), "3V3", &volts3);
-        let uses_5v = {
-            let root = self.root(&rail(&host.net_name("5V")));
-            let pins: Vec<Pin> = self.diagram.nets.iter().map(|net| net.pins[0].clone()).collect();
-            pins.iter().any(|pin| self.root(pin) == root)
-        };
-        if uses_5v {
-            let volts5 = self.rail(&host.net_name("5V"));
-            self.supply(&host.net_name("5V"), "5V", &volts5);
-        }
+        let volts5 = self.rail(&host.net_name("5V"));
+        self.regulator(&volts3, &volts5);
+        self.supply(&volts5, "5V", Some(part), "laptop");
 
         let name = self.names[&part.id].clone();
         let mut pins: Vec<(String, String)> = Vec::new();

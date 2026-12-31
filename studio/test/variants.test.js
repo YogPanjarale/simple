@@ -47,7 +47,7 @@ test('A variant is found by its id and changes only what it says', () => {
 
 test('A variant may take another board and another test script', () => {
   const knob = by('console:knob'), files = variantFiles(knob, knob.files.map(read));
-  assert.deepEqual(files.map(({ name }) => base(name)), ['project.json', 'console.kicad_pcb', 'pong.bin', 'test.json', 'PROGRAMS.md']);
+  assert.deepEqual(files.map(({ name }) => base(name)), ['project.json', 'console.kicad_pcb', 'pong.bin', 'test.json', 'PROGRAMS.md', 'keys.json']);
   assert.match(new TextDecoder().decode(files[3].bytes), /pin-voltage/);
 });
 

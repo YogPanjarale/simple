@@ -22,7 +22,7 @@ test('a project file that names its boards takes them all, and their programs', 
   const board = pickBoard(carFiles());
   assert.equal(board.several, false);
   assert.equal(board.needsRom, true);
-  assert.deepEqual(board.files.map(file => file.name).sort(), [...car.files].sort());
+  assert.deepEqual(board.files.map(file => file.name).sort(), car.files.filter(name => !name.endsWith('keys.json')).sort());
 });
 
 test('with only the boot ROM missing, no board or program of a project of several is asked for', () => {

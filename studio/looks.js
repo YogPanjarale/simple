@@ -124,7 +124,7 @@ function key(g, x, y, name) {
 }
 
 /** A radio module: its own small board, the metal lid, and the aerial as a folded track. */
-function radio(g, cx, top, { w, h, aerial, name }) {
+export function radio(g, cx, top, { w, h, aerial, name }) {
   const x = cx - w / 2, edge = 0.75 * MM;
   box(g, x, top, w, h, { fill: '#141618', stroke: '#2c3034', 'stroke-width': 0.5 });
   const pads = [];
@@ -152,7 +152,7 @@ const WROOM = { w: 18 * MM, h: 25.5 * MM, aerial: 6.2 * MM };
 const MINI = { w: 13.2 * MM, h: 16.6 * MM, aerial: 5.2 * MM };
 
 /** Everything on a board but its pins; `w` and `h` in millimetres. Answers where its LED is. */
-const BOARDS = {
+export const BOARDS = {
   pico(g, w, h) {
     for (const x of [4.8, 16.2]) {
       for (const y of [2, h - 2]) draw('circle', { cx: x * MM, cy: y * MM, r: 1.05 * MM, fill: '#22271f', stroke: '#145c30', 'stroke-width': 0.8 }, g);

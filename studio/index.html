@@ -55,6 +55,8 @@
       <button type="button" role="menuitem" data-press="go"><span id="m-go">Run</span></button>
       <button type="button" role="menuitem" data-press="restart">Reset</button>
       <button type="button" role="menuitem" data-tool="sensors">Stimuli</button>
+      <button type="button" role="menuitem" data-tool="power">Power supplies</button>
+      <button type="button" role="menuitem" id="open-keys">Keys...</button>
     </div>
   </div>
   <div class="hold">
@@ -116,6 +118,7 @@
       <div id="board-bar" hidden>
         <div id="boards" role="tablist" aria-label="Boards" hidden></div>
         <button id="turn" class="b" type="button">Flip to back</button>
+        <button id="bare" class="b" type="button">Hide parts</button>
         <label>Supply net <select id="supply-net"></select></label>
         <label><input id="supply-volts" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Supply voltage"> V</label>
       </div>
@@ -124,6 +127,8 @@
     <svg id="circuit" tabindex="0" role="group" aria-label="Circuit. Arrow keys move it, plus and minus change its size." viewBox="0 0 516 60"></svg>
     <div id="trouble" role="alert" hidden></div>
     <div id="d-pin" aria-hidden="true" hidden></div>
+    <div id="pointing" aria-hidden="true" hidden></div>
+    <div id="legend" role="group" aria-label="Keys" hidden><button type="button" title="Edit keys">Keys</button><div></div></div>
     <section id="table" aria-label="Circuit editor" hidden>
       <div class="bar" role="toolbar" aria-label="Drawing">
         <button id="d-undo" class="b" type="button">Undo</button>
@@ -208,6 +213,10 @@
       <h2 id="h-sensors">Stimuli<button class="x" type="button" data-shut="sensors" aria-label="Close">✕</button></h2>
       <div id="sensors"></div>
     </section>
+    <section id="p-power" class="pane" data-tab="parts" aria-labelledby="h-power" hidden>
+      <h2 id="h-power" tabindex="-1">Power<button class="x" type="button" data-shut="power" aria-label="Close">✕</button></h2>
+      <div id="power"></div>
+    </section>
     <section id="p-displays" class="pane" data-tab="parts" aria-labelledby="h-displays" hidden>
       <h2 id="h-displays">Displays</h2>
       <div id="displays"></div>
@@ -287,6 +296,7 @@
     <button id="open-program" class="b" type="button" aria-expanded="false" aria-controls="p-program" hidden>Python</button>
     <button id="open-report" class="b" type="button" hidden>Report</button>
     <button id="open-sensors" class="b" type="button" aria-expanded="false" aria-controls="p-sensors" hidden><span class="wide">Stimuli</span><span class="short">Stim</span></button>
+    <button id="open-power" class="b" type="button" aria-expanded="false" aria-controls="p-power" hidden>Power</button>
     <button id="open-measure" class="b" type="button" aria-expanded="false" aria-controls="p-measure">Waveforms</button>
     <button id="open-serial" class="b" type="button" aria-expanded="false" aria-controls="p-serial">Console</button>
   </div>
@@ -363,6 +373,13 @@
   <p id="kept-python"><b>MicroPython</b> <span></span> <button class="b" type="button" aria-label="Remove MicroPython">Remove</button></p>
   <p class="soft">To clear recent projects: File > Open.</p>
   <button id="settings-shut" class="b go" type="button">Close</button>
+</dialog>
+<dialog id="keys-box" aria-labelledby="h-keys">
+  <h2 id="h-keys">Keys</h2>
+  <p id="keys-none">The open circuit has no controls.</p>
+  <div class="scroll"><table><tbody id="keys-list"></tbody></table></div>
+  <p class="soft">Stored in the project file keys.json.</p>
+  <button id="keys-shut" class="b go" type="button">Close</button>
 </dialog>
 <input id="spice-file" type="file" multiple accept=".lib,.mod,.sub,.spice" hidden>
 <p id="drop-here" aria-hidden="true">Drop project files</p>

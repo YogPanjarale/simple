@@ -1,0 +1,18 @@
+[
+  {"keys": ["1"], "part": "keys", "do": "press", "value": "1", "label": "key 1", "group": "keypad"},
+  {"keys": ["2"], "part": "keys", "do": "press", "value": "2", "label": "key 2", "group": "keypad"},
+  {"keys": ["3"], "part": "keys", "do": "press", "value": "3", "label": "key 3", "group": "keypad"},
+  {"keys": ["4"], "part": "keys", "do": "press", "value": "4", "label": "key 4", "group": "keypad"},
+  {"keys": ["5"], "part": "keys", "do": "press", "value": "5", "label": "key 5", "group": "keypad"},
+  {"keys": ["6"], "part": "keys", "do": "press", "value": "6", "label": "key 6", "group": "keypad"},
+  {"keys": ["7"], "part": "keys", "do": "press", "value": "7", "label": "key 7", "group": "keypad"},
+  {"keys": ["8"], "part": "keys", "do": "press", "value": "8", "label": "key 8", "group": "keypad"},
+  {"keys": ["9"], "part": "keys", "do": "press", "value": "9", "label": "key 9", "group": "keypad"},
+  {"keys": ["0"], "part": "keys", "do": "press", "value": "0", "label": "key 0", "group": "keypad"},
+  {"keys": ["*"], "part": "keys", "do": "press", "value": "*", "label": "key *", "group": "keypad"},
+  {"keys": ["#"], "part": "keys", "do": "press", "value": "#", "label": "key #", "group": "keypad"},
+  {"keys": ["A"], "part": "keys", "do": "press", "value": "A", "label": "key A", "group": "keypad"},
+  {"keys": ["B"], "part": "keys", "do": "press", "value": "B", "label": "key B", "group": "keypad"},
+  {"keys": ["C"], "part": "keys", "do": "press", "value": "C", "label": "key C", "group": "keypad"},
+  {"keys": ["D"], "part": "keys", "do": "press", "value": "D", "label": "key D", "group": "keypad"}
+]
