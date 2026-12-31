@@ -13,17 +13,24 @@ const settings = files => JSON.parse(new TextDecoder().decode(files.find(({ name
 const full = PROJECTS.filter(project => project.group === 'full');
 const by = id => exampleBy(PROJECTS, id);
 
-test('The full projects are a group of their own, and none of them carries a program', () => {
+// An example as one that still waits for its program.
+const waiting = (id, name) => {
+  const project = by(id);
+  return { ...project, files: project.files.filter(path => !/\.(bin|elf|uf2)$/.test(path)), needsProgram: { name, from: 'Built elsewhere.' } };
+};
+
+test('The full projects are a group of their own, and each carries its programs', () => {
   assert.ok(GROUPS.some(([id, title]) => id === 'full' && title === 'Full projects'));
   assert.deepEqual(full.map(({ id }) => id), ['car', 'console', 'musickit', 'printer']);
-  for (const project of full.filter(({ needsProgram }) => needsProgram)) {
-    assert.ok(!project.files.some(name => /\.(bin|elf|uf2)$/.test(name)), project.id);
-    for (const variant of [project, ...project.variants.map(variant => withVariant(project, variant))]) {
-      const files = variantFiles(variant, variant.files.map(read));
-      assert.ok(lacksProgram(variant, files), variant.id);
-      assert.match(variant.needsProgram.name, /^[a-z-]+\.bin$/);
+  for (const project of full) {
+    for (const variant of [project, ...(project.variants ?? []).map(variant => withVariant(project, variant))]) {
+      const programs = variant.files.filter(name => /\.(bin|elf|uf2)$/.test(name));
+      assert.ok(programs.length && !variant.needsProgram, variant.id);
+      for (const name of programs) assert.ok(read(name).bytes.length > 1000 && read(name).bytes.length < 1 << 20, name);
+      assert.ok(!lacksProgram(variant, variantFiles(variant, variant.files.map(read))), variant.id);
     }
   }
+  assert.ok(lacksProgram(waiting('console', 'pong.bin'), waiting('console', 'pong.bin').files.map(read)));
 });
 
 test('A variant is found by its id and changes only what it says', () => {
@@ -32,16 +39,16 @@ test('A variant is found by its id and changes only what it says', () => {
   assert.ok(!flat.files.some(name => base(name) === 'test.json'));
   assert.equal(settings(variantFiles(flat, flat.files.map(read))).parts.BT1.soc, 0.2);
   assert.equal(settings(variantFiles(flat, flat.files.map(read))).parts.BT1.mah, 2000);
-  assert.equal(by('console').needsProgram.name, 'pong.bin');
-  assert.equal(by('console:screen-address').needsProgram.name, 'reaction.bin');
+  const programsOf = id => by(id).files.filter(name => name.endsWith('.bin')).map(base);
+  assert.deepEqual(['console', 'console:screen-address', 'musickit', 'musickit:knob'].map(programsOf), [['pong.bin'], ['reaction.bin'], ['musickit-fixed.bin'], ['musickit.bin']]);
   assert.equal(by('console:no-such'), undefined);
   assert.equal(by('nothing'), undefined);
 });
 
 test('A variant may take another board and another test script', () => {
   const knob = by('console:knob'), files = variantFiles(knob, knob.files.map(read));
-  assert.deepEqual(files.map(({ name }) => base(name)), ['project.json', 'console.kicad_pcb', 'test.json']);
-  assert.match(new TextDecoder().decode(files[2].bytes), /pin-voltage/);
+  assert.deepEqual(files.map(({ name }) => base(name)), ['project.json', 'console.kicad_pcb', 'pong.bin', 'test.json', 'PROGRAMS.md']);
+  assert.match(new TextDecoder().decode(files[3].bytes), /pin-voltage/);
 });
 
 test('Faults and first commands are added behind those of the project', () => {
@@ -70,7 +77,7 @@ test('The added program takes the name that is asked for, and other files are no
 });
 
 test('The card says which program is missing and whether the boot ROM is', () => {
-  const printer = by('printer'), files = printer.files.map(read);
+  const printer = waiting('printer', 'marlin.bin'), files = printer.files.map(read);
   const card = programCard(printer, files);
   assert.deepEqual(card.map(({ state, what }) => `${state} ${what}`), ['found Circuit', 'missing Firmware', 'missing RP2040 boot ROM', 'extra Test script']);
   assert.match(card[1].detail, /^Add marlin\.bin\./);
@@ -83,6 +90,6 @@ test('Each board of the examples is read, and no file names a place on a compute
     for (const name of project.files.filter(name => /\.(kicad_pcb|json|txt)$/.test(name))) {
       assert.doesNotMatch(new TextDecoder().decode(read(name).bytes), /users.yog|\/home\/yog|mnt\/d\/projects|d:.projects|c:.users/i, name);
     }
-    if (project.kicad && project.needsProgram) assert.equal(pickBoard(project.files.map(read)).several, false);
+    if (project.kicad) assert.equal(pickBoard(project.files.map(read)).several, false);
   }
 });

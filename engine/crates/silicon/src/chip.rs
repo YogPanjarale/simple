@@ -222,6 +222,12 @@ pub trait Chip: Send {
     }
     /// Loads a parsed firmware image into the chip.
     fn load(&mut self, image: &Image) -> Result<(), String>;
+    /// Writes a new program over the old one, as a flasher does: the sectors that the image
+    /// covers are erased and written, all other flash stays. Nothing starts here; the caller
+    /// pulses the reset input. An image that does not fit is refused and nothing is changed.
+    fn flash(&mut self, _image: &Image) -> Result<(), String> {
+        Err("this chip takes no firmware".into())
+    }
     /// Removes and returns all pending events in time order.
     fn drain_events(&mut self) -> Vec<Stamped>;
     /// Removes and returns all pending findings in time order.

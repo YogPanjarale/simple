@@ -53,9 +53,10 @@ examples by subject, and **Search catalog** for the supported parts. That list i
 is missing, a list says what was found and how to get the rest.
 
 The group **Full projects** holds the car, a handheld console, a touch music kit and a 3D printer
-mainboard. Programs under the LGPL or GPL are not included: open the example and give the file that
-**Missing files** names, for example `pong.bin`, with **Add files**. **Variants** under an example
-open it with a typical failure.
+mainboard. Their programs are in their folders under `projects/`, each with `source/`, `licences/` and
+`PROGRAMS.md` (what each file is built from, under which licence, and how); the printer also needs
+the RP2040 boot ROM. **Variants** under an example open it
+with a typical failure.
 
 File > **Export project...** writes everything into one `NAME.project.json`: circuit, program,
 test script and changed values (`desk/bundle.js`). It opens like any other file. Text stays
@@ -362,6 +363,10 @@ The other firmware files are copies of the existing engine fixtures. Project
 text and settings are under `projects/`. In `project.json`, `firmware` names
 the program of each chip and `start` may hold first commands.
 
+`firmware.js` updates the firmware of a running board (File, Update firmware): `updateFirmware` takes the engine,
+the project's files and the new program, has the engine write it into the chip and reset it (`Session::update_firmware`,
+message `update`), and answers `{ ok, controller, chip, format, files, problems, project }` with the new list of files.
+
 ## On the command line
 
 With `studio.wasm` built and Node.js 22 or newer, the same engine runs without a page:
@@ -371,6 +376,9 @@ node simple.js run projects/tilt               what is wrong, and what was not c
 node simple.js test projects/tilt              plays test.json, step by step
 node simple.js break projects/tilt --most 20   builds in one defect at a time: would the test notice?
 ```
+
+`--firmware FILE` on `run`, `test` and `break` updates the firmware of the opened board first
+(`--controller ID` if it has several).
 
 A folder may be a KiCad board, a Wokwi project or a `.simple` circuit, each with its
 program; single files work too. `--json` gives the answer for programs. It ends with 0
@@ -386,7 +394,7 @@ uses `wasm-engine.js` and `studio.wasm`; `demo-engine.js` is only a fixture for
 the page's unit tests and is never imported by the worker.
 
 Every message has `type` and `session`. Page requests are `open`, `run`, `pause`,
-`reset`, `command`, `snapshot` and `measure`. Worker answers are `opened`, `snapshot`, `measured`,
+`reset`, `command`, `snapshot`, `measure` and `update`. Worker answers are `opened`, `snapshot`, `measured`,
 `state` and `error`; failed commands are nonfatal, while failed opens and runs
 stop that board. An open contains `{id, files:[{name, bytes}], rom}`. If one of
 the files is a `diagram.json`, `src/wokwi.rs` translates it with the engine's

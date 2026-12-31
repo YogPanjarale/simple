@@ -10,6 +10,7 @@ pub mod design;
 pub mod device;
 pub mod fake;
 pub mod faults;
+pub mod firmware;
 mod modules;
 pub mod parts;
 pub mod protocol;

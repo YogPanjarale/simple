@@ -505,33 +505,17 @@ impl Chip for Samd21 {
     }
 
     fn load(&mut self, image: &Image) -> Result<(), String> {
-        let mut any = false;
-        for segment in image.segments.iter().filter(|segment| !segment.bytes.is_empty()) {
-            let end = segment.load as u64 + segment.bytes.len() as u64;
-            if segment.load < FLASH_SIZE {
-                if end > FLASH_SIZE as u64 {
-                    return Err(format!(
-                        "the program ends at {end:#x}, beyond the 256 KiB of flash of the SAMD21G18"
-                    ));
-                }
-                let _ = self.soc.mem.poke(self.soc.flash, segment.load, &segment.bytes);
-                any = true;
-            } else if segment.load < RAM || end > (RAM + RAM_SIZE) as u64 {
-                return Err(format!(
-                    "the program has bytes for {:#010x}, which is neither flash nor RAM of the SAMD21G18",
-                    segment.load
-                ));
-            }
-        }
-        if !any {
-            return Err("the program has nothing for the flash".into());
-        }
-        self.image = image.clone();
-        self.boot_from();
-        self.soc.forget();
+        self.put_program(image, false)?;
         if self.powered && !self.held {
             self.begin(Cause::Power);
         }
+        Ok(())
+    }
+
+    fn flash(&mut self, image: &Image) -> Result<(), String> {
+        self.put_program(image, true)?;
+        // What the old program left in RAM is gone, as after power-on.
+        let _ = self.soc.mem.poke(self.soc.ram, 0, &vec![0; RAM_SIZE as usize]);
         Ok(())
     }
 
@@ -555,6 +539,57 @@ impl Chip for Samd21 {
 }
 
 impl Samd21 {
+    /// Puts a program into the flash. With `erase` the rows that it touches are erased first, as
+    /// a flasher does. Nothing is changed if any of it does not fit.
+    fn put_program(&mut self, image: &Image, erase: bool) -> Result<(), String> {
+        /// Smallest unit that the flash can erase: one row, DS40001882 22.6.
+        const ROW: u32 = 256;
+        let mut flash = Vec::new();
+        for segment in image.segments.iter().filter(|segment| !segment.bytes.is_empty()) {
+            let end = segment.load as u64 + segment.bytes.len() as u64;
+            if segment.load < FLASH_SIZE {
+                if end > FLASH_SIZE as u64 {
+                    return Err(format!(
+                        "the program ends at {end:#x}, beyond the 256 KiB of flash of the SAMD21G18"
+                    ));
+                }
+                flash.push(segment);
+            } else if segment.load < RAM || end > (RAM + RAM_SIZE) as u64 {
+                return Err(format!(
+                    "the program has bytes for {:#010x}, which is neither flash nor RAM of the SAMD21G18",
+                    segment.load
+                ));
+            }
+        }
+        let Some(first) = flash.iter().map(|segment| segment.load).min() else {
+            return Err("the program has nothing for the flash".into());
+        };
+        if erase {
+            // A program behind the boot loader is started by it. There is none here, so what
+            // is left in its place, a program without one or the jump behind it, goes too.
+            if first >= 0x2000 {
+                let _ = self.soc.mem.poke(self.soc.flash, 0, &vec![0xFF; 0x2000]);
+            }
+            for segment in &flash {
+                let from = segment.load / ROW * ROW;
+                let to = (segment.load + segment.bytes.len() as u32)
+                    .next_multiple_of(ROW)
+                    .min(FLASH_SIZE);
+                let _ = self
+                    .soc
+                    .mem
+                    .poke(self.soc.flash, from, &vec![0xFF; (to - from) as usize]);
+            }
+        }
+        for segment in flash {
+            let _ = self.soc.mem.poke(self.soc.flash, segment.load, &segment.bytes);
+        }
+        self.image = image.clone();
+        self.boot_from();
+        self.soc.forget();
+        Ok(())
+    }
+
     /// Programs for boards with a boot loader begin behind it. Without a copy of the boot loader
     /// the program's vector table is used directly, which is what a boot loader does in the end.
     fn boot_from(&mut self) {

@@ -58,3 +58,12 @@ test('What cannot run ends with 2 and says why', async () => {
     assert.match(said[5], /missing, opens, shorts/);
   } finally { fs.rmSync(folder, { recursive: true }); }
 });
+
+test('--firmware updates the firmware first, and a file that does not fit ends with 2', async () => {
+  const knob = 'projects/wokwi-knob';
+  const [fitting, wrong] = await Promise.all([ask('run', knob, '--firmware', FADE, '--seconds', '0.5'), ask('run', knob, '--firmware', 'projects/s3-serial/hello-s3.bin')]);
+  assert.equal(fitting.code, 0, fitting.wrong);
+  assert.match(fitting.out, /^Firmware written: esp \(esp32c3\) from fade-c3\.bin \(raw binary\); reset\./);
+  assert.equal(wrong.code, 2);
+  assert.match(wrong.wrong, /ESP32-S3/);
+});

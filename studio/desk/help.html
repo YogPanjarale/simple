@@ -30,7 +30,10 @@
 
   <p>File, <b class="ui">Export project...</b> writes that file. Open it or drop it on the page to continue. The RP2040 boot ROM is not included.</p>
 
-  <p>The start page group <b>Full projects</b> holds whole products; <b>Variants</b> under one opens it with a typical failure. Their programs are not included: add the file that <b class="ui">Missing files</b> names (for example <code>pong.bin</code>) with <b class="ui">Add files</b>.</p>
+  <h3 id="firmware">Update firmware</h3>
+  <p>File, <b class="ui">Update firmware...</b>, or drop a single program on the page while a board runs: <code>.bin</code>, <code>.elf</code>, <code>.uf2</code>, or <code>flasher_args.json</code> with its files. With several controllers, select one. The chip's flash is written and its reset input pulsed: pads let go, RAM and peripherals start as after power-on, and flash outside the written sectors (NVS, for example) stays. Wiring, values, knob positions, faults and probes stay; simulation time goes on. A file for another chip, a source file or a damaged file is refused, and the old firmware runs on. <b class="ui">Export project...</b> then contains the new program.</p>
+
+  <p>The start page group <b>Full projects</b> holds whole products; <b>Variants</b> under one opens it with a typical failure. Their programs are included; <code>PROGRAMS.md</code> in the example's folder names sources, versions and licences. The printer also needs the RP2040 boot ROM.</p>
 
   <h2 id="sim">Simulation</h2>
   <ul>

@@ -18,6 +18,14 @@ export function createWasmEngine(module) {
   function bytes(length) {
     return new Uint8Array(wasm.memory.buffer, wasm.out(), length).slice();
   }
+  function add(file) {
+    const name = encoder.encode(file.name), packet = new Uint8Array(4 + name.length + file.bytes.length);
+    new DataView(packet.buffer).setUint32(0, name.length, true);
+    packet.set(name, 4);
+    packet.set(file.bytes, 4 + name.length);
+    give(packet);
+    answer(wasm.file());
+  }
   function answer(length) {
     const message = JSON.parse(decoder.decode(bytes(length)));
     if (message.error !== undefined) throw new Error(message.error);
@@ -29,20 +37,19 @@ export function createWasmEngine(module) {
     async open(project) {
       wasm = (await WebAssembly.instantiate(await module, {})).exports;
       wasm.start();
-      for (const file of project.files) {
-        const name = encoder.encode(file.name), packet = new Uint8Array(4 + name.length + file.bytes.length);
-        new DataView(packet.buffer).setUint32(0, name.length, true);
-        packet.set(name, 4);
-        packet.set(file.bytes, 4 + name.length);
-        give(packet);
-        answer(wasm.file());
-      }
+      project.files.forEach(add);
       if (project.rom) {
         give(project.rom);
         wasm.set_rom();
       }
       give(encoder.encode(project.id));
       return answer(wasm.open_board());
+    },
+    /** Another program for a controller of the open board, see `firmware.js`. */
+    update(part, files) {
+      files.forEach(add);
+      give(encoder.encode(part));
+      return answer(wasm.update_firmware());
     },
     run(seconds) { answer(wasm.run(seconds)); },
     command(command) {

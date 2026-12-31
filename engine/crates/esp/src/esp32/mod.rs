@@ -483,6 +483,13 @@ impl Chip for Esp32 {
         Ok(())
     }
 
+    fn flash(&mut self, image: &Image) -> Result<(), String> {
+        let bus = &mut self.bus;
+        image::update(image, Model::Esp32, self.files.boot, &mut bus.flash, &mut bus.mem)?;
+        self.set_symbols(image);
+        Ok(())
+    }
+
     fn pass_bits(&mut self, wires: &[BitWires]) {
         self.bus.s.passing = wires.to_vec();
         self.bus.pins.version += 1;

@@ -3,6 +3,7 @@
 use crate::board::{Board, Registry, Sidecar, Status};
 use crate::design::Design;
 use crate::device::Picture;
+use crate::firmware;
 use crate::spice;
 use serde_json::{Map, Value, json};
 use silicon::time::Ps;
@@ -163,6 +164,50 @@ impl Session {
         }
         let until = self.board.t.saturating_add((seconds * 1e12) as Ps);
         self.board.run(until)
+    }
+
+    /// Replaces the program of a controller of the open board: `firmware::read` says which files
+    /// are taken, `Board::update` what becomes of the board. `part` may be left out when there is
+    /// only one controller. Always answers
+    /// `{ok, controller, chip, format, files, problems}`; with a problem nothing has changed.
+    pub fn update_firmware(&mut self, part: Option<&str>, files: Files) -> Value {
+        let controllers = self.board.controllers();
+        let names = || {
+            controllers
+                .iter()
+                .map(|(id, _)| id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let chosen = match part {
+            Some(part) => controllers
+                .iter()
+                .find(|(id, _)| id == part)
+                .ok_or_else(|| format!("{part} is no controller of this board: {}", names())),
+            None => match &controllers[..] {
+                [only] => Ok(only),
+                [] => Err("this board has no controller that runs a program".into()),
+                _ => Err(format!("name the controller: {}", names())),
+            },
+        };
+        let mut answer = json!({
+            "ok": false, "controller": null, "chip": null, "format": null, "files": [], "problems": [],
+        });
+        let result = chosen.and_then(|(id, chip)| {
+            answer["controller"] = json!(id);
+            answer["chip"] = json!(chip);
+            let program = firmware::read(chip, files)?;
+            answer["format"] = json!(program.format);
+            answer["files"] = json!(program.names);
+            self.board
+                .update(id, &program.image)
+                .map_err(|error| format!("{}: {error}", program.names.join(", ")))
+        });
+        match result {
+            Ok(()) => answer["ok"] = json!(true),
+            Err(problem) => answer["problems"] = json!([problem]),
+        }
+        answer
     }
 
     pub fn command(&mut self, command: &Value) -> Result<Value, String> {

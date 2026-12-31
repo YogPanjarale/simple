@@ -22,10 +22,20 @@ pub fn is_application(bytes: &[u8]) -> bool {
     bytes.len() > 0x24 && bytes[0] == 0xe9 && bytes[0x20..0x24] == DESCRIPTION
 }
 
-/// Puts an ELF file, an application image, or an image of the whole flash from address 0 into the
-/// flash chip. `boot`: the second-stage bootloader for a program that comes without one.
-pub fn install(image: &Image, model: Model, boot: &[u8], flash: &mut Flash, mem: &mut Mem) -> Result<(), String> {
-    let size = flash.size;
+/// Smallest unit that the flash chip erases.
+const SECTOR: u32 = 4096;
+
+/// What goes to which address of the flash chip for a program. `alone`: the program is an
+/// application, and the two writes before it are the bootloader and the partition table that
+/// it needs on an empty chip.
+struct Layout {
+    writes: Vec<(u32, Vec<u8>)>,
+    alone: bool,
+}
+
+/// `boot`: the second-stage bootloader for a program that comes without one.
+fn layout(image: &Image, model: Model, boot: &[u8], size: u32) -> Result<Layout, String> {
+    let as_it_is = |writes| Ok(Layout { writes, alone: false });
     let too_large = |bytes: usize| format!("the program needs {bytes} bytes of flash, the chip has {size}");
     let raw = match &image.segments[..] {
         [only] if only.load < size && image.symbols.is_empty() => Some(only),
@@ -36,23 +46,82 @@ pub fn install(image: &Image, model: Model, boot: &[u8], flash: &mut Flash, mem:
             if raw.load as usize + raw.bytes.len() > size as usize {
                 return Err(too_large(raw.load as usize + raw.bytes.len()));
             }
-            flash.erase_all(mem);
-            mem.load(FLASH_AT + raw.load, &raw.bytes).expect("the size was checked");
-            return Ok(());
+            return as_it_is(vec![(raw.load, raw.bytes.clone())]);
         }
         Some(raw) => raw.bytes.clone(),
+        // A build of several parts, each with its address in the flash.
+        None if image.entry.is_none()
+            && image.families.is_empty()
+            && !image.segments.is_empty()
+            && image.segments.iter().all(|s| s.load < size) =>
+        {
+            let parts = image.segments.iter().map(|s| (s.load, s.bytes.clone()));
+            let parts: Vec<_> = parts.collect();
+            let end = parts.iter().map(|(at, bytes)| *at as usize + bytes.len()).max();
+            if end.is_some_and(|end| end > size as usize) {
+                return Err(too_large(end.unwrap_or(0)));
+            }
+            return as_it_is(parts);
+        }
         None => from_elf(image, model, size >> 20)?,
     };
     if app.len() + APP_AT as usize > size as usize {
         return Err(too_large(app.len() + APP_AT as usize));
     }
-    flash.erase_all(mem);
-    let mut program = |at: u32, bytes: &[u8]| mem.load(FLASH_AT + at, bytes).expect("the size was checked");
     // Where the mask ROM looks for the bootloader.
     let boot_at = if model == Model::Esp32 { 0x1000 } else { 0 };
-    program(boot_at, &bootloader(boot, size >> 20));
-    program(0x8000, &partitions(size));
-    program(APP_AT, &app);
+    Ok(Layout {
+        writes: vec![
+            (boot_at, bootloader(boot, size >> 20)),
+            (0x8000, partitions(size)),
+            (APP_AT, app),
+        ],
+        alone: true,
+    })
+}
+
+fn program(mem: &mut Mem, writes: &[(u32, Vec<u8>)]) {
+    for (at, bytes) in writes {
+        mem.load(FLASH_AT + at, bytes).expect("the size was checked");
+    }
+}
+
+/// Puts an ELF file, an application image, or an image of the whole flash from address 0 into an
+/// empty flash chip.
+pub fn install(image: &Image, model: Model, boot: &[u8], flash: &mut Flash, mem: &mut Mem) -> Result<(), String> {
+    let writes = layout(image, model, boot, flash.size)?.writes;
+    flash.erase_all(mem);
+    program(mem, &writes);
+    Ok(())
+}
+
+/// Whether the chip has a bootloader, and a partition table with room for this application.
+fn takes_application(mem: &Mem, model: Model, length: usize) -> bool {
+    let byte = |at: u32| mem.read(FLASH_AT + at, 1).map_or(0xff, |byte| byte as u8);
+    let word = |at: u32| u32::from_le_bytes([byte(at), byte(at + 1), byte(at + 2), byte(at + 3)]);
+    let boot_at = if model == Model::Esp32 { 0x1000 } else { 0 };
+    byte(boot_at) == 0xe9
+        && (0..95)
+            .map(|entry| 0x8000 + 32 * entry)
+            .take_while(|&at| (byte(at), byte(at + 1)) == (0xaa, 0x50))
+            // Type 0 is an application.
+            .any(|at| byte(at + 2) == 0 && word(at + 4) == APP_AT && word(at + 8) as usize >= length)
+}
+
+/// The same over what is in the flash chip, as a flasher does it: only the sectors that are
+/// written are erased, so data beside them, such as NVS, stays. An application alone goes to
+/// its partition and leaves bootloader and partition table as they are, if they take it.
+pub fn update(image: &Image, model: Model, boot: &[u8], flash: &mut Flash, mem: &mut Mem) -> Result<(), String> {
+    let Layout { mut writes, alone } = layout(image, model, boot, flash.size)?;
+    if alone && takes_application(mem, model, writes[2].1.len()) {
+        writes.drain(..2);
+    }
+    for (at, bytes) in writes.iter().filter(|(_, bytes)| !bytes.is_empty()) {
+        let from = at / SECTOR * SECTOR;
+        let to = (at + bytes.len() as u32).next_multiple_of(SECTOR).min(flash.size);
+        flash.fill(mem, from, to - from);
+    }
+    program(mem, &writes);
     Ok(())
 }
 

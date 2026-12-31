@@ -181,6 +181,51 @@ impl Rp2040 {
         self.start_core(1);
     }
 
+    /// Puts a program into flash and RAM. With `erase` the sectors of the flash that it touches
+    /// are erased first, as a flasher does. Nothing is changed if any of it does not fit.
+    fn put_program(&mut self, image: &Image, erase: bool) -> Result<(), String> {
+        /// Smallest unit that the flash chip erases.
+        const SECTOR: u32 = 4096;
+        let (mut ram, mut flash) = (Vec::new(), Vec::new());
+        let size = self.soc.flash.size;
+        for segment in image.segments.iter().filter(|segment| !segment.bytes.is_empty()) {
+            let end = segment.load as u64 + segment.bytes.len() as u64;
+            let within = |start: u32, size: u32| segment.load >= start && end <= start as u64 + size as u64;
+            if within(RAM, RAM_SIZE) {
+                ram.push((segment.load, segment.bytes.clone()));
+            } else if within(FLASH, size) {
+                flash.push(segment);
+            } else {
+                return Err(format!(
+                    "the program has {} bytes for {:#010x}, where this chip has neither flash nor RAM",
+                    segment.bytes.len(),
+                    segment.load
+                ));
+            }
+        }
+        let mut entry = None;
+        if !ram.is_empty() && flash.is_empty() {
+            entry = Some(image.entry.ok_or("a program for RAM needs a start address")?);
+        }
+        if erase {
+            // All first: two segments may share a sector.
+            for segment in &flash {
+                let from = (segment.load - FLASH) / SECTOR * SECTOR;
+                let to = (segment.load - FLASH + segment.bytes.len() as u32)
+                    .next_multiple_of(SECTOR)
+                    .min(size);
+                self.soc.flash.erase(&mut self.soc.mem, from, to - from);
+            }
+        }
+        for segment in flash {
+            self.soc
+                .flash
+                .poke(&mut self.soc.mem, segment.load - FLASH, &segment.bytes);
+        }
+        (self.ram_image, self.ram_entry, self.image) = (ram, entry, image.clone());
+        Ok(())
+    }
+
     fn power_on(&mut self) {
         self.soc.power_on();
         for (address, bytes) in &self.ram_image {
@@ -631,38 +676,20 @@ impl Chip for Rp2040 {
     }
 
     fn load(&mut self, image: &Image) -> Result<(), String> {
-        let (mut ram, mut entry) = (Vec::new(), None);
-        for segment in image.segments.iter().filter(|segment| !segment.bytes.is_empty()) {
-            let end = segment.load as u64 + segment.bytes.len() as u64;
-            let within = |start: u32, size: u32| segment.load >= start && end <= start as u64 + size as u64;
-            if within(RAM, RAM_SIZE) {
-                ram.push((segment.load, segment.bytes.clone()));
-            } else if within(FLASH, self.soc.flash.size) {
-                self.soc
-                    .flash
-                    .poke(&mut self.soc.mem, segment.load - FLASH, &segment.bytes);
-            } else {
-                return Err(format!(
-                    "the program has {} bytes for {:#010x}, where this chip has neither flash nor RAM",
-                    segment.bytes.len(),
-                    segment.load
-                ));
-            }
-        }
-        if !ram.is_empty()
-            && ram.len()
-                == image
-                    .segments
-                    .iter()
-                    .filter(|segment| !segment.bytes.is_empty())
-                    .count()
-        {
-            entry = Some(image.entry.ok_or("a program for RAM needs a start address")?);
-        }
-        (self.ram_image, self.ram_entry, self.image) = (ram, entry, image.clone());
+        self.put_program(image, false)?;
         if self.powered {
             self.power_on();
         }
+        Ok(())
+    }
+
+    fn flash(&mut self, image: &Image) -> Result<(), String> {
+        self.put_program(image, true)?;
+        // What the old program left in RAM is gone, as after power-on.
+        self.soc
+            .mem
+            .load(RAM, &vec![0; RAM_SIZE as usize])
+            .expect("the RAM is there");
         Ok(())
     }
 

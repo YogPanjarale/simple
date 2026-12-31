@@ -68,7 +68,7 @@ impl Flash {
         flash
     }
 
-    fn fill(&mut self, mem: &mut Mem, at: u32, length: u32) {
+    pub(crate) fn fill(&mut self, mem: &mut Mem, at: u32, length: u32) {
         mem.poke(self.bank, at, &vec![0xff; length as usize])
             .expect("inside the chip");
     }

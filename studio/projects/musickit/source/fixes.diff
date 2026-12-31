@@ -1,0 +1,8 @@
+75c75
+< const bool ENCODER_REVERSE = false;  // flip if clockwise feels backwards
+---
+> const bool ENCODER_REVERSE = true;   // the board has CLK on GPIO19 and DT on GPIO18
+434c434
+<   vc.len = SR / freq;
+---
+>   vc.len = SR / freq + 1.0f;   // the averaging filter shortens the string by half a sample

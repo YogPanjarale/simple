@@ -2,6 +2,7 @@
 import { bundle, unbundle } from './bundle.js';
 import { createEngine } from '../engine.js';
 import { ENDING, asDiagram, circuitFile } from './circuit-text.js';
+import { updateFirmware } from '../firmware.js';
 import { pythonFiles, withMain, withPython } from './python.js';
 import { withKnown, withType } from './missing.js';
 import { withBoardValue, withDiagramValue } from './findings.js';
@@ -48,6 +49,8 @@ export function createSession(worker, on, fetchFile = load) {
     opening: false, open: false, running: false, problem: '', fatal: false, acted: 0,
   };
   let loaded = null, next = '';
+  /** The running board has another program than the one it was opened with. */
+  let updated = false;
   /** All files of the project, also those that the engine does not need. */
   let whole = [];
 
@@ -94,6 +97,7 @@ export function createSession(worker, on, fetchFile = load) {
   async function choose(project, after = '') {
     Object.assign(now, { project, diagram: null, circuit: null, program: null, opening: true });
     loaded = null;
+    updated = false;
     next = after;
     engine.drop();
     clear();
@@ -201,6 +205,23 @@ export function createSession(worker, on, fetchFile = load) {
     return choose(project, after);
   }
 
+  /**
+   * Gives a controller of the running project another program: `updateFirmware`. The board goes
+   * on as it is; the project keeps the new program, for Reset and export too.
+   */
+  async function update(given, controller) {
+    const project = now.project;
+    if (!now.open || !project) return { ok: false, problems: ['no board is running'], files: [] };
+    const result = await updateFirmware({ engine, files: whole, describe: now.describe, drawing: Boolean(now.diagram) }, { controller, given });
+    if (!result.ok || now.project !== project) return result;
+    whole = result.project;
+    now.given = whole;
+    now.project = { ...project, given: whole };
+    loaded = now.project;
+    updated = true;
+    return result;
+  }
+
   /** A part of a diagram is operated under its name on the board. */
   function act(id, action, value) {
     if (!now.open) return;
@@ -210,6 +231,7 @@ export function createSession(worker, on, fetchFile = load) {
 
   function restart(play = false) {
     if (!loaded) return;
+    if (updated) return choose(loaded, play ? 'play' : '');
     next = play ? 'play' : '';
     now.opening = true;
     clear();
@@ -218,7 +240,7 @@ export function createSession(worker, on, fetchFile = load) {
   }
 
   return {
-    now, choose, takeFiles, addModels, addProgram, again, act, restart,
+    now, choose, takeFiles, addModels, addProgram, update, again, act, restart,
     /** The names of models that the files of this project hold. */
     models: () => modelNames(whole),
     /**

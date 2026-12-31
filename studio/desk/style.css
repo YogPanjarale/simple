@@ -141,9 +141,9 @@ main { flex: 1; min-height: 0; position: relative; }
 #lost:empty { display: none; }
 #trouble { position: absolute; left: 16px; right: 16px; top: 50px; z-index: 5; max-width: 640px; padding: 10px 14px; font-weight: 700; color: var(--bad); background: var(--face); border: 1px solid; border-radius: 2px; }
 .card { background: var(--face); border: 1px solid var(--edge); border-radius: 2px; box-shadow: 0 2px 8px #0006; padding: 12px 16px; }
-#which { width: min(440px, calc(100vw - 24px)); padding: 14px 18px; color: var(--ink); background: var(--face); border: 1px solid var(--edge); border-radius: 2px; }
-#which h2 { font-size: 14px; margin: 0 0 6px; }
-#which .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#which, #flash { width: min(440px, calc(100vw - 24px)); padding: 14px 18px; color: var(--ink); background: var(--face); border: 1px solid var(--edge); border-radius: 2px; }
+#which h2, #flash h2 { font-size: 14px; margin: 0 0 6px; }
+#which .row, #flash .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 #rom { position: absolute; z-index: 6; inset: 0; margin: auto; width: min(520px, calc(100% - 24px)); height: fit-content; padding: 20px 24px; }
 #rom h2 { font-size: 21px; line-height: 1.25; }
 #rom p { margin: 8px 0 14px; }
@@ -199,6 +199,7 @@ h3 { margin-bottom: 4px; font-size: 12px; color: var(--soft); }
 #serial.single h3 { display: none; }
 pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 #serial pre { flex: 1; }
+#serial > p { margin: 4px 12px; font: 12px var(--mono); color: var(--soft); }
 #serial form { display: flex; border-top: 1px solid var(--line); }
 #serial form input { flex: 1; height: 26px; padding: 0 12px; font: 12px var(--mono); background: none; border: 0; }
 #serial form .b { border-width: 0 0 0 1px; border-radius: 0; }

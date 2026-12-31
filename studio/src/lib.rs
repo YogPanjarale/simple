@@ -46,6 +46,8 @@ pub struct Engine {
     stopped: Option<String>,
     /// Python files on their way to a chip with MicroPython.
     python: Option<python::Python>,
+    /// The Python files themselves, for a chip that gets MicroPython again.
+    modules: Vec<(String, Vec<u8>)>,
     /// For each speaker the number of the first sample the page does not have.
     heard: HashMap<String, u64>,
 }
@@ -103,6 +105,7 @@ impl Engine {
             }
         }
         let chip = load::prepare(&mut session, &project.files)?;
+        let modules = python.clone();
         let python =
             match (python.is_empty(), chip) {
                 (true, _) => None,
@@ -133,6 +136,7 @@ impl Engine {
             play: None,
             stopped: None,
             python,
+            modules,
             heard: HashMap::new(),
         })
     }
@@ -148,6 +152,11 @@ impl Engine {
         if !self.pcb.is_null() {
             describe["pcb"] = self.pcb.clone();
         }
+        let controllers = self.session.board.controllers();
+        describe["controllers"] = controllers
+            .into_iter()
+            .map(|(id, chip)| json!({"id": id, "chip": chip}))
+            .collect();
         if !self.boards.is_null() {
             describe["boards"] = self.boards.clone();
         }
@@ -195,6 +204,28 @@ impl Engine {
             return Ok(told.collect());
         }
         self.session.command(command)
+    }
+
+    /// Replaces the program of a controller: `Session::update_firmware`. A chip that gets
+    /// MicroPython gets the project's Python files again.
+    pub fn update_firmware(&mut self, part: Option<&str>, files: &[(String, Vec<u8>)]) -> Value {
+        let answer = self.session.update_firmware(part, files);
+        if answer["ok"] != json!(true) {
+            return answer;
+        }
+        let part = answer["controller"].as_str().unwrap_or_default();
+        let snake = files.iter().any(|file| python::is_micropython(&file.1));
+        if snake && !self.modules.is_empty() {
+            self.python = Some(python::Python::new(part.to_string(), &self.modules));
+        } else if !snake
+            && self
+                .python
+                .as_ref()
+                .is_some_and(|python| python.is_on(part))
+        {
+            self.python = None;
+        }
+        answer
     }
 
     /// How much work the board has done so far.

@@ -10,6 +10,7 @@ import { gather } from './desk/findings.js';
 import { report } from './desk/report.js';
 import { stepStates, stepText } from './steps.js';
 import { pythonFiles } from './desk/python.js';
+import { controllersOf, updateFirmware, updateLine } from './firmware.js';
 import { base, cardFiles, needsRom, pickBoard, pickFiles, scriptFiles, wanted } from './wokwi.js';
 import { createWasmEngine } from './wasm-engine.js';
 
@@ -20,6 +21,8 @@ node simple.js break FOLDER [--kind missing|opens|shorts] [--most 50] [--workers
                                             would the test notice?
 FOLDER may also be one or more files: a circuit (.simple, diagram.json, .kicad_pcb) and its program.
 --rom FILE   the boot ROM of a Pico      --json   the answer for programs
+--firmware FILE [--controller ID]   update firmware first: this program in place of the project's
+             (.bin, .elf, .uf2, or an ESP build folder with flasher_args.json)
 It ends with 0 if all is well, 1 if something is wrong, and 2 if it could not run.`;
 const KINDS = ['missing', 'opens', 'shorts'];
 /** A test may wait for something that never comes. */
@@ -69,10 +72,19 @@ const wasm = () => {
   if (!fs.existsSync(at)) throw new Trouble('studio.wasm is not built yet. README.md says how.');
   return WebAssembly.compile(fs.readFileSync(at));
 };
-async function open(module, { files, rom }, faults = []) {
+async function open(module, { files, rom, diagram, firmware }, faults = []) {
   const engine = createWasmEngine(module);
   const more = faults.length ? [{ name: 'faults.json', bytes: new TextEncoder().encode(JSON.stringify(faults)) }] : [];
-  return { engine, describe: await engine.open({ id: 'command', files: [...files, ...more], rom }) };
+  const opened = { engine, describe: await engine.open({ id: 'command', files: [...files, ...more], rom }) };
+  if (firmware) {
+    const { given, controller } = firmware;
+    const result = await updateFirmware({ engine, files, describe: opened.describe, drawing: Boolean(diagram) }, { controller, given });
+    const label = controllersOf(opened.describe).find(({ id, label }) => [id, label].includes(controller ?? result.controller))?.label ?? controller;
+    const line = updateLine(result, label, given.map(file => base(file.name)).join(', '));
+    if (!result.ok) throw new Trouble(line);
+    opened.firmware = line;
+  }
+  return opened;
 }
 
 const namesOf = describe => (describe.imported ? new Map(Object.entries(describe.imported.names).map(([mine, engine]) => [engine, mine])) : new Map(describe.parts.map(({ id }) => [id, id])));
@@ -102,7 +114,9 @@ const brief = text => { const plain = text.replace(/\s+/g, ' '); return plain.le
 const print = text => process.stdout.write(`${text}\n`);
 
 async function run(project, module, { seconds, json }) {
-  const opened = await open(module, project), { now, findings } = go(opened, seconds), errors = findings.filter(({ severity }) => severity === 'Error').length;
+  const opened = await open(module, project);
+  if (opened.firmware && !json) print(opened.firmware);
+  const { now, findings } = go(opened, seconds), errors = findings.filter(({ severity }) => severity === 'Error').length;
   const blocks = report({ name: project.name || 'The project', when: new Date().toISOString().slice(0, 16).replace('T', ' '), seconds: now.t, findings, describe: opened.describe, names: namesOf(opened.describe) });
   if (json) print(JSON.stringify({ seconds: now.t, passed: !errors, findings: findings.map(({ key, fix, ...found }) => found), report: blocks.filter(({ is }) => is !== 'picture') }, null, 2));
   else {
@@ -122,7 +136,9 @@ function needScript({ files }) {
 
 async function test(project, module, { json }) {
   needScript(project);
-  const opened = await open(module, project), result = play(opened), { script } = opened.describe;
+  const opened = await open(module, project);
+  if (opened.firmware && !json) print(opened.firmware);
+  const result = play(opened), { script } = opened.describe;
   if (json) print(JSON.stringify(result, null, 2));
   else {
     stepStates(script, result).forEach(({ mark, why }, i) => print(`  ${{ ok: 'ok    ', failed: 'FAILED' }[mark] ?? '-     '} ${stepText(script.steps[i])}${why ? `: ${why}` : ''}`));
@@ -177,7 +193,7 @@ async function breakIt(project, module, { kind, most, workers, json }) {
 }
 
 function options(words) {
-  const [what, ...rest] = words, given = [], chosen = { seconds: 2, most: 50, workers: Math.min(4, Math.max(1, Math.floor(os.availableParallelism() / 2))), kind: '', rom: null, json: false };
+  const [what, ...rest] = words, given = [], chosen = { seconds: 2, most: 50, workers: Math.min(4, Math.max(1, Math.floor(os.availableParallelism() / 2))), kind: '', rom: null, firmware: null, controller: null, json: false };
   for (let i = 0; i < rest.length; i++) {
     const key = rest[i].replace(/^--/, '');
     if (rest[i] === key) given.push(key);
@@ -196,6 +212,7 @@ if (isMainThread) {
   try {
     const { what, given, chosen } = options(process.argv.slice(2)), project = ready(given.flatMap(read), chosen.rom);
     project.name ||= base(path.resolve(given[0]));
+    if (chosen.firmware) project.firmware = { given: read(chosen.firmware), controller: chosen.controller ?? undefined };
     process.exitCode = await { run, test, break: breakIt }[what](project, await wasm(), chosen);
   } catch (error) {
     process.stderr.write(`${error instanceof Trouble ? error.message : `The simulator stopped: ${error.message}`}\n`);

@@ -127,6 +127,11 @@ fn why(text: &str) -> Option<String> {
 }
 
 impl Python {
+    /// Whether this chip is the one with MicroPython.
+    pub fn is_on(&self, part: &str) -> bool {
+        self.part == part
+    }
+
     pub fn new(part: String, files: &[(String, Vec<u8>)]) -> Self {
         let commands: Vec<_> = files
             .iter()
