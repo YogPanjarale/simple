@@ -4,8 +4,8 @@
 use board::{Session, chips};
 use serde_json::{Value, json};
 
-const BOARD: &str = include_str!("../fixtures/musickit/music-kit.kicad_pcb");
-const SETTINGS: &str = include_str!("../fixtures/musickit/project.json");
+const BOARD: &str = include_str!("../../../../studio/projects/musickit/music-kit.kicad_pcb");
+const SETTINGS: &str = include_str!("../../../../studio/projects/musickit/project.json");
 
 /// What plugs into the connectors is not in the board file: 5 V at J1, the
 /// amplifier module, a speaker of 8 ohm, the strip of LEDs, and the cap on J3.
@@ -78,7 +78,10 @@ fn the_switch_does_not_switch_the_kit_off() {
     assert!(copper.contains(bridge));
     let cut = copper.replace(bridge, &bridge.replace("B.Cu", "B.Fab"));
     let (on, dark, amps) = off(&cut, &[("JP4", json!({"kind": "open"}))]);
-    assert!(on > 3.2 && dark < 1.0 && amps < 0.001, "{on} {dark} {amps}");
+    assert!(
+        on > 3.2 && (-0.01..1.0).contains(&dark) && amps < 0.001,
+        "{on} {dark} {amps}"
+    );
 }
 
 /// A lithium cell leaves the regulators no room, 5 V do.
@@ -194,7 +197,8 @@ fn a_finger_plays_and_the_knob_runs_backwards() {
 }
 
 fn play(program: &str, steps: usize, passes: bool) {
-    let script: Value = serde_json::from_str(include_str!("../fixtures/musickit/test.json")).unwrap();
+    let script: Value =
+        serde_json::from_str(include_str!("../../../../studio/projects/musickit/test-designed.json")).unwrap();
     let Some(mut session) = loaded(program) else { return };
     let result = board::script::run(&mut session, &script).unwrap();
     assert_eq!(result["passed"], passes, "{result:#}");
@@ -219,4 +223,31 @@ fn the_corrected_program_turns_the_right_way() {
         return;
     };
     assert_eq!(chosen(&mut session), "voice -> Piano");
+}
+
+/// The run-through of the example on the page: the corrected program, and the bridge of JP4
+/// opened, so the switch switches the kit off.
+#[test]
+fn the_example_script_passes() {
+    let Ok(folder) = std::env::var("MUSICKIT") else {
+        eprintln!("skipped: needs the folder with the kit's program in the variable MUSICKIT");
+        return;
+    };
+    let program = std::fs::read(format!("{folder}/musickit-fixed.bin")).unwrap();
+    let mut settings: Value = serde_json::from_str(SETTINGS).unwrap();
+    settings["parts"]["JP4"] = json!({"kind": "open"});
+    // As the page does it: the bridge of JP4 is taken off the copper.
+    let bridge = "(layer \"B.Cu\")\n\t\t\t(uuid \"6ca2be80-b303-42e4-a2f8-aaf8dbbe2d9e\")";
+    let copper = BOARD.replace("\r\n", "\n");
+    assert!(copper.contains(bridge));
+    let cut = copper.replace(bridge, &bridge.replace("B.Cu", "B.Fab"));
+    let files = [
+        ("music-kit.kicad_pcb".to_string(), cut.into_bytes()),
+        ("project.json".to_string(), settings.to_string().into_bytes()),
+    ];
+    let mut session = Session::open(&files, &chips::registry).unwrap();
+    session.board.load("U2.MCU", &silicon::elf::raw(&program, 0)).unwrap();
+    let script = serde_json::from_str(include_str!("../../../../studio/projects/musickit/test.json")).unwrap();
+    let result = board::script::run(&mut session, &script).unwrap();
+    assert_eq!(result["passed"], true, "{result:#}");
 }

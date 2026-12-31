@@ -266,3 +266,35 @@ R3 10: OUT GND",
     close(volts(&session, "OUT"), 0.5 * (1.0 + 560.0 / 100.0), 0.02);
     clean(&session);
 }
+
+/// Switched off, the output falls to zero and not below, whatever charge is left at the input.
+#[test]
+fn no_output_goes_below_ground() {
+    let linear = |chip: &str, pins: &str, input: f64| {
+        format!(
+            "V1 {input}V Symbol=Simulation_SPICE:VDC: 1=SRC 2=GND\nSW1 PTS645: 1=SRC 2=IN\nC1 10uF: IN GND
+U1 {chip}: {pins}\nC2 47uF: OUT GND\nR1 200: OUT GND"
+        )
+    };
+    let switching = |chip: &str, input: f64| linear(chip, "IN+=IN IN-=GND OUT+=OUT OUT-=GND", input);
+    for text in [
+        linear("AMS1117-3.3", "VI=IN VO=OUT GND=GND", 5.0),
+        linear("LM1117T-3.3", "VIN=IN VOUT=OUT GND=GND", 5.0),
+        linear("LM7805", "VIN=IN VOUT=OUT GND=GND", 9.0),
+        linear("AP2112K-3.3", "VIN=IN VOUT=OUT GND=GND EN=IN NC=NC1", 5.0),
+        switching("LM2596-Module", 12.0),
+        switching("MT3608-Module", 3.7),
+    ] {
+        let mut session = board(&text);
+        act(&mut session, "SW1", "press", Value::Null);
+        session.run(0.05).unwrap();
+        assert!(volts(&session, "OUT") > 3.0, "{} V: {text}", volts(&session, "OUT"));
+        act(&mut session, "SW1", "release", Value::Null);
+        let mut least = f64::INFINITY;
+        for _ in 0..400 {
+            session.run(0.001).unwrap();
+            least = least.min(volts(&session, "OUT"));
+        }
+        assert!(least > -1e-3 && volts(&session, "OUT") < 0.1, "{least} V: {text}");
+    }
+}

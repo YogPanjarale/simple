@@ -514,6 +514,11 @@ body.simple:not(.drawing) #count:not([hidden]) ~ #switch { margin-left: 8px; }
 #library .drop { padding: 10px 12px; border-width: 1px; }
 #library .inner { gap: 0 24px; padding: 14px 20px; }
 #projects .cards { gap: 8px; }
+#projects li:has(.variants) > button { height: auto; }
+#projects .variants { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+#projects .variants small { display: inline; }
+#projects .variants button { flex-direction: row; width: auto; height: auto; padding: 1px 7px; font-size: 12px; }
+#projects .variants button[aria-current=true] { border-color: var(--act); }
 #projects .words { padding: 5px 8px 6px; }
 #projects b { font-size: 13px; }
 

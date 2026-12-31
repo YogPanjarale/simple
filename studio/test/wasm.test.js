@@ -132,7 +132,7 @@ test('the new samples of a speaker come with their rate, each only once', async 
 test('the schematic of a KiCad board has exactly the connections of its pads, and is laid out quickly', async () => {
   for (const name of ['console/console.kicad_pcb', 'musickit/music-kit.kicad_pcb']) {
     const engine = createWasmEngine(module);
-    const described = await engine.open({ id: 'own', files: [{ name: path.basename(name), bytes: fs.readFileSync(path.join(studio, '../engine/crates/board/fixtures', name)) }], rom: null });
+    const described = await engine.open({ id: 'own', files: [{ name: path.basename(name), bytes: fs.readFileSync(path.join(studio, 'projects', name)) }], rom: null });
     const { pcb } = described.describe ?? described;
     const from = performance.now(), model = boardModel(pcb), plan = layout(model), took = performance.now() - from;
     assert.ok(took < 1000, `${name}: ${took} ms`);
