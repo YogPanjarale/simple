@@ -1,4 +1,6 @@
-//! USB to UART bridge with a computer behind it: CP2102N, CH340, FT232.
+//! USB to UART bridge with a computer behind it: CP2102N, CH340, FT232. On a header without a
+//! supply pin it is the adapter that somebody plugged there: powered by the computer, it listens
+//! and takes nothing from the board.
 
 use super::{Spec, boxed};
 use crate::bus::{PushPull, UartRx};
@@ -27,6 +29,7 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
         baud,
         receiver: UartRx::at(baud),
         high: true,
+        own: false,
         text: Vec::new(),
         warned: false,
         bits: VecDeque::new(),
@@ -52,6 +55,8 @@ struct Terminal {
     baud: u32,
     receiver: UartRx,
     high: bool,
+    /// The board does not power it.
+    own: bool,
     /// Bytes of a character that is not complete yet.
     text: Vec<u8>,
     warned: bool,
@@ -66,6 +71,9 @@ impl Terminal {
     }
 
     fn outputs(&self, context: &mut Context) {
+        if self.own {
+            return;
+        }
         let level = |high| self.powered.then_some(high);
         self.txd.drive(context, level(true));
         for (line, asserted) in self.handshake.iter().zip(self.asserted) {
@@ -76,7 +84,7 @@ impl Terminal {
     }
 
     fn look(&mut self, context: &mut Context) {
-        let volts = context.volts(self.supply) - context.volts(self.ground);
+        let volts = self.supplied(context);
         let powered = volts >= 0.9 * self.spec.num("min", 3.0);
         if powered != self.powered {
             self.powered = powered;
@@ -85,7 +93,18 @@ impl Terminal {
             self.outputs(context);
         }
         let own = if powered { self.spec.num("iq", 10e-3) } else { 0.0 };
-        context.load(self.load, own, volts);
+        if !self.own {
+            context.load(self.load, own, volts);
+        }
+    }
+
+    /// Volts that the bridge works from.
+    fn supplied(&self, context: &Context) -> f64 {
+        match self.own {
+            // The logic level of the bridges above.
+            true => 3.3,
+            false => context.volts(self.supply) - context.volts(self.ground),
+        }
     }
 
     fn receive(&mut self, context: &mut Context) {
@@ -121,8 +140,17 @@ impl Terminal {
 
 impl Device for Terminal {
     fn build(&mut self, build: &mut Build) {
-        self.supply = build.pin("VCC|VDD|VREGIN|3V3|VIO");
+        const SUPPLY: &str = "VCC|VDD|VREGIN|3V3|VIO";
         self.ground = build.pin("GND|VSS|EP");
+        let supply = build.try_pin(SUPPLY);
+        if supply.is_none() {
+            self.own = true;
+            self.supply = self.ground;
+            self.rxd = build.pin("RXD|RX");
+            build.timer(LOOK, 0);
+            return;
+        }
+        self.supply = build.pin(SUPPLY);
         let (min, max) = (self.spec.num("min", 3.0), self.spec.num("max", 5.5));
         build.power(self.supply, self.ground, min, max, self.spec.source.clone());
         self.load = build.add(ElementDef::Resistor {
@@ -157,7 +185,7 @@ impl Device for Terminal {
         }
         // CP2102N data sheet, table 3.8: high from VIO - 0.6 V on, low below 0.6 V.
         let level = volts - context.volts(self.ground);
-        let supply = context.volts(self.supply) - context.volts(self.ground);
+        let supply = self.supplied(context);
         let high = if self.high { level > 0.6 } else { level >= supply - 0.6 };
         if high != self.high {
             self.high = high;
@@ -186,6 +214,7 @@ impl Device for Terminal {
 
     fn command(&mut self, context: &mut Context, name: &str, value: &Value) -> Result<(), String> {
         match (name, value) {
+            ("send", Value::String(_)) if self.own => return Err("it only listens: no TXD on this header".into()),
             ("send", Value::String(text)) => {
                 for byte in text.bytes() {
                     self.bits.push_back(false);

@@ -120,7 +120,7 @@ export function createSession(worker, on, fetchFile = load) {
       }
       if (project.kicad) {
         const board = pickBoard(files);
-        if (board.several) return stop('There is more than one board.');
+        if (board.several) return stop('There is more than one board: name each under "boards" in project.json.');
         files = [...board.files, ...whole.filter(isSpice)];
       }
       const why = missing(project, now.rom);
@@ -150,7 +150,7 @@ export function createSession(worker, on, fetchFile = load) {
     const fresh = all || files.some(file => file.name.split('/').pop() === 'diagram.json' || file.name.toLowerCase().endsWith(ENDING)) || pickBoard(files);
     now.given = fresh ? files : [...files, ...now.given.filter(old => !files.some(file => file.name === old.name))];
     const given = now.given, board = pickBoard(given), changes = project ? project.changes : fresh ? undefined : now.project?.changes;
-    if (board) return choose({ id: 'own', name: project?.name || titleOf(given, '.kicad_pcb', 'Your board'), given, changes, kicad: true, needsRom: board.needsRom });
+    if (board) return choose({ id: 'own', name: project?.name || titleOf(given, board.named ? 'project.json' : '.kicad_pcb', 'Your board'), given, changes, kicad: true, needsRom: board.needsRom });
     const own = asDiagram(given), { diagram } = pickFiles(own.files);
     return choose({ id: 'own', name: project?.name || own.circuit?.name || titleOf(given, 'diagram.json', 'Your project'), given, changes, wokwi: true, needsRom: diagram ? needsRom(diagram) : false });
   }

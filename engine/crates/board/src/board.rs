@@ -106,6 +106,8 @@ struct ChipSlot {
     wired: u128,
     supplies: Vec<ChipSupply>,
     reset: Option<ResetPin>,
+    /// The ground of its board.
+    ground: NodeId,
     /// Bytes from the USB serial port that are not yet a whole character.
     typed: Vec<u8>,
 }
@@ -163,6 +165,7 @@ pub struct Board {
     pub design: Design,
     pub placed: Vec<Placed>,
     pub elements: Vec<ElementDef>,
+    /// The ground of the first board: zero volts of the circuit.
     pub ground: NodeId,
     pub t: Ps,
     pub findings: Vec<Finding>,
@@ -271,6 +274,16 @@ pub(crate) fn whole_characters(bytes: &mut Vec<u8>) -> String {
     String::from_utf8_lossy(&std::mem::replace(bytes, rest)).into_owned()
 }
 
+/// The pad that a pin names. KiCad's symbols add what else a pad can do, as `GPIO26_ADC0`, and
+/// Espressif's module symbols write `IO6` and `IO20/RXD` for `GPIO6` and `GPIO20`.
+fn pad_of(chip: &dyn Chip, function: &str) -> Option<u8> {
+    chip.pad_by_name(function).or_else(|| {
+        let first = function.split(['/', '_']).next()?;
+        let number = first.strip_prefix("GPIO").or_else(|| first.strip_prefix("IO"))?;
+        chip.pad_by_name(&format!("GPIO{}", number.parse::<u8>().ok()?))
+    })
+}
+
 fn supply_names(index: u8) -> String {
     match index {
         0 => "IOVDD|VDDIO|VDDIN|VDD|3V3|VCC|VDD3P3|VDDA3P3|AVDD".into(),
@@ -283,7 +296,10 @@ fn supply_names(index: u8) -> String {
 impl Board {
     pub fn new(mut design: Design, side: &Sidecar, registry: Registry) -> Result<Self, String> {
         let ground = design
-            .ground()
+            .grounds
+            .first()
+            .map(|&(_, node)| node)
+            .or_else(|| design.ground())
             .ok_or("the board has no ground net (no net name contains GND)")?;
         let mut notes = Vec::new();
         let kind = |id: &str| side.parts.get(id)?.get("kind").cloned();
@@ -325,9 +341,20 @@ impl Board {
             }
         }
         let planned = faults::cut(&mut design, &side.faults, &rail_names)?;
+        // A board without a cable to the first one has a ground that nothing holds. This keeps
+        // it at zero and carries no current worth naming. Own choice.
+        for &(_, node) in design.grounds.iter().skip(1) {
+            elements.push(ElementDef::Resistor {
+                a: node,
+                b: ground,
+                ohms: 1e9,
+            });
+        }
 
         for part_index in 0..design.parts.len() {
             let id = design.parts[part_index].id.clone();
+            // The ground of the part's own board.
+            let home = design.ground_of(&id).unwrap_or(ground);
             let settings = side.parts.get(&id).cloned().unwrap_or_default();
             if let Some(value) = settings.get("value") {
                 design.parts[part_index].value = value.clone();
@@ -412,7 +439,7 @@ impl Board {
                         first_timer: Vec::new(),
                         notes: Vec::new(),
                         inputs: Vec::new(),
-                        ground,
+                        ground: home,
                     };
                     device.build(&mut build);
                     notes.extend(build.notes.into_iter().map(|note| format!("{id} {note}")));
@@ -467,15 +494,15 @@ impl Board {
                         .map(|pin| (pin.function.clone(), pin.node))
                         .collect::<Vec<_>>();
                     for (function, node) in pin_nodes {
-                        let Some(number) = chip.pad_by_name(&function) else {
+                        let Some(number) = pad_of(chip.as_ref(), &function) else {
                             continue;
                         };
                         if !seen.insert(number) {
                             continue;
                         }
                         let pad = chip.pad(number);
-                        let drive = source_pair(&mut design, &mut elements, ground, node, pad.drive);
-                        let pull = source_pair(&mut design, &mut elements, ground, node, pad.pull);
+                        let drive = source_pair(&mut design, &mut elements, home, node, pad.drive);
+                        let pull = source_pair(&mut design, &mut elements, home, node, pad.pull);
                         watched |= 1u128 << number;
                         pads.push(ChipPad {
                             pin: number,
@@ -508,11 +535,11 @@ impl Board {
                                     })
                                     .flatten()
                             })
-                            .unwrap_or(ground);
+                            .unwrap_or(home);
                         let current = elements.len();
                         elements.push(ElementDef::Current {
                             from: node,
-                            to: ground,
+                            to: home,
                             amps: 0.0,
                         });
                         supplies.push(ChipSupply {
@@ -526,7 +553,7 @@ impl Board {
                         supply_limits.push(SupplyLimit {
                             part: part_index,
                             vdd: node,
-                            gnd: ground,
+                            gnd: home,
                             min: range.min,
                             max: range.max,
                             source: "supply range in the chip datasheet".into(),
@@ -546,7 +573,7 @@ impl Board {
                         {
                             // The RP2040, the STM32 and the SAMD21 pull it up themselves, the ESP32 family does not.
                             elements.push(ElementDef::Resistor {
-                                a: supplies.first().map_or(ground, |supply| supply.node),
+                                a: supplies.first().map_or(home, |supply| supply.node),
                                 b: node,
                                 ohms: 50e3,
                             });
@@ -568,6 +595,7 @@ impl Board {
                         wired: watched,
                         supplies,
                         reset,
+                        ground: home,
                         typed: Vec::new(),
                     });
                     placed.push(Placed {
@@ -589,10 +617,11 @@ impl Board {
             if !volts.is_finite() || !ohms.is_finite() || *ohms <= 0.0 {
                 return Err(format!("supply on {net} needs finite volts and positive resistance"));
             }
+            let home = design.ground_of(&design.nodes[node].name).unwrap_or(ground);
             let (voltage, _) = source_pair(
                 &mut design,
                 &mut elements,
-                ground,
+                home,
                 node,
                 Some(Source {
                     volts: *volts,
@@ -602,7 +631,11 @@ impl Board {
             rails.push((name, voltage));
         }
 
-        for supply in chips.iter_mut().flat_map(|slot| &mut slot.supplies) {
+        let held = chips.iter_mut().flat_map(|slot| {
+            let home = slot.ground;
+            slot.supplies.iter_mut().map(move |supply| (home, supply))
+        });
+        for (ground, supply) in held {
             supply.firm = supply.node == ground
                 || elements.iter().any(|element| match *element {
                     ElementDef::Voltage { plus, minus, .. } => {
@@ -776,7 +809,8 @@ impl Board {
             let strap = board.placed[*part]
                 .at
                 .and_then(|at| board.devices[at].device.i2c_strap());
-            address.address |= strap.is_some_and(|node| board.volts(node) >= 1.0) as u8;
+            let zero = board.volts(board.home(*part));
+            address.address |= strap.is_some_and(|node| board.volts(node) - zero >= 1.0) as u8;
             let whole = board.placed[*part]
                 .at
                 .and_then(|at| board.devices[at].device.i2c_strapped(&board.volts));
@@ -802,7 +836,7 @@ impl Board {
         for index in 0..self.chips.len() {
             let slot = &mut self.chips[index];
             for supply in &mut slot.supplies {
-                let volts = self.volts[supply.node] - self.volts[self.ground];
+                let volts = self.volts[supply.node] - self.volts[slot.ground];
                 slot.chip.set_supply(0, supply.index, volts);
                 supply.last_volts = Some(volts);
             }
@@ -866,7 +900,7 @@ impl Board {
                     continue;
                 };
                 let to = if a == from { b } else { a };
-                let supply = to == self.ground || self.supplies.iter().any(|supply| supply.vdd == to);
+                let supply = self.is_ground(to) || self.supplies.iter().any(|supply| supply.vdd == to);
                 if (a == from || b == from) && ohms < 10e3 && !supply && !reached.contains(&to) {
                     reached.push(to);
                 }
@@ -909,13 +943,14 @@ impl Board {
 
     fn i2c_pull_ups(&mut self) {
         let mut checked = HashSet::new();
-        for &(_, address) in &self.i2c_devices {
+        for &(part, address) in &self.i2c_devices {
+            let zero = self.volts[self.home(part)];
             if !checked.insert((address.scl, address.sda)) {
                 continue;
             }
             let missing = [address.scl, address.sda]
                 .into_iter()
-                .filter(|&node| self.volts[node] < 1.0 && !self.pulled_up(node))
+                .filter(|&node| self.volts[node] - zero < 1.0 && !self.pulled_up(node))
                 .map(|node| self.net_name(node))
                 .collect::<Vec<_>>();
             if !missing.is_empty() {
@@ -947,7 +982,7 @@ impl Board {
                     continue;
                 };
                 let to = if a == from { b } else { a };
-                if (a == from || b == from) && ohms <= 1e6 && to != self.ground && !reached.contains(&to) {
+                if (a == from || b == from) && ohms <= 1e6 && !self.is_ground(to) && !reached.contains(&to) {
                     reached.push(to);
                 }
             }
@@ -968,15 +1003,26 @@ impl Board {
         self.volts[node]
     }
 
+    /// The ground of the board that a part is on.
+    pub(crate) fn home(&self, part: usize) -> NodeId {
+        self.design
+            .ground_of(&self.design.parts[part].id)
+            .unwrap_or(self.ground)
+    }
+
+    pub(crate) fn is_ground(&self, node: NodeId) -> bool {
+        node == self.ground || self.design.grounds.iter().any(|&(_, ground)| ground == node)
+    }
+
     pub fn net_volts(&self, net: &str) -> Option<f64> {
         self.design.find(net).map(|node| self.volts(node))
     }
 
     /// Every chip pin that is wired: part, net, volts on it, volts of the chip's supply.
     pub(crate) fn chip_pins(&self) -> Vec<(usize, NodeId, f64, f64)> {
-        let ground = self.volts[self.ground];
         let mut pins = Vec::new();
         for chip in &self.chips {
+            let ground = self.volts[chip.ground];
             let supply = chip
                 .supplies
                 .first()
@@ -1075,7 +1121,8 @@ impl Board {
         let chip = self.chips.iter().find(on).or(self.chips.first());
         let volts = chip
             .and_then(|slot| slot.supplies.first())
-            .map_or(0.0, |supply| self.volts[supply.node] - self.volts[self.ground]);
+            .zip(chip)
+            .map_or(0.0, |(supply, slot)| self.volts[supply.node] - self.volts[slot.ground]);
         if volts > 1.0 { volts } else { 3.3 }
     }
 
@@ -1111,10 +1158,12 @@ impl Board {
 
     fn set_source(&mut self, element: ElId, value: f64) {
         // A regulator's source stands on its input, all others on ground.
+        let zero = self.element_parts.get(element).copied().flatten();
+        let zero = zero.map_or(self.ground, |part| self.home(part));
         let mut below = 0.0;
         if let ElementDef::Voltage { volts, minus, .. } = &mut self.elements[element] {
             *volts = value;
-            below = self.volts[*minus] - self.volts[self.ground];
+            below = self.volts[*minus] - self.volts[zero];
         } else if let ElementDef::Regulated { volts, .. } = &mut self.elements[element] {
             *volts = value;
         }
@@ -1270,7 +1319,7 @@ impl Board {
         for slot in &mut self.chips {
             let mut met = false;
             for pad in &mut slot.pads {
-                let volts = self.volts[pad.node];
+                let volts = self.volts[pad.node] - self.volts[slot.ground];
                 if moved(pad.last_volts, volts) {
                     slot.chip.set_pad(t, pad.pin, volts);
                     pad.last_volts = Some(volts);
@@ -1279,7 +1328,7 @@ impl Board {
                 }
             }
             for supply in &mut slot.supplies {
-                let volts = self.volts[supply.node] - self.volts[self.ground];
+                let volts = self.volts[supply.node] - self.volts[slot.ground];
                 if moved(supply.last_volts, volts) {
                     slot.chip.set_supply(t, supply.index, volts);
                     supply.last_volts = Some(volts);
@@ -1288,8 +1337,8 @@ impl Board {
                 }
             }
             if let (Some(reset), Some(supply)) = (&mut slot.reset, slot.supplies.first()) {
-                let volts = self.volts[reset.node] - self.volts[self.ground];
-                let full = self.volts[supply.node] - self.volts[self.ground];
+                let volts = self.volts[reset.node] - self.volts[slot.ground];
+                let full = self.volts[supply.node] - self.volts[slot.ground];
                 // Below zero the two thresholds would change places, and the chip never come to rest.
                 let asserted = full <= 0.0 || volts < if reset.asserted { RESET_HIGH } else { RESET_LOW } * full;
                 if asserted != reset.asserted {
@@ -1518,7 +1567,7 @@ impl Board {
                 Levels::Supply(_, high) => high * (self.volts[input.vdd] - self.volts[input.gnd]),
                 Levels::Volts(_, high) => high,
             };
-            supply - self.volts[self.ground] > high + 0.1
+            supply - self.volts[slot.ground] > high + 0.1
         });
         alone && taken && strong && !self.record.tracks.iter().any(|track| track.node == node)
     }

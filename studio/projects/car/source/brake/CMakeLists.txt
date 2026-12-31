@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.13)
+include($ENV{PICO_SDK_PATH}/pico_sdk_init.cmake)
+project(brake C CXX ASM)
+pico_sdk_init()
+# brake_flood holds the mistake that keeps the bus busy.
+foreach(name brake brake_flood)
+    add_executable(${name} main.c)
+    target_link_libraries(${name} pico_stdlib hardware_adc hardware_pwm hardware_spi hardware_watchdog)
+endforeach()
+target_compile_definitions(brake_flood PRIVATE FLOOD)

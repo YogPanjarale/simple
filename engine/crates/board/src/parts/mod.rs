@@ -10,6 +10,8 @@ mod bipolar;
 mod bmp280;
 mod breakout;
 mod buffers;
+mod cable;
+mod car;
 mod charge;
 mod comparator;
 mod compass;
@@ -407,6 +409,8 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| mpr121::make(spec, part))
         .or_else(|| apa102::make(spec, part))
         .or_else(|| tlc5947::make(spec, part))
+        .or_else(|| cable::make(spec, part))
+        .or_else(|| car::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

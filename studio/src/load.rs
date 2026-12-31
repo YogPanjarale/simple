@@ -36,7 +36,7 @@ fn settings(files: &[(String, Vec<u8>)]) -> Value {
         .iter()
         .filter(|file| file.0.ends_with(".json"))
         .filter_map(|file| serde_json::from_slice::<Value>(&file.1).ok())
-        .find(|value| value["board"].is_string())
+        .find(|value| value["board"].is_string() || value["boards"].is_object())
         .unwrap_or_default()
 }
 

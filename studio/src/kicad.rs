@@ -10,19 +10,42 @@ type Files = Vec<(String, Vec<u8>)>;
 
 const BACK: u8 = copper::LAYER_COUNT - 1;
 
-/// The board file of a project, or nothing for projects of another kind.
-pub fn read(files: &Files) -> Result<Option<Board>, String> {
+/// The board files of a project, or none for projects of another kind. With `boards` in the
+/// settings each comes with its name; else there is one, without a name.
+pub fn read(files: &Files) -> Result<Vec<(String, Board)>, String> {
+    let settings = files
+        .iter()
+        .filter_map(|file| serde_json::from_slice::<Value>(&file.1).ok())
+        .find(is_settings)
+        .unwrap_or_default();
+    let parse = |(name, bytes): &(String, Vec<u8>)| {
+        let text = std::str::from_utf8(bytes).map_err(|_| format!("{name} is not text"))?;
+        Board::read(text).map_err(|error| format!("{name}: {error}"))
+    };
     let mut boards = files.iter().filter(|file| file.0.ends_with(".kicad_pcb"));
-    let Some((name, bytes)) = boards.next() else {
-        return Ok(None);
+    if let Some(named) = settings["boards"].as_object() {
+        let mut list = Vec::new();
+        for (name, wanted) in named {
+            let wanted = wanted.as_str().unwrap_or_default();
+            // A file that is missing or of another kind is for the board engine to judge.
+            let file = boards
+                .clone()
+                .find(|file| file.0 == wanted || file.0.ends_with(&format!("/{wanted}")));
+            if let Some(file) = file {
+                list.push((name.clone(), parse(file)?));
+            }
+        }
+        return Ok(list);
+    }
+    let Some(file) = boards.next() else {
+        return Ok(Vec::new());
     };
     if boards.next().is_some() {
-        return Err("more than one .kicad_pcb file: give only one board".into());
+        return Err(
+            "more than one .kicad_pcb file: name each under \"boards\" in project.json".into(),
+        );
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| format!("{name} is not text"))?;
-    Board::read(text)
-        .map(Some)
-        .map_err(|error| format!("{name}: {error}"))
+    Ok(vec![(String::new(), parse(file)?)])
 }
 
 /// Fills in what a board file cannot say, as long as there is only one sensible answer: which chip
@@ -50,7 +73,7 @@ pub fn complete(session: &Session, files: &mut Files) -> Result<bool, String> {
         let cell = open_cells(session).find(|cell| settings["parts"][cell].is_null());
         if let Some(cell) = cell {
             settings["parts"][cell] = json!({ "kind": "battery" });
-        } else if let Some((net, volts)) = rail(&nets(session)) {
+        } else if let Some((net, volts)) = rail(&nets(session, "")) {
             settings["power"] = json!([{ "net": net, "volts": volts }]);
         }
     }
@@ -68,7 +91,7 @@ pub fn complete(session: &Session, files: &mut Files) -> Result<bool, String> {
 
 /// As the board engine recognises its settings among other JSON files.
 fn is_settings(value: &Value) -> bool {
-    ["board", "parts", "power", "rules"]
+    ["board", "boards", "parts", "power", "rules"]
         .iter()
         .any(|key| !value[*key].is_null())
 }
@@ -128,14 +151,14 @@ fn open_cells(session: &Session) -> impl Iterator<Item = String> + '_ {
         .map(|(part, _)| part.id.clone())
 }
 
-fn nets(session: &Session) -> Vec<String> {
+fn nets(session: &Session, prefix: &str) -> Vec<String> {
     let nodes = session.board.design.nodes.iter();
     let mut names: Vec<_> = nodes
-        .filter(|node| node.pins > 0 && !node.name.is_empty() && !node.name.starts_with("Net-("))
-        .filter(|node| {
-            !node.name.starts_with("unconnected-") && !node.name.contains(['#', '@', '.'])
-        })
-        .map(|node| node.name.clone())
+        .filter(|node| node.pins > 0)
+        .filter_map(|node| Some((node.name.as_str(), node.name.strip_prefix(prefix)?)))
+        .filter(|(_, own)| !own.is_empty() && !own.starts_with("Net-("))
+        .filter(|(_, own)| !own.starts_with("unconnected-") && !own.contains(['#', '@', '.']))
+        .map(|(name, _)| name.to_string())
         .collect();
     names.sort();
     names.dedup();
@@ -166,8 +189,22 @@ fn rail(nets: &[String]) -> Option<(String, f64)> {
         .map(|(net, (_, volts))| (net.clone(), volts))
 }
 
-/// Everything the page needs to draw the board, in mm. Paths are in the language of SVG.
-pub fn look(board: &Board, session: &Session, files: &Files) -> Value {
+/// Everything the page needs to draw one board, in mm. Paths are in the language of SVG. `name`
+/// is that of the board among several, and empty for a single one; names of parts and nets
+/// get it in front, as the session has them.
+pub fn look(name: &str, board: &Board, session: &Session, files: &Files) -> Value {
+    let prefix = if name.is_empty() {
+        String::new()
+    } else {
+        format!("{name}.")
+    };
+    let net = |net: &str| {
+        if prefix.is_empty() || net.is_empty() {
+            net.to_string()
+        } else {
+            format!("{prefix}{}", net.trim_start_matches('/'))
+        }
+    };
     let settings = files
         .iter()
         .filter_map(|file| serde_json::from_slice::<Value>(&file.1).ok())
@@ -185,7 +222,7 @@ pub fn look(board: &Board, session: &Session, files: &Files) -> Value {
                 let mut value = path(&area.shape);
                 value["name"] = json!(pad.number);
                 value["function"] = json!(pad.function);
-                value["net"] = json!(board.nets[pad.net]);
+                value["net"] = json!(net(&board.nets[pad.net]));
                 value["front"] = json!(area.layers & 1 != 0);
                 value["back"] = json!(area.layers & 1 << BACK != 0);
                 pads.push(value);
@@ -195,7 +232,7 @@ pub fn look(board: &Board, session: &Session, files: &Files) -> Value {
             continue;
         }
         parts.push(json!({
-            "id": footprint.reference(),
+            "id": format!("{prefix}{}", footprint.reference()),
             "value": footprint.value(),
             "footprint": footprint.name,
             "back": footprint.back,
@@ -222,8 +259,8 @@ pub fn look(board: &Board, session: &Session, files: &Files) -> Value {
         "back": layer(board, BACK),
         "holes": holes.map(|(at, size)| json!([mm(at.x), mm(at.y), mm(size)])).collect::<Vec<_>>(),
         "parts": parts,
-        "nets": nets(session),
-        "chips": chips(session),
+        "nets": nets(session, &prefix),
+        "chips": chips(session).into_iter().filter(|chip| chip.starts_with(&prefix)).collect::<Vec<_>>(),
         "settings": settings,
         "cut_off_at": board.cut_off_at,
     })

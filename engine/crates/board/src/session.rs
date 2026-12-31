@@ -86,7 +86,7 @@ impl Session {
             let looks = value.as_object().is_some_and(|entries| {
                 entries
                     .keys()
-                    .any(|key| matches!(key.as_str(), "board" | "parts" | "power" | "rules"))
+                    .any(|key| matches!(key.as_str(), "board" | "boards" | "parts" | "power" | "rules"))
             });
             if looks {
                 if project.is_some() {
@@ -114,19 +114,35 @@ impl Session {
             let lines = converted.notes.iter();
             notes.extend(lines.map(|(line, what)| format!("{}, line {line}: {what}", file.0)));
         }
-        let design = match board_file {
-            Some(file) if file.0.ends_with(".kicad_pcb") => {
-                let board = copper::Board::read(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?;
-                let mut design = Design::from_copper(&board);
-                for track in side.faults.iter().map(|fault| &fault["track"]) {
-                    if let (Some(x), Some(y)) = (track[0].as_f64(), track[1].as_f64()) {
-                        design.cut_track(&board, x, y)?;
-                    }
-                }
-                design
+        // One board file: copper or text, with the tracks that a fault cuts.
+        let read = |file: &(String, Vec<u8>), faults: &[Value]| -> Result<Design, String> {
+            if !file.0.ends_with(".kicad_pcb") {
+                return Design::from_text(utf8(file)?).map_err(|error| format!("{}: {error}", file.0));
             }
-            Some(file) => Design::from_text(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?,
-            None => return Err("no board text or copper file".into()),
+            let board = copper::Board::read(utf8(file)?).map_err(|error| format!("{}: {error}", file.0))?;
+            let mut design = Design::from_copper(&board);
+            for track in faults.iter().map(|fault| &fault["track"]) {
+                if let (Some(x), Some(y)) = (track[0].as_f64(), track[1].as_f64()) {
+                    design.cut_track(&board, x, y)?;
+                }
+            }
+            Ok(design)
+        };
+        let design = if !configuration["boards"].is_null() {
+            let named = |name: &str, faults: &[Value]| {
+                let file = files
+                    .iter()
+                    .find(|file| file.0 == name || file.0.ends_with(&format!("/{name}")))
+                    .ok_or_else(|| format!("there is no file {name}"))?;
+                read(file, faults)
+            };
+            let faults = side.faults.clone();
+            crate::cables::assemble(&configuration, &faults, &mut side, &named)?
+        } else {
+            match board_file {
+                Some(file) => read(file, &side.faults)?,
+                None => return Err("no board text or copper file".into()),
+            }
         };
         let mut session = Session::new(design, &side, registry)?;
         session.board.notes.splice(0..0, notes);
