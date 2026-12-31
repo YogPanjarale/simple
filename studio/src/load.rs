@@ -1,10 +1,9 @@
 //! Chips, their programs and the first commands of a project.
 
 use crate::python;
-use board::Session;
+use board::{firmware, Session};
 use serde_json::Value;
 use silicon::chip::Chip;
-use silicon::elf::{self, Image};
 
 /// The same chips as `board::chips`, but the boot ROM of the RP2040 comes from the user.
 pub fn chip(name: &str, rom: &[u8]) -> Result<Option<Box<dyn Chip>>, String> {
@@ -102,7 +101,8 @@ pub fn prepare(
         if python::is_micropython(bytes) {
             snake = Some(part.clone());
         }
-        let image = image(name, bytes, flash_start(session, part, bytes))?;
+        let start = firmware::flash_start(kind(session, part), bytes);
+        let image = firmware::image(name, bytes, start)?;
         session
             .board
             .load(part, &image)
@@ -114,47 +114,12 @@ pub fn prepare(
     Ok(snake)
 }
 
-/// Where the first byte of a plain image belongs: the RP2040 sees its flash at 0x10000000
-/// (datasheet 2.2), the STM32 at 0x08000000 (RM0008 3.3); the ESP32
-/// programs count from the start of the flash chip.
-fn flash_start(session: &Session, part: &str, bytes: &[u8]) -> u32 {
+/// The kind of a part's chip, as the part rules name it.
+fn kind<'a>(session: &'a Session, part: &str) -> &'a str {
     let spec = session
         .board
         .design
         .part(part)
         .and_then(|index| session.board.placed[index].spec.as_ref());
-    match spec.map(|spec| spec.text("chip", "")) {
-        Some("pico" | "rp2040") => 0x1000_0000,
-        Some(name) if name.starts_with("stm32") => 0x0800_0000,
-        Some("samd21") => behind_boot_loader(bytes),
-        _ => 0,
-    }
-}
-
-/// Boards with a SAMD21 have a boot loader in the first 8 KiB, and programs begin behind it. The
-/// vector table says where a program was linked for: none of its handlers is below its start.
-fn behind_boot_loader(bytes: &[u8]) -> u32 {
-    const BOOT_LOADER: u32 = 0x2000;
-    let words = bytes.chunks_exact(4).take(16 + 28).skip(1);
-    let handlers = words.map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]));
-    let lowest = handlers.filter(|handler| *handler != 0).min();
-    if lowest.is_some_and(|lowest| lowest >= BOOT_LOADER) {
-        BOOT_LOADER
-    } else {
-        0
-    }
-}
-
-/// The content decides, not the name of the file.
-fn image(name: &str, bytes: &[u8], start: u32) -> Result<Image, String> {
-    let image = if bytes.starts_with(b"\x7fELF") {
-        elf::elf(bytes)
-    } else if bytes.starts_with(b"UF2\n") {
-        elf::uf2(bytes)
-    } else if bytes.is_empty() {
-        return Err(format!("{name} is empty"));
-    } else {
-        Ok(elf::raw(bytes, start))
-    };
-    image.map_err(|error| format!("{name}: {error:?}"))
+    spec.map_or("", |spec| spec.text("chip", ""))
 }

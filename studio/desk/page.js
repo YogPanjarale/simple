@@ -13,6 +13,7 @@ import { coverageText, playText, stepStates, stepText } from '../steps.js';
 import { findingText, gaps, rgbToRgba, serialShown, timeText } from '../view.js';
 import { checklist, hint, only } from './arrive.js';
 import { wanted, base, boardsOf, programStem, programs } from '../wokwi.js';
+import { controllersOf, isFirmware, updateLine } from '../firmware.js';
 import { createDraw } from './draw.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
@@ -452,7 +453,7 @@ function serial(fresh, waiting) {
     if (text !== null && box.textContent !== text) box.textContent = text;
   }
   follow();
-  $('no-serial').hidden = serials.size > 0;
+  $('no-serial').hidden = serials.size > 0 || $('serial').childElementCount > 0;
   // One port needs no name.
   $('serial').classList.toggle('single', [...serials.values()].filter(box => !box.parentElement.hidden).length < 2);
 }
@@ -527,6 +528,7 @@ function changed() {
   if (now.diagram && !now.opening) $('draw').hidden = $('code').hidden = $('schema').hidden = false;
   $('restart').disabled = !session.canRestart();
   $('export').disabled = !project && !draw?.active();
+  $('update-firmware').disabled = !now.open || draw?.active() === true || !controllersOf(now.describe).length;
   // A board from KiCad has its own schematic there.
   $('export-sch').disabled = !draw?.active() && !now.diagram && !now.circuit;
   // Perhaps it was the wrong file: another one can be chosen.
@@ -1019,6 +1021,8 @@ function takeFiles(files) {
   if (!files.length) return;
   if (files.some(file => /\.zip$/i.test(file.name))) return unpack(files);
   if (files.every(file => SPICE.test(file.name)) && (draw.active() || now.project)) return addModels(files);
+  // A program alone, with a board that runs: it is the new program of that board.
+  if (!draw.active() && now.open && controllersOf(now.describe).length && isFirmware(files)) return updateFirmware(files);
   const boards = draw.active() || !now.diagram || programs(files).length !== files.length ? [] : boardsOf(now.diagram);
   if (boards.length > 1 && !files.some(file => boards.includes(programStem(file)))) return askBoard(files, boards);
   edited = false;
@@ -1056,6 +1060,53 @@ function askBoard(files, boards) {
   asked.showModal();
 }
 $('which-no').addEventListener('click', () => $('which').close());
+
+/** "Update firmware": the running board gets another program. With several controllers it is asked. */
+async function updateFirmware(files, controller) {
+  if (draw.active()) return trouble('Update firmware: finish editing the circuit first.');
+  const controllers = controllersOf(now.describe), named = files.map(file => base(file.name)).join(', ');
+  if (!now.open) return trouble('Update firmware: no board is running.');
+  if (!controllers.length) return trouble('Update firmware: the circuit has no controller.');
+  // A file that is named after a controller is that one's.
+  controller ??= controllers.length === 1 ? controllers[0].id
+    : controllers.find(({ id, label }) => files.every(file => [id, label].includes(programStem(file))))?.id;
+  if (!controller) return askController(files, controllers);
+  const result = await session.update(files, controller);
+  const line = updateLine(result, controllers.find(each => each.id === controller)?.label, named);
+  make('p', line, $('serial'));
+  $('no-serial').hidden = true;
+  say('hint', line);
+  if (!result.ok) return trouble(line);
+  $('trouble').hidden = true;
+  const idle = findings.get('program');
+  if (idle) { items.get(idle)?.remove(); findings.delete('program'); }
+  say('own-files', now.given.map(file => base(file.name)).join(', '));
+  start.opened(now.project);
+}
+
+function askController(files, controllers) {
+  const asked = $('flash');
+  $('flash-file').textContent = files.map(file => base(file.name)).join(', ');
+  $('flash-list').replaceChildren(...controllers.map(({ id, label, chip }) => {
+    const button = make('button', `${label} (${chip})`);
+    button.type = 'button';
+    button.className = 'b';
+    button.addEventListener('click', () => {
+      asked.close();
+      updateFirmware(files, id);
+    });
+    return button;
+  }));
+  asked.showModal();
+}
+$('flash-no').addEventListener('click', () => $('flash').close());
+$('update-firmware').addEventListener('click', () => $('firmware-file').click());
+$('firmware-file').addEventListener('change', async event => {
+  const files = await Promise.all([...event.target.files].map(file => read(file, file.name)));
+  // The same file can be chosen again after a new build.
+  event.target.value = '';
+  if (files.length) updateFirmware(files);
+});
 
 $('own').addEventListener('change', async event => {
   const files = await chosen(event.target.files);

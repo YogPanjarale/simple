@@ -586,6 +586,13 @@ impl Chip for Esp {
         Ok(())
     }
 
+    fn flash(&mut self, image: &Image) -> Result<(), String> {
+        let soc = &mut self.soc;
+        image::update(image, soc.s.model, self.files.boot, &mut soc.flash, &mut soc.mem)?;
+        self.set_symbols(image);
+        Ok(())
+    }
+
     fn pass_bits(&mut self, wires: &[BitWires]) {
         self.soc.s.passing = wires.to_vec();
         self.soc.pins.version += 1;

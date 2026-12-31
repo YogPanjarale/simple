@@ -22,6 +22,9 @@
 | `../studio/projects/*/*.bin`, `*.elf` except those with a row of their own | Copies of `hello-c3.bin`, `hello-esp32.bin`, `hello-s3.bin`, `fade-c3.bin`, `adc-c3.bin`, `hello_gpio_irq.elf` and `handheld.elf` in the rows here | as there |
 | `../studio/desk/fonts/*.ttf` | Atkinson Hyperlegible Next, github.com/googlefonts/atkinson-hyperlegible-next, unchanged | SIL Open Font License 1.1, `../studio/desk/fonts/OFL.txt` |
 | `../studio/projects/lock`, `parking`, `climate`, `dial`, `colour`, `tilt`, `remote`, `scale`, `theremin`: the `.bin` files | Our own programs, the adjacent `main.c`, linked with ESP-IDF 5.2.3 by `scripts/studio-projects.sh` | Apache 2.0, FreeRTOS MIT, newlib BSD and similar |
+| `../studio/projects/printer/marlin.bin` | Marlin with the settings in the adjacent `source/`, and the core and libraries that it links; each in the adjacent `PROGRAMS.md` | GPL 3.0 or later as a whole; parts and texts in `licences/` |
+| `../studio/projects/console/pong.bin`, `reaction.bin` | The programs in the adjacent `source/` with the Arduino core for the ESP32 3.2.0, ESP-IDF 5.4 and libraries; each in the adjacent `PROGRAMS.md` | LGPL (Arduino core, Adafruit NeoPixel) with Apache 2.0, MIT and BSD parts; texts in `licences/` |
+| `../studio/projects/musickit/musickit-fixed.bin`, `musickit.bin` | The program of the Touch Music Kit in the adjacent `source/`, with the same core and libraries; each in the adjacent `PROGRAMS.md` | MIT (the program), LGPL (Arduino core, Adafruit NeoPixel) with Apache 2.0, MIT and BSD parts; texts in `licences/` |
 | `crates/xtensa/tests/fixtures/coremark-*.elf` | EEMBC CoreMark, built with GCC 13.2.0 for 400 iterations; source revision not recorded | Apache 2.0 with the CoreMark terms of use |
 | `crates/xtensa/tests/fixtures/objdump-*.txt` | Random words with the output of the objdump in Espressif's toolchain | output of a program |
 | `crates/esp/src/rom/c3.*`, `c6.*`, `s3.*`, `esp32-rev*` | Espressif, github.com/espressif/esp-rom-elfs, release 20240305; made flat by `scripts/esp-rom.py` | Apache 2.0, `crates/esp/src/rom/LICENSE` |
@@ -35,11 +38,11 @@
 | `crates/esp/fixtures/panic-*.elf`, `spi-*.bin` | The adjacent test programs, linked with ESP-IDF 5.2.3 by `scripts/esp-fixtures.sh`; the paths of the build machine are blanked out | Apache 2.0, FreeRTOS MIT, newlib BSD and similar |
 | `crates/esp/src/packages.rs`, chips and modules | Pin numbers and names of Espressif's KiCad library, github.com/espressif/kicad-libraries | CC BY-SA 4.0 with KiCad's exception for designs |
 
-## Not included: programs of the board tests
+## Programs of the board tests
 
-`crates/board/tests/console.rs` and `crates/board/tests/musickit.rs` run Arduino programs (with code under the LGPL) and `crates/board/tests/marlin.rs` runs
-Marlin (GPL). They take them from outside, from the paths in the variables `CONSOLE`, `MUSICKIT` and `MARLIN`, and are skipped
-without them. They must not be committed or passed on.
+`crates/board/tests/console.rs`, `musickit.rs` and `marlin.rs` take their programs from outside, from the paths in the
+variables `CONSOLE`, `MUSICKIT` and `MARLIN`, and are skipped without them. Only the programs in the table above may be
+passed on, each with its sources and licences.
 
 ## Not included: the boot ROM of the RP2040
 

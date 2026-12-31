@@ -107,6 +107,18 @@ pub extern "C" fn open_board() -> usize {
     })())
 }
 
+/// Takes the files given with `file` as the new program of the controller named in the input,
+/// or of the only one if that is empty. Answers as `Session::update_firmware` does.
+#[no_mangle]
+pub extern "C" fn update_firmware() -> usize {
+    answer((|| {
+        let part = String::from_utf8(take_input()).map_err(|_| "the part id is not UTF-8")?;
+        let files = FILES.with(|files| files.take());
+        let part = (!part.is_empty()).then_some(part.as_str());
+        with_board(|engine| Ok(engine.update_firmware(part, &files)))
+    })())
+}
+
 #[no_mangle]
 pub extern "C" fn run(seconds: f64) -> usize {
     answer(with_board(|engine| {

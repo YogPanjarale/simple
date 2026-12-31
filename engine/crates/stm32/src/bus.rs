@@ -65,6 +65,8 @@ pub mod td {
 pub struct Banks {
     pub flash: BankId,
     pub sram: BankId,
+    /// The core coupled memory of the parts that have it.
+    pub ccm: Option<BankId>,
     pub sys: BankId,
     pub option: BankId,
 }
@@ -230,6 +232,7 @@ impl Bus {
             Banks {
                 flash,
                 sram,
+                ccm,
                 sys,
                 option,
             },

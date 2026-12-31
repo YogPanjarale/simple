@@ -18,6 +18,7 @@
     <div class="menu" role="menu" aria-label="File" hidden>
       <button type="button" role="menuitem" data-press="blank">New circuit</button>
       <button type="button" role="menuitem" data-press="project">Open...</button>
+      <button type="button" role="menuitem" id="update-firmware" disabled>Update firmware...</button>
       <button type="button" role="menuitem" id="export">Export project...</button>
       <button type="button" role="menuitem" id="export-sch" disabled>Export KiCad schematic...</button>
       <button type="button" role="menuitem" id="import-spice">Import SPICE model</button>
@@ -169,6 +170,13 @@
       <div id="which-boards" class="row"></div>
       <div class="row"><button type="button" id="which-no" class="b">Cancel</button></div>
     </dialog>
+    <dialog id="flash" aria-labelledby="h-flash">
+      <h2 id="h-flash">Update firmware</h2>
+      <p>Select the controller for <code id="flash-file"></code>.</p>
+      <div id="flash-list" class="row"></div>
+      <div class="row"><button type="button" id="flash-no" class="b">Cancel</button></div>
+    </dialog>
+    <input id="firmware-file" type="file" multiple hidden>
     <section id="needs" class="card" aria-labelledby="h-needs" hidden>
       <h2 id="h-needs" tabindex="-1">Missing files</h2>
       <ul id="checklist"></ul>

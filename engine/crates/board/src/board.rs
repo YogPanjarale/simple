@@ -1787,6 +1787,53 @@ impl Board {
         self.chip(part)?.chip.load(image)
     }
 
+    /// Replaces the program of a chip while the board runs, as flashing does. The flash is
+    /// written, and then the reset input is pulsed: the pads let go, and RAM and peripherals are
+    /// as after power-on. What is around the chip stays as it is, and time goes on. An image
+    /// that the chip does not take changes nothing.
+    pub fn update(&mut self, part: &str, image: &Image) -> Result<(), String> {
+        let t = self.t;
+        self.chip(part)?;
+        let index = self
+            .chips
+            .iter()
+            .position(|slot| self.design.parts[slot.part].id == part)
+            .ok_or_else(|| format!("{part} is not a chip"))?;
+        // What the old program said until now is its own.
+        self.queue_chip_output(index);
+        let slot = &mut self.chips[index];
+        slot.chip.flash(image)?;
+        slot.typed.clear();
+        slot.chip.reset(t, true);
+        // A button or a circuit that holds the chip in reset goes on doing so.
+        if !slot.reset.as_ref().is_some_and(|reset| reset.asserted) {
+            slot.chip.reset(t, false);
+        }
+        slot.time = slot.time.max(t);
+        self.queue_chip_output(index);
+        // Edges that the old program had still to make never happen; the pads are what the
+        // chip has now.
+        self.chip_events.retain(|event| event.1 != index);
+        let pins: Vec<u8> = self.chips[index].pads.iter().map(|pad| pad.pin).collect();
+        for pin in pins {
+            let pad = self.chips[index].chip.pad(pin);
+            self.apply_chip_event(index, Event::Pad { pin, pad });
+        }
+        self.take_effect()
+    }
+
+    /// The chips that run a program, each with the name of its kind in the part rules.
+    pub fn controllers(&self) -> Vec<(String, String)> {
+        let parts = self.design.parts.iter().zip(&self.placed);
+        parts
+            .filter(|(_, placed)| placed.status == Status::Chip)
+            .filter_map(|(part, placed)| {
+                let chip = placed.spec.as_ref()?.text("chip", "");
+                (!matches!(chip, "script" | "")).then(|| (part.id.clone(), chip.to_string()))
+            })
+            .collect()
+    }
+
     fn chip(&mut self, part: &str) -> Result<&mut ChipSlot, String> {
         let part_index = self.design.part(part).ok_or_else(|| format!("no part called {part}"))?;
         let placed = &self.placed[part_index];

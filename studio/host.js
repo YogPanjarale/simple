@@ -128,6 +128,14 @@ export function createHost({ makeEngine, post, now, every, cancel }) {
           send('measured', { id: message.id, answer, problem });
           break;
         }
+        case 'update': {
+          // A file that does not fit is no reason to stop: the old program runs on.
+          let answer = null, problem;
+          try { answer = engine.update(message.part, message.files); } catch (error) { problem = String(error.message ?? error); }
+          if (answer?.ok) send('snapshot', ...look());
+          send('measured', { id: message.id, answer, problem });
+          break;
+        }
         case 'snapshot':
           send('snapshot', ...look());
           break;

@@ -1,6 +1,6 @@
 // The page's side of the border to the board engine. See README.md.
 
-export const TO_ENGINE = ['open', 'run', 'pause', 'reset', 'command', 'snapshot', 'measure'];
+export const TO_ENGINE = ['open', 'run', 'pause', 'reset', 'command', 'snapshot', 'measure', 'update'];
 export const FROM_ENGINE = ['opened', 'snapshot', 'state', 'error', 'measured'];
 
 /**
@@ -35,6 +35,15 @@ export function createEngine(worker, on) {
     pause() { post('pause'); },
     command(part, action, value) { post('command', { part, do: action, value }); },
     snapshot() { post('snapshot'); },
+    /** Another program for a controller; answers as `update_firmware` of the board engine. */
+    update(part, files) {
+      asked += 1;
+      const id = asked;
+      return new Promise((done, fail) => {
+        waiting.set(id, { done, fail });
+        post('update', { id, part, files });
+      });
+    },
     /** A question of the measuring tools. The answer never comes if another board is opened first. */
     measure(command) {
       asked += 1;

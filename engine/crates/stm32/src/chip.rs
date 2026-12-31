@@ -133,6 +133,58 @@ impl Stm32 {
         self.powered && !self.nrst_low && !self.waiting && !self.locked && !self.no_code && self.bus.stopped.is_none()
     }
 
+    /// Puts a program into the flash and the option bytes. With `erase` the pages or sectors of
+    /// the flash that it touches are erased first, as a flasher does. Nothing is changed if any
+    /// of it does not fit.
+    fn put_program(&mut self, image: &Image, erase: bool) -> Result<(), String> {
+        let part = self.bus.part;
+        let (mut flash, mut options) = (Vec::new(), Vec::new());
+        for segment in image.segments.iter().filter(|segment| !segment.bytes.is_empty()) {
+            let end = segment.load as u64 + segment.bytes.len() as u64;
+            let within = |base: u32, len: u32| segment.load >= base && end <= base as u64 + len as u64;
+            // A program linked for address 0 lands in the flash as well.
+            if within(0x0800_0000, part.flash) || within(0, part.flash) {
+                flash.push(segment);
+            } else if (0x0800_0000..0x0810_0000).contains(&segment.load) {
+                return Err(format!(
+                    "the program ends at {end:#x}, beyond the {} KiB of flash of the {}",
+                    part.flash / 1024,
+                    part.name
+                ));
+            } else if within(0x1FFF_C000, 16) && part.f4() || within(0x1FFF_F800, 16) && !part.f4() {
+                options.push(segment);
+            } else if !(within(0x2000_0000, part.sram) || within(0x1000_0000, part.ccm)) {
+                return Err(format!(
+                    "the program has bytes for {:#010x}, which is neither flash nor RAM of the {}",
+                    segment.load, part.name
+                ));
+            }
+        }
+        if flash.is_empty() {
+            return Err("the program has nothing for the flash".into());
+        }
+        if erase {
+            for segment in &flash {
+                let at = segment.load & 0x07FF_FFFF;
+                let last = at + segment.bytes.len() as u32 - 1;
+                let (from, _) = erase_unit(part, at);
+                let (to, size) = erase_unit(part, last);
+                let length = (to + size).min(part.flash) - from;
+                self.mem.poke(self.bus.banks.flash, from, &vec![0xFF; length as usize]);
+            }
+        }
+        for segment in flash {
+            self.mem
+                .poke(self.bus.banks.flash, segment.load & 0x07FF_FFFF, &segment.bytes);
+        }
+        for segment in options {
+            self.mem.poke(self.bus.banks.option, segment.load & 15, &segment.bytes);
+        }
+        self.image = image.clone();
+        self.bus.forget();
+        Ok(())
+    }
+
     fn power_on(&mut self) {
         let sram = self.bus.banks.sram;
         self.mem.fill(sram, 0, self.mem.len(sram), 0);
@@ -494,6 +546,24 @@ impl Stm32 {
     }
 }
 
+/// Start and length of the page (F1: RM0008 3.3.3) or sector (F4: RM0090 3.3) that holds this
+/// offset in the flash.
+fn erase_unit(part: &Part, at: u32) -> (u32, u32) {
+    let size = match () {
+        () if !part.f4() => {
+            if part.flash > 128 * 1024 {
+                0x800
+            } else {
+                0x400
+            }
+        }
+        () if at < 0x1_0000 => 0x4000,
+        () if at < 0x2_0000 => 0x1_0000,
+        () => 0x2_0000,
+    };
+    (at / size * size, size)
+}
+
 impl Chip for Stm32 {
     fn run(&mut self, until: Ps) -> Run {
         if !self.powered || self.nrst_low || until <= self.time {
@@ -653,38 +723,19 @@ impl Chip for Stm32 {
     }
 
     fn load(&mut self, image: &Image) -> Result<(), String> {
-        let part = self.bus.part;
-        let mut any = false;
-        for segment in image.segments.iter().filter(|segment| !segment.bytes.is_empty()) {
-            let end = segment.load as u64 + segment.bytes.len() as u64;
-            let within = |base: u32, len: u32| segment.load >= base && end <= base as u64 + len as u64;
-            // A program linked for address 0 lands in the flash as well.
-            if within(0x0800_0000, part.flash) || within(0, part.flash) {
-                self.mem
-                    .poke(self.bus.banks.flash, segment.load & 0x07FF_FFFF, &segment.bytes);
-                any = true;
-            } else if (0x0800_0000..0x0810_0000).contains(&segment.load) {
-                return Err(format!(
-                    "the program ends at {end:#x}, beyond the {} KiB of flash of the {}",
-                    part.flash / 1024,
-                    part.name
-                ));
-            } else if within(0x1FFF_C000, 16) && part.f4() || within(0x1FFF_F800, 16) && !part.f4() {
-                self.mem.poke(self.bus.banks.option, segment.load & 15, &segment.bytes);
-            } else if !(within(0x2000_0000, part.sram) || within(0x1000_0000, part.ccm)) {
-                return Err(format!(
-                    "the program has bytes for {:#010x}, which is neither flash nor RAM of the {}",
-                    segment.load, part.name
-                ));
-            }
-        }
-        if !any {
-            return Err("the program has nothing for the flash".into());
-        }
-        self.image = image.clone();
-        self.bus.forget();
+        self.put_program(image, false)?;
         if self.powered && !self.nrst_low {
             self.power_on();
+        }
+        Ok(())
+    }
+
+    fn flash(&mut self, image: &Image) -> Result<(), String> {
+        self.put_program(image, true)?;
+        // What the old program left in RAM is gone, as after power-on.
+        for bank in [Some(self.bus.banks.sram), self.bus.banks.ccm].into_iter().flatten() {
+            let len = self.mem.len(bank);
+            self.mem.fill(bank, 0, len, 0);
         }
         Ok(())
     }
