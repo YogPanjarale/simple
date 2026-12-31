@@ -109,6 +109,7 @@ export function createPower({ box, make, send, keep, swap }) {
   function panel({ id, name, title, type }, state) {
     const root = make('section', '', box), trace = createTrace();
     root.className = `supply ${type || 'ideal'}`;
+    root.dataset.supply = id;
     root.setAttribute('aria-label', `Supply ${title}`);
     const now = { type, volts: state.volts, amps: state.limit };
     const head = make('div', '', root);

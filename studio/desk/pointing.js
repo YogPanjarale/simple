@@ -12,6 +12,8 @@ const HOW = [
   ['[role=slider]', 'Turn: click, then wheel or arrow keys'],
   ['.skin', 'Touch: click and hold'],
   ['.hold', 'Press: click and hold'],
+  ['.settings', 'Click to set it'],
+  ['.plug', 'Click to plug in or pull out'],
   ['[aria-pressed]', 'Click to switch or press'],
   ['*', 'Click to operate'],
 ];

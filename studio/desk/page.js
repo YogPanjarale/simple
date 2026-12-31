@@ -125,7 +125,7 @@ function drawing() {
   bound = bench.keys;
   const { parts, names } = { parts: now.view?.parts ?? {}, names: now.describe?.imported?.names ?? {} };
   const feeds = feedsDrawn(suppliesOf(parts, names).filter(plugged), bench.pins, part => socketOf(svg, part));
-  const showFeeds = drawFeeds(svg, feeds, act, { under: svg.querySelector('.item') });
+  const showFeeds = drawFeeds(svg, feeds, act, { under: svg.querySelector('.item'), settings: supplySettings });
   showFeeds(parts);
   whole();
   $('sensors').replaceChildren();
@@ -154,7 +154,7 @@ function board() {
   svg.classList.add('kicad');
   const show = drawPcb(svg, pcb, now.view.parts, back, act);
   const middleOf = pad => { const [x, y] = centre(pad); return [back ? 2 * pcb.box[0] + pcb.box[2] - x : x, y]; };
-  const showFeeds = drawFeeds(svg, [...feedsOnBoard(suppliesOf(now.view.parts).filter(plugged), pcb, middleOf, part => socketOf(svg, part)), ...speakersBeside(now.view.parts, pcb, middleOf)], act, { unit: BOARD_UNIT });
+  const showFeeds = drawFeeds(svg, [...feedsOnBoard(suppliesOf(now.view.parts).filter(plugged), pcb, middleOf, part => socketOf(svg, part)), ...speakersBeside(now.view.parts, pcb, middleOf)], act, { unit: BOARD_UNIT, settings: supplySettings });
   update = screens => { show(now.view.parts, screens); showFeeds(now.view.parts); sliders(); };
   update([...pictures.values()]);
   $('turn').textContent = back ? 'Flip to front' : 'Flip to back';
@@ -1269,12 +1269,26 @@ addEventListener('keyup', event => {
 }, true);
 addEventListener('blur', () => { player.stop(); down.clear(); corner.mark(player.held()); });
 
+/** Shows a panel, wherever the view keeps it. */
+function reveal(name) {
+  if (body.classList.contains('advanced')) { const beside = name === 'sensors' || name === 'power'; if (!beside || phone.matches) tab(beside ? 'parts' : name); }
+  else if (!body.classList.contains(`with-${name}`)) openers[name].click();
+}
+/** The settings of a supply that was clicked in the drawing, ready to type. */
+function supplySettings(id) {
+  reveal('power');
+  const panel = [...$('power').children].find(one => one.dataset.supply === id);
+  panel?.scrollIntoView({ block: 'nearest' });
+  const field = panel?.querySelector('.set input') ?? panel?.querySelector('select');
+  field?.focus();
+  field?.select?.();
+}
+
 createMenuBar({
   $, menu,
   tool(name, kit) {
     if (kit) document.querySelector(`[data-kit=${kit}]`).click();
-    if (body.classList.contains('advanced')) { const beside = name === 'sensors' || name === 'power'; if (!beside || phone.matches) tab(beside ? 'parts' : name); }
-    else if (!body.classList.contains(`with-${name}`)) openers[name].click();
+    reveal(name);
   },
   tab,
 });
