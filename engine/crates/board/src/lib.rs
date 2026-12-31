@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod bus;
+pub mod cables;
 pub mod can;
 mod checks;
 pub mod chips;

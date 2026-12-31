@@ -158,7 +158,7 @@ fn coverage(board: &Board, steps: &[Value]) -> Value {
                     named.extend(keys(&argument[key]));
                 }
                 for net in keys(&argument["volts"]) {
-                    if let Some(node) = board.design.find(&net).filter(|&node| node != board.ground) {
+                    if let Some(node) = board.design.find(&net).filter(|&node| !board.is_ground(node)) {
                         measured.insert(node, net);
                     }
                 }
@@ -195,10 +195,10 @@ fn coverage(board: &Board, steps: &[Value]) -> Value {
                     .is_some_and(|spec| spec.kind == "capacitor");
                 let pins = &design.parts[member].pins;
                 capacitor
-                    && pins.iter().any(|pin| pin.node == board.ground)
+                    && pins.iter().any(|pin| board.is_ground(pin.node))
                     && pins
                         .iter()
-                        .all(|pin| pin.node == board.ground || supplies.contains(&pin.node))
+                        .all(|pin| board.is_ground(pin.node) || supplies.contains(&pin.node))
             }
         };
         let is_in = |ids: &BTreeSet<String>| members.iter().any(|&member| ids.contains(&design.parts[member].id));

@@ -95,6 +95,7 @@
 ["AO3400","MOSFET"],
 ["AP2112-3.3","voltage regulator"],
 ["AP2112K-3.3","voltage regulator"],
+["AP63203","voltage converter"],
 ["APA102","addressable RGB LED"],
 ["APA107","addressable RGB LED"],
 ["ATSAMD21G18","microcontroller"],

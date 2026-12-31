@@ -12,6 +12,9 @@ pub struct Design {
     pub nodes: Vec<Node>,
     pub copper: Option<CopperLayout>,
     pub cuts: Vec<Cut>,
+    /// Of several boards: the prefix of each one's names, as `engine.`, and its ground.
+    /// Empty for one board.
+    pub grounds: Vec<(String, NodeId)>,
 }
 
 /// A broken track: pairs of nodes that were one piece of copper before.
@@ -411,6 +414,69 @@ impl Design {
             return node;
         }
         self.fresh(name.into())
+    }
+
+    /// The ground of the board that a part or net name belongs to, if there are several boards.
+    pub fn ground_of(&self, name: &str) -> Option<NodeId> {
+        let own = self
+            .grounds
+            .iter()
+            .find(|(prefix, _)| name.starts_with(prefix.as_str()));
+        own.map(|&(_, node)| node)
+    }
+
+    /// Puts several boards into one design. Names of parts and nets get the board's name in
+    /// front, and every board keeps its own ground: only cables join them.
+    pub fn join(boards: Vec<(String, Design)>) -> Result<Design, String> {
+        let mut all = Design::default();
+        all.nodes.push(Node::default());
+        let copper = boards.iter().any(|(_, design)| design.copper.is_some());
+        let mut layout = CopperLayout::default();
+        for (name, design) in boards {
+            let ground = design
+                .ground()
+                .ok_or_else(|| format!("board {name} has no ground net (no net name contains GND)"))?;
+            // Node 0 stands for nothing on every board.
+            let first = all.nodes.len() - 1;
+            let at = |node: NodeId| if node == 0 { 0 } else { first + node };
+            all.nodes.extend(design.nodes.into_iter().skip(1).map(|mut node| {
+                if !node.name.is_empty() {
+                    node.name = format!("{name}.{}", node.name.trim_start_matches('/'));
+                }
+                node
+            }));
+            let parts = design.parts.len();
+            all.parts.extend(design.parts.into_iter().map(|mut part| {
+                part.id = format!("{name}.{}", part.id);
+                part.pins.iter_mut().for_each(|pin| pin.node = at(pin.node));
+                part
+            }));
+            all.cuts.extend(design.cuts.into_iter().map(|mut cut| {
+                cut.pairs.iter_mut().for_each(|pair| *pair = (at(pair.0), at(pair.1)));
+                cut
+            }));
+            if let Some(own) = design.copper {
+                let (pads, tracks) = (layout.places.len(), layout.tracks.len());
+                let moved = |list: Vec<usize>, by: usize| list.into_iter().map(|one| one + by).collect();
+                layout
+                    .part_pads
+                    .extend(own.part_pads.into_iter().map(|list| moved(list, pads)));
+                let routes = own.routes.into_iter();
+                layout
+                    .routes
+                    .extend(routes.map(|((from, to), list)| ((from + pads, to + pads), moved(list, tracks))));
+                layout.places.extend(own.places);
+                layout.tracks.extend(own.tracks.into_iter().map(|mut track| {
+                    track.node = at(track.node);
+                    track
+                }));
+            } else {
+                layout.part_pads.extend(std::iter::repeat_with(Vec::new).take(parts));
+            }
+            all.grounds.push((format!("{name}."), at(ground)));
+        }
+        all.copper = copper.then_some(layout);
+        Ok(all)
     }
 
     pub fn part(&self, id: &str) -> Option<usize> {

@@ -11,7 +11,7 @@ import { createSound, tones } from '../sound.js';
 import { coverageText, playText, stepStates, stepText } from '../steps.js';
 import { findingText, gaps, rgbToRgba, serialShown, timeText } from '../view.js';
 import { checklist, hint, only } from './arrive.js';
-import { base, boardsOf, programStem, programs } from '../wokwi.js';
+import { wanted, base, boardsOf, programStem, programs } from '../wokwi.js';
 import { createDraw } from './draw.js';
 import { drawBoxes } from './boxes.js';
 import { changeable, gather, valueOf, valueText } from './findings.js';
@@ -26,6 +26,8 @@ import { report } from './report.js';
 import { createReporting } from './reporting.js';
 import { createSchematic } from './schemaview.js';
 import { fileName, kicadSchematic } from './kicadsch.js';
+import { boardOfName, chooseBoard } from './boardtabs.js';
+import { unzip } from './unzip.js';
 import { createSettings } from './settings.js';
 import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
@@ -46,7 +48,7 @@ const body = document.body, svg = $('circuit'), phone = matchMedia('(max-width: 
 let update = () => {};
 /** The keys of the keyboard that press a part of the diagram. */
 let keys = new Map();
-let back = false, factor = 1, suggested = false;
+let back = false, factor = 1, suggested = false, boardName = '';
 /** Pictures of the displays, for when the board is turned over. */
 let pictures = new Map();
 const boards = { base: null, piece: null };
@@ -67,7 +69,7 @@ function cleared() {
   lastPlay = null;
   for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
   for (const id of ['findings', 'notes', 'parts', 'names', 'sensors', 'displays', 'serial', 'steps']) $(id).replaceChildren();
-  for (const id of ['draw', 'code', 'schema', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
+  for (const id of ['draw', 'code', 'schema', 'sound', 'p-sensors', 'open-sensors', 'p-displays', 'boards', 'board-bar', 'play-box', 'coverage', 'text-box', 'rom', 'suggest', 'count', 'slow', 'open-report', 'report-beside']) $(id).hidden = true;
   for (const id of ['no-serial', 'no-play', 'no-notes', 'no-findings']) $(id).hidden = false;
   if (!now.diagram) blank();
   update = () => {};
@@ -152,17 +154,18 @@ function opened() {
     for (const { id, model, why } of describe.imported.unknownModels) add({ key: `model-${id}`, severity: 'Warning', title: model ? `Unusable model: ${model}` : `No model: ${id}`, text: `${id}: ${why}. The part is not simulated; its pins are open.`, advice: 'Set the model of the part, or File > Import SPICE model.' });
   } else {
     controls();
+    if (describe.boards) boardName = chooseBoard(describe, boardName);
     if (describe.pcb) {
-      const { settings, chips, cut_off_at: line, nets } = describe.pcb, supply = session.supply();
+      const { settings } = describe.pcb, all = (describe.boards ?? [describe]).map(({ pcb }) => pcb);
+      boardTabs();
       board();
       whole();
       $('schema').hidden = false;
       $('board-bar').hidden = false;
-      $('supply-net').replaceChildren(new Option('on-board supply', ''), ...nets.map(net => new Option(net, net)));
-      $('supply-net').value = supply?.net ?? '';
-      $('supply-volts').value = supply?.volts ?? 5;
-      $('supply-volts').disabled = !supply;
-      if (chips.length && !settings?.firmware) add({ key: 'program', severity: 'Warning', title: `${chips.join(', ')} has no firmware`, text: 'Outputs stay inactive.', advice: 'Drop the compiled .bin, .elf or .uf2 file on this page.' });
+      supplyForm();
+      const idle = all.flatMap(({ chips }) => chips).filter(chip => (describe.boards ? !settings?.firmware?.[chip] : !settings?.firmware));
+      if (idle.length) add({ key: 'program', severity: 'Warning', title: `${idle.join(', ')} has no firmware`, text: 'Outputs stay inactive.', advice: 'Drop the compiled .bin, .elf or .uf2 file on this page.' });
+      const line = all.find(pcb => pcb.cut_off_at)?.cut_off_at;
       if (line) add({ key: 'cut', severity: 'Warning', title: 'Board file is truncated', text: `Not read from line ${line} on.`, advice: 'Save the board again in KiCad and reopen it.' });
     } else {
       const show = drawBoxes(svg, describe, view.parts, act);
@@ -182,6 +185,40 @@ function opened() {
   table();
   measure.opened(given(), now.circuit?.tools);
   start.opened(project);
+}
+
+function supplyForm() {
+  const { nets } = now.describe.pcb, supply = session.supply();
+  $('supply-net').replaceChildren(new Option('on-board supply', ''), ...nets.map(net => new Option(net, net)));
+  $('supply-net').value = supply?.net ?? '';
+  $('supply-volts').value = supply?.volts ?? 5;
+  $('supply-volts').disabled = !supply;
+}
+
+/** One tab for each board of a project that has several. */
+function boardTabs() {
+  const { boards: all } = now.describe;
+  $('boards').hidden = !all;
+  $('boards').replaceChildren(...(all ?? []).map(({ name }) => {
+    const button = make('button', name);
+    button.type = 'button';
+    button.className = 'b';
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-selected', name === boardName);
+    button.addEventListener('click', () => showBoard(name));
+    return button;
+  }));
+}
+
+function showBoard(name) {
+  if (name === boardName) return;
+  boardName = chooseBoard(now.describe, name);
+  for (const button of $('boards').children) button.setAttribute('aria-selected', button.textContent === boardName);
+  supplyForm();
+  board();
+  whole();
+  mark();
+  measure.mark();
 }
 
 /** The name of a part as the person gave it: a board made from a diagram has names of its own. */
@@ -366,6 +403,7 @@ function paint({ part, width, height, rgb }) {
 
 /** The board that a serial port belongs to, by the id of the diagram; empty with one board. */
 function boardOf(part) {
+  if (now.describe.boards) return boardOfName(now.describe.boards, part);
   const boards = (now.diagram && now.describe.imported?.controllers) || [];
   return boards.length < 2 ? '' : boards.find(({ name, monitor }) => part === monitor || part === name)?.id ?? '';
 }
@@ -393,7 +431,7 @@ function serial(fresh, waiting) {
     // With several boards each box says whose text it is.
     const board = boardOf(part);
     // The chip's own port is its USB, a monitor's is on the wires.
-    make('h3', board ? `${board} ${usbPort(part) ? 'USB' : 'UART'}` : key, holder);
+    make('h3', board && !now.describe.boards ? `${board} ${usbPort(part) ? 'USB' : 'UART'}` : key, holder);
     const box = make('pre', '', holder);
     box.tabIndex = 0;
     // Follow the end only while the reader is there. A box that merely shrinks is not left.
@@ -634,6 +672,9 @@ function shape(name, facts, parent = svg) {
 /** The instance that was found last, which the schematic marks too. */
 let sought = '';
 function find(name) {
+  // A part of another board: that board first.
+  const other = now.describe.boards && boardOfName(now.describe.boards, name.trim());
+  if (other) showBoard(other);
   const wanted = name.trim().toLowerCase(), item = drawn(name);
   sought = [...rows.values()].find(({ id }) => id.toLowerCase() === wanted)?.id ?? item?.dataset.part ?? '';
   svg.querySelector('.ring')?.remove();
@@ -974,6 +1015,7 @@ $('spice-file').addEventListener('change', async event => {
 
 function takeFiles(files) {
   if (!files.length) return;
+  if (files.some(file => /\.zip$/i.test(file.name))) return unpack(files);
   if (files.every(file => SPICE.test(file.name)) && (draw.active() || now.project)) return addModels(files);
   const boards = draw.active() || !now.diagram || programs(files).length !== files.length ? [] : boardsOf(now.diagram);
   if (boards.length > 1 && !files.some(file => boards.includes(programStem(file)))) return askBoard(files, boards);
@@ -983,6 +1025,18 @@ function takeFiles(files) {
   session.takeFiles(files);
   say('own-files', now.given.map(file => file.name.split('/').pop()).join(', '));
 }
+/** The files in a zip take its place. */
+async function unpack(files) {
+  try {
+    const unpacked = await Promise.all(files.map(file => (/\.zip$/i.test(file.name) ? unzip(file.bytes, name => wanted(name) && !/\.zip$/i.test(name)) : [file])));
+    const all = unpacked.flat();
+    if (all.length) takeFiles(all);
+    else trouble('No supported file in this zip.');
+  } catch (error) {
+    trouble(`Import failed: ${error.message}`);
+  }
+}
+
 /** A program that is not named after a board, added to a circuit with several: whose is it? */
 function askBoard(files, boards) {
   const asked = $('which');

@@ -183,6 +183,16 @@ export const PROJECTS = [
     wokwi: true,
   },
   {
+    id: 'car',
+    name: 'Car: engine, brake and dashboard',
+    chip: 'STM32F103, RP2040, ESP32-C3',
+    group: 'buses',
+    what: 'Three circuit boards on a CAN bus, two cables, three programs. Far slower than real time. Needs the Pico boot ROM.',
+    hint: 'Run scripted test, or set the speed and turn the pedals engine.J4 and brake.J4.',
+    files: ['projects/car/project.json', 'projects/car/engine.kicad_pcb', 'projects/car/brake.kicad_pcb', 'projects/car/dash.kicad_pcb', 'projects/car/engine.elf', 'projects/car/brake.elf', 'projects/car/dash.bin', 'projects/car/test.json'],
+    needsRom: true,
+  },
+  {
     id: 'mistake',
     name: 'LED overcurrent',
     chip: 'ESP32-C3',

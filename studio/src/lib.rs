@@ -33,6 +33,8 @@ pub struct Engine {
     imported: Value,
     /// For the page: how a KiCad board looks.
     pcb: Value,
+    /// For the page: the name and look of each of several boards.
+    boards: Value,
     /// The names of models in the SPICE files among the project's files.
     spice: Value,
     /// The project's test script, and how far it is played.
@@ -83,12 +85,22 @@ impl Engine {
             Value::Null
         };
         let mut session = open(&project.files)?;
-        let mut pcb = Value::Null;
-        if let Some(copper) = copper {
-            if kicad::complete(&session, &mut project.files)? {
-                session = open(&project.files)?;
+        let (mut pcb, mut boards) = (Value::Null, Value::Null);
+        match &copper[..] {
+            [] => {}
+            [(name, copper)] if name.is_empty() => {
+                if kicad::complete(&session, &mut project.files)? {
+                    session = open(&project.files)?;
+                }
+                pcb = kicad::look(name, copper, &session, &project.files);
             }
-            pcb = kicad::look(&copper, &session, &project.files);
+            // Several boards say all of it in their project file.
+            several => {
+                let looks = several.iter().map(|(name, copper)| {
+                    json!({ "name": name, "pcb": kicad::look(name, copper, &session, &project.files) })
+                });
+                boards = looks.collect();
+            }
         }
         let chip = load::prepare(&mut session, &project.files)?;
         let python =
@@ -114,6 +126,7 @@ impl Engine {
             imported,
             spice,
             pcb,
+            boards,
             script,
             names,
             played,
@@ -134,6 +147,9 @@ impl Engine {
         }
         if !self.pcb.is_null() {
             describe["pcb"] = self.pcb.clone();
+        }
+        if !self.boards.is_null() {
+            describe["boards"] = self.boards.clone();
         }
         if !self.script.is_null() {
             describe["script"] = self.script.clone();

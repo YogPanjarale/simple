@@ -58,7 +58,9 @@ export function boardModel(pcb) {
     // One pin may have several pads, and one pad lies on both sides.
     for (const pad of part.pads) {
       if (!pad.name) continue;
-      const net = pad.net && !pad.net.startsWith('unconnected-') ? pad.net : '';
+      // Among several boards the names carry the board's, which the schematic of one leaves out.
+      const own = pcb.name && pad.net?.startsWith(`${pcb.name}.`) ? pad.net.slice(pcb.name.length + 1) : pad.net;
+      const net = own && !own.startsWith('unconnected-') ? own : '';
       // Pads of one number on different nets stay apart.
       let number = pad.name;
       for (let n = 2; pads.get(number)?.net && net && pads.get(number).net !== net; n++) number = `${pad.name}(${n})`;
@@ -69,7 +71,7 @@ export function boardModel(pcb) {
       else { old.net ||= net; old.function ||= name; }
     }
     const pins = [...pads.values()].sort((a, b) => natural(a.number, b.number));
-    const ref = prefix(part.id);
+    const ref = prefix(part.id.slice(part.id.lastIndexOf('.') + 1));
     let id = part.id || '?';
     for (let n = 2; used.has(id) || id.includes(':'); n++) id = `${part.id.replaceAll(':', '_')}#${n}`;
     if (!pins.length || (!pins.some(pin => pin.net) && ['H', 'MH', 'FID', 'REF', 'LOGO', 'G'].includes(ref))) { skipped.push(id); continue; }

@@ -1,6 +1,11 @@
 //! Linear equations. Most of a circuit is linear and stays as it is while the search for the
 //! working points goes on, so [`Equations`] takes all linear unknowns out once and leaves a small
-//! [`Dense`] rest for the search. Boards are solved in small islands, where dense is fast enough.
+//! [`Dense`] rest for the search. Most boards are solved in small islands, where dense is fast
+//! enough. Boards joined by cables make large ones, with a handful of entries in each row: there
+//! the order of elimination is chosen to keep it so, and kept from one solution to the next.
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 /// A pivot this small against its column has lost all but about three digits
 /// to rounding, as f64 carries 16. Better no answer than that one.
@@ -9,6 +14,10 @@ const SMALLEST_PIVOT: f64 = 1e-13;
 /// Share of the largest cell in its column that a pivot of the linear part must have. Own choice:
 /// it costs at most three digits. What fails here waits for the rest, where all rows can serve.
 const GOOD_PIVOT: f64 = 1e-3;
+
+/// From this many unknowns on the equations are treated as sparse. Own choice, above what a
+/// single small board needs, so that such a board is solved as it always was.
+const LARGE: usize = 128;
 
 #[derive(Clone, Default)]
 pub(crate) struct Equations {
@@ -26,12 +35,57 @@ pub(crate) struct Equations {
     left_largest: Vec<f64>,
     pub rest: Dense,
     solution: Vec<f64>,
+    /// Of large equations only, see `Sparse`.
+    sparse: Sparse,
+}
+
+/// Which cells may hold something, and how the elimination went the last time.
+#[derive(Clone, Default)]
+struct Sparse {
+    /// By cell, and the list of those that are set: written to, or filled in.
+    used: Vec<bool>,
+    cells: Vec<usize>,
+    /// The order below still covers all cells and the same curved unknowns.
+    ordered: bool,
+    curved: Vec<usize>,
+    /// For each pivot, the rows below it and the columns beside it that have a cell. Both as
+    /// one list, with the end of each pivot's part.
+    below: Vec<usize>,
+    below_end: Vec<usize>,
+    beside: Vec<usize>,
+    beside_end: Vec<usize>,
+    largest: Vec<f64>,
+}
+
+impl Sparse {
+    fn part<'a>(list: &'a [usize], ends: &[usize], k: usize) -> &'a [usize] {
+        &list[if k == 0 { 0 } else { ends[k - 1] }..ends[k]]
+    }
+
+    fn mark(&mut self, cell: usize) -> bool {
+        let new = !std::mem::replace(&mut self.used[cell], true);
+        if new {
+            self.cells.push(cell);
+        }
+        new
+    }
 }
 
 impl Equations {
     pub fn clear(&mut self, size: usize) {
+        let again = size >= LARGE && self.size == size && self.sparse.used.len() == size * size;
         self.size = size;
-        refill(&mut self.cells, size * size);
+        if again {
+            for &cell in &self.sparse.cells {
+                self.cells[cell] = 0.0;
+            }
+        } else {
+            refill(&mut self.cells, size * size);
+            self.sparse = Sparse::default();
+            if size >= LARGE {
+                self.sparse.used.resize(size * size, false);
+            }
+        }
         self.clear_right();
     }
 
@@ -40,7 +94,11 @@ impl Equations {
     }
 
     pub fn add(&mut self, row: usize, column: usize, value: f64) {
-        self.cells[row * self.size + column] += value;
+        let cell = row * self.size + column;
+        self.cells[cell] += value;
+        if self.size >= LARGE && self.sparse.mark(cell) {
+            self.sparse.ordered = false;
+        }
     }
 
     pub fn add_right(&mut self, row: usize, value: f64) {
@@ -49,6 +107,9 @@ impl Equations {
 
     /// Takes out all unknowns but the `curved` ones, by Gaussian elimination.
     pub fn reduce(&mut self, curved: &[usize]) {
+        if self.size >= LARGE {
+            return self.reduce_sparse(curved);
+        }
         let n = self.size;
         let mut largest = vec![0.0; n];
         for (cell, value) in self.cells.iter().enumerate() {
@@ -81,6 +142,144 @@ impl Equations {
         self.left_largest.extend(columns.iter().map(|&column| largest[column]));
     }
 
+    fn reduce_sparse(&mut self, curved: &[usize]) {
+        let n = self.size;
+        let sparse = &mut self.sparse;
+        refill(&mut sparse.largest, n);
+        for &cell in &sparse.cells {
+            let largest = &mut sparse.largest[cell % n];
+            *largest = self.cells[cell].abs().max(*largest);
+        }
+        if !(sparse.ordered && sparse.curved == curved && self.replay()) {
+            // A replay that gave up has spoiled the cells it went through, so they were saved.
+            self.order(curved);
+        }
+        let columns = &self.columns[self.done..];
+        self.left.clear();
+        for row in &self.rows[self.done..] {
+            self.left
+                .extend(columns.iter().map(|column| self.cells[row * n + column]));
+        }
+        self.left_largest.clear();
+        self.left_largest
+            .extend(columns.iter().map(|&column| self.sparse.largest[column]));
+    }
+
+    /// The elimination in the order of the last time. False, with the cells as they were, if a
+    /// pivot is not good any more.
+    fn replay(&mut self) -> bool {
+        let n = self.size;
+        let sparse = &self.sparse;
+        let saved: Vec<f64> = sparse.cells.iter().map(|&cell| self.cells[cell]).collect();
+        for k in 0..self.done {
+            let (pivot_row, column) = (self.rows[k] * n, self.columns[k]);
+            let pivot = self.cells[pivot_row + column];
+            let below = Sparse::part(&sparse.below, &sparse.below_end, k);
+            let above_all = below
+                .iter()
+                .fold(pivot.abs(), |max, &row| max.max(self.cells[row * n + column].abs()));
+            if pivot.abs() < GOOD_PIVOT * above_all || pivot.abs() <= SMALLEST_PIVOT * sparse.largest[column] {
+                for (&cell, &value) in sparse.cells.iter().zip(&saved) {
+                    self.cells[cell] = value;
+                }
+                return false;
+            }
+            let beside = Sparse::part(&sparse.beside, &sparse.beside_end, k);
+            for &row in below {
+                let factor = self.cells[row * n + column] / pivot;
+                if factor != 0.0 {
+                    for &other in beside {
+                        self.cells[row * n + other] -= factor * self.cells[pivot_row + other];
+                    }
+                }
+                self.cells[row * n + column] = factor;
+            }
+        }
+        true
+    }
+
+    /// Eliminates and finds the order on the way: always the column with the fewest cells, and
+    /// for it the row with the fewest among those with a good pivot (after Markowitz, "The
+    /// elimination form of the inverse", Management Science 3, 1957).
+    fn order(&mut self, curved: &[usize]) {
+        let n = self.size;
+        let sparse = &mut self.sparse;
+        let mut is_curved = vec![false; n];
+        curved.iter().for_each(|&unknown| is_curved[unknown] = true);
+        let (mut in_row, mut in_column) = (vec![Vec::new(); n], vec![Vec::new(); n]);
+        for &cell in &sparse.cells {
+            in_row[cell / n].push(cell % n);
+            in_column[cell % n].push(cell / n);
+        }
+        sparse.below.clear();
+        sparse.below_end.clear();
+        sparse.beside.clear();
+        sparse.beside_end.clear();
+        self.rows.clear();
+        self.columns.clear();
+        let (mut row_done, mut column_done) = (vec![false; n], vec![false; n]);
+        // Columns by their number of cells; one that has changed is queued again.
+        let mut queue: BinaryHeap<Reverse<(usize, usize)>> = (0..n)
+            .filter(|&column| !is_curved[column])
+            .map(|column| Reverse((in_column[column].len(), column)))
+            .collect();
+        while let Some(Reverse((count, column))) = queue.pop() {
+            if is_curved[column] || column_done[column] || count != in_column[column].len() {
+                continue;
+            }
+            let above_all = in_column[column]
+                .iter()
+                .fold(0.0, |max: f64, &row| max.max(self.cells[row * n + column].abs()));
+            let good = |&row: &usize| {
+                let value = self.cells[row * n + column].abs();
+                !is_curved[row] && value >= GOOD_PIVOT * above_all && value > SMALLEST_PIVOT * sparse.largest[column]
+            };
+            // Without one it waits for the rest, until a change of the column offers another.
+            let pivot = in_column[column].iter().copied().filter(good);
+            let Some(pivot) = pivot.min_by_key(|&row| (in_row[row].len(), row)) else {
+                continue;
+            };
+            (row_done[pivot], column_done[column]) = (true, true);
+            self.rows.push(pivot);
+            self.columns.push(column);
+            let beside: Vec<usize> = in_row[pivot].iter().copied().filter(|&other| other != column).collect();
+            let below: Vec<usize> = in_column[column].iter().copied().filter(|&row| row != pivot).collect();
+            for &other in &beside {
+                in_column[other].retain(|&row| row != pivot);
+            }
+            for &row in &below {
+                in_row[row].retain(|&other| other != column);
+                let factor = self.cells[row * n + column] / self.cells[pivot * n + column];
+                for &other in &beside {
+                    if sparse.mark(row * n + other) {
+                        in_row[row].push(other);
+                        in_column[other].push(row);
+                    }
+                    self.cells[row * n + other] -= factor * self.cells[pivot * n + other];
+                }
+                self.cells[row * n + column] = factor;
+            }
+            for &other in &beside {
+                queue.push(Reverse((in_column[other].len(), other)));
+            }
+            sparse.below.extend(below);
+            sparse.below_end.push(sparse.below.len());
+            sparse.beside.extend(beside);
+            sparse.beside_end.push(sparse.beside.len());
+        }
+        self.done = self.rows.len();
+        // What is left, the curved unknowns last, rows and columns alike.
+        self.rows
+            .extend((0..n).filter(|&row| !row_done[row] && !is_curved[row]));
+        self.columns
+            .extend((0..n).filter(|&column| !column_done[column] && !is_curved[column]));
+        self.rows.extend(curved);
+        self.columns.extend(curved);
+        sparse.ordered = true;
+        sparse.curved.clear();
+        sparse.curved.extend(curved);
+    }
+
     /// Takes out the column at place `k` with one of the rows before `linear`.
     /// False if none of them has a good pivot.
     fn take_out(&mut self, k: usize, linear: usize, largest: &[f64]) -> bool {
@@ -108,6 +307,18 @@ impl Equations {
 
     /// Takes the linear unknowns out of the right side, too.
     pub fn reduce_right(&mut self) {
+        if self.size >= LARGE {
+            let sparse = &self.sparse;
+            for k in 0..self.done {
+                let value = self.right[self.rows[k]];
+                if value != 0.0 {
+                    for &row in Sparse::part(&sparse.below, &sparse.below_end, k) {
+                        self.right[row] -= self.cells[row * self.size + self.columns[k]] * value;
+                    }
+                }
+            }
+            return;
+        }
         for k in 0..self.done {
             let value = self.right[self.rows[k]];
             if value != 0.0 {
@@ -145,10 +356,12 @@ impl Equations {
         for k in (0..self.done).rev() {
             let row = self.rows[k];
             let cells = &self.cells[row * n..(row + 1) * n];
-            let known: f64 = self.columns[k + 1..]
-                .iter()
-                .map(|&column| cells[column] * self.solution[column])
-                .sum();
+            let beside = if n >= LARGE {
+                Sparse::part(&self.sparse.beside, &self.sparse.beside_end, k)
+            } else {
+                &self.columns[k + 1..]
+            };
+            let known: f64 = beside.iter().map(|&column| cells[column] * self.solution[column]).sum();
             self.solution[self.columns[k]] = (self.right[row] - known) / cells[self.columns[k]];
         }
         &self.solution
@@ -291,6 +504,48 @@ mod tests {
             }
         }
         assert!(solved > 1500, "{solved}");
+    }
+
+    /// A long chain of resistors with a few cross links, large enough to be treated as sparse:
+    /// the answer fits the equations, also when the values change and the order is used again.
+    #[test]
+    fn large_equations_have_the_same_answer() {
+        let n = 3 * LARGE;
+        let curved: Vec<usize> = (5..n).step_by(5).collect();
+        let mut equations = Equations::default();
+        for round in 0..6 {
+            // Round 3 takes away what was the largest value of some rows: other pivots.
+            let strong = if round < 3 { 1e3 } else { 1e-3 };
+            let mut cells = vec![0.0; n * n];
+            equations.clear(n);
+            let mut add = |row: usize, column: usize, value: f64, equations: &mut Equations| {
+                cells[row * n + column] += value;
+                equations.add(row, column, value);
+            };
+            for at in 0..n {
+                add(at, at, 2.0 + (at + round) as f64 % 7.0 * strong, &mut equations);
+                let next = (at + 1) % n;
+                for other in [next, (at * 37 + 11) % n] {
+                    add(at, at, 1.0, &mut equations);
+                    add(other, other, 1.0, &mut equations);
+                    add(at, other, -1.0, &mut equations);
+                    add(other, at, -1.0, &mut equations);
+                }
+            }
+            // Many of them are met again as neighbours of the columns taken out.
+            equations.reduce(&curved);
+            for row in 0..n {
+                equations.add_right(row, row as f64 % 5.0 - 2.0);
+            }
+            equations.reduce_right();
+            equations.start_rest();
+            equations.rest.solve().unwrap();
+            let answer = equations.finish();
+            for row in 0..n {
+                let left: f64 = (0..n).map(|column| cells[row * n + column] * answer[column]).sum();
+                assert!((left - (row as f64 % 5.0 - 2.0)).abs() < 1e-6, "{round} {row}: {left}");
+            }
+        }
     }
 
     #[test]

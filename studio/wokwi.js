@@ -134,13 +134,15 @@ function shared(found, boards, toml, give) {
  * A program may be missing: the circuit runs without it.
  */
 export function pickBoard(files) {
-  const board = files.find(f => BOARD.test(f.name));
-  if (!board) return null;
+  const boards = files.filter(f => BOARD.test(f.name));
+  if (!boards.length) return null;
   const settings = files.find(f => base(f.name) === 'project.json');
   const script = files.find(f => base(f.name) === 'test.json');
   const found = programs(files);
-  const others = files.filter(f => f !== board && BOARD.test(f.name));
-  return { files: [board, ...others, settings, script, ...found].filter(Boolean), settings, programs: found, several: others.length > 0, needsRom: /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board)) };
+  // A project file with `boards` says which board is which; without one only one may be given.
+  let named = false;
+  try { named = Boolean(settings && JSON.parse(text(settings)).boards); } catch { /* the engine says what is wrong */ }
+  return { files: [...boards, settings, script, ...found].filter(Boolean), settings, programs: found, named, several: !named && boards.length > 1, needsRom: boards.some(board => /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board))) };
 }
 
 /** A circuit with a supply of its own and no controller board: it runs without a program. */

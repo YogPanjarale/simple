@@ -492,6 +492,7 @@ impl Circuit {
             Moment::Moving { later, .. } => later,
         };
         let unknowns = plan.equations.finish();
+        let volts_count = self.solution.volts.len();
         let volts = &mut self.solution.volts;
         for (&node, value) in plan.nodes.iter().zip(unknowns) {
             volts[node] = *value;
@@ -511,14 +512,16 @@ impl Circuit {
             let at = self.slots[element].pins.map(|pin| volts[pin]);
             self.solution.currents[element] = [0, 1, 2].map(|pin| tangent.current(pin, at));
         }
-        // The source at a fixed node delivers what all others take from it.
-        for &(node, source) in &plan.fixed {
-            let mut taken = 0.0;
-            for (slot, currents) in self.slots.iter().zip(&self.solution.currents) {
-                for (_, current) in slot.pins.iter().zip(currents).filter(|&(&pin, _)| pin == node) {
-                    taken += current;
-                }
+        // The source at a fixed node delivers what all others take from it. Summed for all nodes
+        // in one pass: large boards have many sources.
+        let mut at_node = vec![0.0; volts_count];
+        for (slot, currents) in self.slots.iter().zip(&self.solution.currents) {
+            for (&pin, current) in slot.pins.iter().zip(currents) {
+                at_node[pin] += current;
             }
+        }
+        for &(node, source) in &plan.fixed {
+            let taken: f64 = at_node[node];
             let sign = if self.slots[source].pins[0] == node { -1.0 } else { 1.0 };
             self.solution.currents[source] = [sign * taken, -sign * taken, 0.0];
         }

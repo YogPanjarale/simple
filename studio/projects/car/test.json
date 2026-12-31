@@ -1,0 +1,17 @@
+{
+  "name": "the three units talk, the car drives, brakes without locking, and says so",
+  "steps": [
+    { "expect": {
+        "within": "1s",
+        "volts": { "engine.+3V3": [3.2, 3.4], "brake.+3V3": [3.2, 3.4], "dash.+3V3": [3.2, 3.4] },
+        "serial": { "engine.J6": "engine unit up", "brake.J6": "brake unit up", "dash.U1": "dashboard up" },
+        "findings": "none" } },
+    { "set": { "brake.J3": { "kmh": 60 } } },
+    { "do": { "part": "engine.J4", "do": "turn", "value": 0.6 } },
+    { "expect": { "within": "2s", "state": { "brake.J3": { "kmh": [62, 70] }, "engine.J3": { "throttle": [0.5, 0.7] } } } },
+    { "do": { "part": "brake.J4", "do": "turn", "value": 0.9 } },
+    { "expect": { "within": "300ms", "state": { "engine.J3": { "throttle": [0, 0.05] } } } },
+    { "expect": { "within": "2s", "serial": { "dash.U1": "[ABS]" } } },
+    { "expect": { "within": "3s", "state": { "brake.J3": { "kmh": [0, 7] } }, "findings": "none" } }
+  ]
+}
