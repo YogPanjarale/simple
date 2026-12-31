@@ -84,6 +84,11 @@ h1 { margin: 0 10px 0 2px; font-size: 13px; letter-spacing: .06em; }
 .rows button { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; padding: 4px 6px; text-align: left; background: none; border: 0; }
 .rows button:hover { background: var(--face); }
 .rows b { overflow-wrap: anywhere; }
+.rows .thumb { flex: none; width: 128px; height: 80px; object-fit: contain; }
+.rows button:has(.thumb) { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; }
+.rows .thumb { grid-row: 1 / 3; }
+.rows .thumb + b { align-self: end; }
+.rows .thumb ~ small { align-self: start; max-width: none; text-align: left; }
 .rows small { flex: none; max-width: 60%; font-size: 12px; color: var(--soft); text-align: right; }
 #library [aria-current=true] { box-shadow: inset 4px 0 var(--act); }
 #projects .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 16px; margin-bottom: 14px; }

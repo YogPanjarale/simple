@@ -129,6 +129,8 @@ function shared(found, boards, toml, give) {
   return give(null, `${without.join(', ')} has no program. Add ${names(without[0])}, or one program for all boards.`);
 }
 
+/** A part whose value is the chip or its board; other words with pico in them, as PicoBlade, are not. */
+const HAS_RP2040 = /\((?:property "Value"|fp_text value) "?[^")]*(?:RP2040|SC0914|Pico(?![a-z]))/i;
 /**
  * The files of a KiCad project that the engine needs, or null if there is no board among them.
  * A program may be missing: the circuit runs without it.
@@ -142,7 +144,7 @@ export function pickBoard(files) {
   // A project file with `boards` says which board is which; without one only one may be given.
   let named = false;
   try { named = Boolean(settings && JSON.parse(text(settings)).boards); } catch { /* the engine says what is wrong */ }
-  return { files: [...boards, settings, script, ...found].filter(Boolean), settings, programs: found, named, several: !named && boards.length > 1, needsRom: boards.some(board => /"[^"]*(RP2040|Pico)[^"]*"/i.test(text(board))) };
+  return { files: [...boards, settings, script, ...found].filter(Boolean), settings, programs: found, named, several: !named && boards.length > 1, needsRom: boards.some(board => HAS_RP2040.test(text(board))) };
 }
 
 /** A circuit with a supply of its own and no controller board: it runs without a program. */

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { DRAWN, KEPT, LARGEST, checklist, freeName, hint, lookUp, only, withRecent } from '../desk/arrive.js';
+import { DRAWN, KEPT, LARGEST, checklist, freeName, hint, lookUp, only, withPreview, withRecent } from '../desk/arrive.js';
 import { LIST, known, written } from './known.js';
 
 const file = (name, content = '') => ({ name, bytes: new TextEncoder().encode(content) });
@@ -45,6 +45,14 @@ test('the last projects: newest first, each once, large ones not', () => {
   assert.equal(list.length, KEPT);
   assert.ok(list[1].given && list[1].wokwi && !list[0].given);
   assert.deepEqual(withRecent(list, own('fader', LARGEST + 1), 6).map(({ name }) => name), ['Tilt', 'lamp']);
+});
+
+test('the picture of an own project stays when the project is opened again', () => {
+  const own = name => ({ id: 'own', name, given: [{ name: 'a.bin', bytes: new Uint8Array(1) }] }), preview = new Uint8Array([1, 2]);
+  let list = withPreview(withRecent(withRecent([], own('lamp'), 1), own('fader'), 2), 'lamp', preview);
+  assert.deepEqual(list.map(old => old.preview), [undefined, preview]);
+  list = withRecent(list, own('lamp'), 3);
+  assert.deepEqual(list.map(({ name, preview }) => [name, preview]), [['lamp', preview], ['fader', undefined]]);
 });
 
 test('drawings stay: neither other projects nor their own number push them out soon', () => {

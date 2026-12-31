@@ -15,6 +15,8 @@ test('a dropped KiCad folder gives the board, its settings and the programs', ()
   assert.deepEqual(board.files.map(f => f.name), ['my/a.kicad_pcb', 'my/project.json', 'my/build/app.elf']);
   assert.equal(board.needsRom, true);
   assert.equal(pickBoard([file('b.kicad_pcb', '(property "Value" "ESP32-C3")')]).needsRom, false);
+  for (const words of ['(descr "Molex PicoBlade, Pico")', '(property "Value" "PicoBlade")']) assert.equal(pickBoard([file('b.kicad_pcb', words)]).needsRom, false);
+  for (const words of ['(fp_text value RP2040 (at 0 0))', '(property "Value" "Raspberry Pi Pico W")']) assert.equal(pickBoard([file('b.kicad_pcb', words)]).needsRom, true);
   assert.equal(pickBoard([file('diagram.json')]), null);
 });
 
@@ -126,4 +128,18 @@ test('a strip that has no place of its own covers no other part', () => {
   const { from, to } = stripPlace(plug, 7, others, kit.box);
   for (const [x, y, w, h] of others) assert.ok(x > to[0] + 4 || x + w < from[0] - 4 || y > from[1] + 5 || y + h < from[1] - 5);
   near(to[0] - from[0], 42);
+});
+
+test("common parts of KiCad's libraries are drawn to the size in their names", () => {
+  const pads = (...at) => at.map(([x, y], i) => ({ name: String(i + 1), d: `M${x} ${y}h0` }));
+  const size = (footprint, ...at) => {
+    const [x1, y1, x2, y2] = plan({ footprint, at: [0, 0], angle: 0, value: '', pads: pads(...at) })?.ext ?? [];
+    return [x2 - x1, y2 - y1].map(n => Math.round(n * 10) / 10);
+  };
+  assert.deepEqual(size('Package_DIP:DIP-8_W7.62mm', [0, 0], [7.62, 7.62]), [8.4, 9.9]);
+  assert.deepEqual(size('Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal', [0, 0], [10.16, 0]), [11.2, 2.5]);
+  assert.deepEqual(size('Capacitor_THT:CP_Radial_D8.0mm_P3.50mm', [0, 0], [3.5, 0]), [8, 8]);
+  assert.deepEqual(size('RF_Module:ESP32-WROOM-32', [-8.75, -8.25], [8.75, 8.25]), [18, 25.5]);
+  // Pads that lie elsewhere belong to another part of that name.
+  assert.equal(plan({ footprint: 'mine:ESP32-WROOM-32', at: [0, 0], angle: 0, value: '', pads: pads([0, 0], [25, 40]) }), null);
 });
