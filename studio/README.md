@@ -164,6 +164,33 @@ through the expected voltage of a net they are wired to. Connectors, mounting
 holes, test points and supply capacitors are not counted. `findings` does not
 count either: it checks limits, not what a part does.
 
+## Several KiCad boards
+
+One project can hold several KiCad boards joined by cables, as `projects/car` does.
+Its `project.json` names them:
+
+```json
+{"boards": {"engine": "engine.kicad_pcb", "brake": "brake.kicad_pcb"},
+ "cables": [{"id": "W1", "from": "engine.J2", "to": "brake.J1", "length": 2, "awg": 18}],
+ "firmware": {"engine.U1": "engine.elf", "brake.U1": "brake.elf"}}
+```
+
+- **`boards`**: a name and a board file for each. A name has no dot and no slash.
+- **Names**: every part and net gets the board's name in front (`engine.U1`, `brake.+3V3`).
+  `firmware`, `parts`, `power` and `test.json` use these names.
+- **Ground**: every board needs a ground net (a name that contains `GND`) and keeps its
+  own. Boards share a ground only through a cable wire that joins the two.
+- **`cables`**: `from` and `to` name a connector on a board, as `board.J1`. `id` is the
+  name of the cable as a part, without a dot; without one it is `CABLE1`, `CABLE2`, ...
+- **Wires**: pins of equal number are joined. `"pins": [1, 2]` picks some,
+  `"pins": {"1": "2"}` crosses them. A pin can also be named by what it is called.
+- **Resistance**: each wire is one resistance, from `length` (metres) and `awg`, plus two
+  contacts of `contact` ohm each (0.01 if not given). `ohm` gives the whole resistance
+  of a wire instead. Inductance and capacitance of a cable are not modelled.
+
+The page shows one tab for each board. A zip archive of the project opens like its
+folder: stored or deflated entries, not encrypted, up to 64 MB unpacked.
+
 ## Your own Wokwi project
 
 Drop the project's folder on the page, or choose its files: `diagram.json` and

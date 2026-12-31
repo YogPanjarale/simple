@@ -7,8 +7,9 @@
 //! conductances around it.
 
 use crate::circuit::{Circuit, Kind, Node};
-use crate::matrix::Equations;
+use crate::matrix::{Equations, Key};
 use crate::models::Tangent;
+use std::collections::HashMap;
 use std::fmt;
 
 /// Rounds before the search is given up: default of the option ITL1 (ngspice manual).
@@ -100,7 +101,12 @@ pub(crate) struct Held {
     running: Vec<usize>,
     /// All nodes of the groups at rest.
     pub floating: Vec<Node>,
+    /// The open switches these were found for, if nothing was added since.
+    of: Option<Vec<usize>>,
 }
+
+/// Most sets of open switches whose groups are kept. Own choice.
+const GROUPS: usize = 256;
 
 /// The moment to solve.
 #[derive(Clone, Copy)]
@@ -116,8 +122,13 @@ pub(crate) enum Moment<'a> {
 #[derive(Clone, Default)]
 pub(crate) struct Plan {
     equations: Equations,
-    /// The span and the shunt that the matrix was written for.
-    written: Option<(f64, f64)>,
+    /// The plan fits the elements there are.
+    pub built: bool,
+    /// What the matrix was written for, with the values of all elements.
+    written: Option<Key>,
+    written_values: Vec<u64>,
+    /// Groups found before, by the open switches.
+    groups: HashMap<Vec<usize>, Held>,
     /// By node: the number of the unknown that is its voltage. None for ground and `fixed` nodes.
     unknowns: Vec<Option<usize>>,
     /// The other way round, by unknown.
@@ -133,6 +144,13 @@ pub(crate) struct Plan {
     pub stores: Vec<usize>,
     /// Nodes of the curved elements, by the number of the unknown.
     curved_nodes: Vec<usize>,
+    /// Sources of all kinds.
+    pub sources: Vec<usize>,
+    /// Elements that can add to the right side.
+    right: Vec<usize>,
+    /// For each of `fixed`, the pins of other elements on its node, with the end of each part.
+    around: Vec<(usize, usize)>,
+    around_end: Vec<usize>,
     /// By curved element: tangent, and place of each pin among `curved_nodes`.
     tangents: Vec<Tangent>,
     places: Vec<[Option<usize>; 3]>,
@@ -158,8 +176,18 @@ impl Circuit {
     }
 
     /// After a change: finds the groups of nodes that nothing joins to ground, and lays out the
-    /// equations.
+    /// equations. Both only as far as the change asks for it.
     pub(crate) fn prepare(&mut self) {
+        if !self.plan.built {
+            self.make_plan();
+        }
+        if !self.plan.groups.is_empty() && self.held.of.as_ref() == Some(&self.opened) {
+            return;
+        }
+        if let Some(held) = self.plan.groups.get(&self.opened) {
+            self.held.clone_from(held);
+            return;
+        }
         let running = self.groups(true);
         let at_rest = self.groups(false);
         let first_of_each = |groups: &[usize]| (1..groups.len()).filter(|&node| groups[node] == node).collect();
@@ -170,13 +198,20 @@ impl Circuit {
                 .filter(|&node| at_rest[node] != 0)
                 .map(Node)
                 .collect(),
+            of: Some(self.opened.clone()),
         };
-        self.make_plan();
+        if self.plan.groups.len() >= GROUPS {
+            self.plan.groups.clear();
+        }
+        self.plan.groups.insert(self.opened.clone(), self.held.clone());
     }
 
     fn make_plan(&mut self) {
         let plan = &mut self.plan;
+        plan.built = true;
         plan.written = None;
+        plan.groups.clear();
+        plan.equations.forget();
         plan.fixed.clear();
         plan.branches.clear();
         plan.curved.clear();
@@ -222,6 +257,36 @@ impl Circuit {
         }
         plan.tangents.clear();
         plan.tangents.resize(plan.curved.len(), Tangent::default());
+
+        plan.sources.clear();
+        plan.right.clear();
+        for (element, slot) in self.slots.iter().enumerate() {
+            if matches!(
+                slot.kind,
+                Kind::VoltageSource(_) | Kind::CurrentSource(_) | Kind::Regulated(_)
+            ) {
+                plan.sources.push(element);
+            }
+            // A resistor adds only what a known voltage drives through it.
+            let adds = match slot.kind {
+                Kind::Resistor(_) => (slot.pins.iter()).any(|&pin| plan.fixed.iter().any(|&(node, _)| node == pin)),
+                Kind::CurrentSource(_) => true,
+                _ => plan.branches[element].is_some(),
+            };
+            if adds {
+                plan.right.push(element);
+            }
+        }
+        plan.around.clear();
+        plan.around_end.clear();
+        for &(node, _) in &plan.fixed {
+            for (element, slot) in self.slots.iter().enumerate() {
+                let pins = slot.pins.iter().enumerate();
+                plan.around
+                    .extend(pins.filter(|&(_, &at)| at == node).map(|(pin, _)| (element, pin)));
+            }
+            plan.around_end.push(plan.around.len());
+        }
     }
 
     /// For each node the lowest node it is joined to.
@@ -255,15 +320,17 @@ impl Circuit {
     /// Solves a moment that may lie far from the present solution. If the
     /// direct way fails, a strong shunt at every node leads there.
     pub(crate) fn solve_far(&mut self, moment: Moment) -> Result<(), Error> {
-        let before = self.solution.clone();
+        let mut before = std::mem::take(&mut self.work.far);
+        before.clone_from(&self.solution);
         let mut result = self.solve(moment, 0.0);
         if let Err(Error::NoConvergence { .. }) = result {
             self.solution.clone_from(&before);
             result = self.solve_with_shunts(moment);
         }
         if result.is_err() {
-            self.solution = before;
+            self.solution.clone_from(&before);
         }
+        self.work.far = before;
         result
     }
 
@@ -297,6 +364,7 @@ impl Circuit {
                     let node = match plan.nodes.get(unknown) {
                         Some(&node) if self.hold(node, moment) => {
                             plan.written = None;
+                            plan.equations.forget();
                             continue;
                         }
                         Some(&node) => Node(node),
@@ -319,15 +387,20 @@ impl Circuit {
         result
     }
 
-    /// Writes the equations of all linear elements. The matrix still holds if the span and the
-    /// shunt are those of the last time; then only the right side is new.
+    /// Writes the equations of all linear elements. The matrix still holds, or is kept, if the
+    /// values, the span and the shunt are the same as then; only the right side is new then.
     fn write(&mut self, plan: &mut Plan, moment: Moment, shunt: f64) {
         let (span, later) = match moment {
             Moment::Rest => (0.0, 0.0),
             Moment::Moving { span, later, .. } => (span, later),
         };
-        let new = plan.written != Some((span, shunt));
-        plan.written = Some((span, shunt));
+        let key = (self.values_sum, span.to_bits(), shunt.to_bits());
+        let written = plan.written == Some(key) && plan.written_values == self.values;
+        let new = !written && !plan.equations.recall(&key, &self.values);
+        plan.written = Some(key);
+        if !written {
+            plan.written_values.clone_from(&self.values);
+        }
         for &(node, source) in &plan.fixed {
             if let Kind::VoltageSource(wave) = self.slots[source].kind {
                 let volts = wave.value(self.time, later);
@@ -349,10 +422,13 @@ impl Circuit {
                     equations.add(unknown, unknown, HOLD);
                 }
             }
-        } else {
+        } else if written {
             equations.clear_right();
         }
-        for (element, slot) in self.slots.iter().enumerate() {
+        let count = if new { self.slots.len() } else { plan.right.len() };
+        for k in 0..count {
+            let element = if new { k } else { plan.right[k] };
+            let slot = &self.slots[element];
             let [plus, minus, third] = slot.pins.map(|pin| plan.unknowns[pin]);
             // What is known goes to the right side; these are zero for an unknown.
             let [plus_volts, minus_volts, _] = slot.pins.map(|pin| {
@@ -419,6 +495,7 @@ impl Circuit {
         }
         if new {
             equations.reduce(&plan.curved_nodes);
+            equations.keep(key, &self.values);
         }
         equations.reduce_right();
     }
@@ -492,10 +569,16 @@ impl Circuit {
             Moment::Moving { later, .. } => later,
         };
         let unknowns = plan.equations.finish();
-        let volts_count = self.solution.volts.len();
         let volts = &mut self.solution.volts;
         for (&node, value) in plan.nodes.iter().zip(unknowns) {
             volts[node] = *value;
+        }
+        if self.stored_only {
+            for &element in &plan.stores {
+                let current = plan.branches[element].map_or(0.0, |branch| unknowns[branch]);
+                self.solution.currents[element] = [current, -current, 0.0];
+            }
+            return;
         }
         for (element, slot) in self.slots.iter().enumerate() {
             let current = match slot.kind {
@@ -512,16 +595,14 @@ impl Circuit {
             let at = self.slots[element].pins.map(|pin| volts[pin]);
             self.solution.currents[element] = [0, 1, 2].map(|pin| tangent.current(pin, at));
         }
-        // The source at a fixed node delivers what all others take from it. Summed for all nodes
-        // in one pass: large boards have many sources.
-        let mut at_node = vec![0.0; volts_count];
-        for (slot, currents) in self.slots.iter().zip(&self.solution.currents) {
-            for (&pin, current) in slot.pins.iter().zip(currents) {
-                at_node[pin] += current;
+        // The source at a fixed node delivers what all others take from it.
+        let mut from = 0;
+        for (&(node, source), &end) in plan.fixed.iter().zip(&plan.around_end) {
+            let mut taken: f64 = 0.0;
+            for &(element, pin) in &plan.around[from..end] {
+                taken += self.solution.currents[element][pin];
             }
-        }
-        for &(node, source) in &plan.fixed {
-            let taken: f64 = at_node[node];
+            from = end;
             let sign = if self.slots[source].pins[0] == node { -1.0 } else { 1.0 };
             self.solution.currents[source] = [sign * taken, -sign * taken, 0.0];
         }
@@ -535,6 +616,9 @@ impl Circuit {
             return false;
         }
         held.push(node);
+        // Not what the switches alone ask for any more: found anew at the next change.
+        self.held.of = None;
+        self.plan.groups.clear();
         if let Err(place) = self.held.floating.binary_search(&Node(node)) {
             self.held.floating.insert(place, Node(node));
         }

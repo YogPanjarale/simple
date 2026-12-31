@@ -440,7 +440,7 @@ function serial(fresh, waiting) {
       const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
       if (atEnd) left.delete(box); else left.add(box);
     });
-    if (port === 'console') typeInto(part, holder);
+    if (port === 'console' && !now.view.parts[part]?.listens) typeInto(part, holder);
     serials.set(key, box);
   }
   if (!fresh.length && !waiting) return;

@@ -7,6 +7,7 @@ import { deflateRawSync } from 'node:zlib';
 import { boardOfName, chooseBoard } from '../desk/boardtabs.js';
 import { unzip } from '../desk/unzip.js';
 import { boardModel } from '../desk/boardschema.js';
+import { checklist } from '../desk/arrive.js';
 import { PROJECTS } from '../projects.js';
 import { pickBoard } from '../wokwi.js';
 import { createWasmEngine } from '../wasm-engine.js';
@@ -22,6 +23,13 @@ test('a project file that names its boards takes them all, and their programs', 
   assert.equal(board.several, false);
   assert.equal(board.needsRom, true);
   assert.deepEqual(board.files.map(file => file.name).sort(), [...car.files].sort());
+});
+
+test('with only the boot ROM missing, no board or program of a project of several is asked for', () => {
+  const list = checklist(carFiles(), { needsRom: true });
+  assert.deepEqual(list.filter(item => item.state === 'missing').map(item => item.what), ['RP2040 boot ROM']);
+  assert.equal(list.some(item => item.choose), false);
+  assert.equal(list.find(item => item.what === 'Circuit').detail.split(', ').length, 3);
 });
 
 test('a part or net belongs to the board before the dot', () => {

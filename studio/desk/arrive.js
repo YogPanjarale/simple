@@ -18,12 +18,13 @@ const BUILD = [
 export function checklist(given, { needsRom = false, rom = false, python = null } = {}) {
   const { files: read, circuit: drawn, problems } = asDiagram(given), files = withPython(read, python, needsRom), main = mainOf(files), board = pickBoard(files), list = [];
   const picked = board ? null : pickFiles(files), circuit = board ? board.files[0] : picked.drawing;
-  if (board && board.files.filter(file => /\.kicad_pcb$/i.test(file.name)).length > 1) {
-    const all = board.files.filter(file => /\.kicad_pcb$/i.test(file.name));
+  const pcbs = board?.files.filter(file => /\.kicad_pcb$/i.test(file.name)) ?? [];
+  if (board?.several) {
+    const all = pcbs;
     list.push({ state: 'missing', what: 'Circuit', detail: 'Several boards found. Select one.', choose: all.map(file => file.name) });
   } else if (problems.length) list.push({ state: 'missing', what: 'Circuit', detail: problems.slice(0, 5).map(({ line, text, advice }) => `Line ${line}: ${text} ${advice}`.trim()).join(' ') });
   else if (drawn) list.push({ state: 'found', what: 'Circuit', detail: drawn.name || 'unnamed circuit' });
-  else if (circuit && (board || picked.diagram)) list.push({ state: 'found', what: 'Circuit', detail: base(circuit.name) });
+  else if (circuit && (board || picked.diagram)) list.push({ state: 'found', what: 'Circuit', detail: (board?.named ? pcbs : [circuit]).map(file => base(file.name)).join(', ') });
   else if (circuit) list.push({ state: 'missing', what: 'Circuit', detail: picked.problem });
   else {
     const zip = files.find(file => /\.zip$/i.test(file.name));
@@ -33,6 +34,8 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
   const all = programs(files), kinds = [...new Set(all.map(file => stem(file.name)))], source = sources(files)[0];
   if (picked?.diagram && standsAlone(picked.diagram)) { /* No controller: no firmware. */ }
   else if (picked?.program) list.push({ state: 'found', what: 'Firmware', detail: picked.programs.map(file => base(file.name)).join(', ') });
+  // The project file of several boards says which chip runs which.
+  else if (board?.named && all.length) list.push({ state: 'found', what: 'Firmware', detail: all.map(file => base(file.name)).join(', ') });
   else if (all.length && picked?.diagram && boardsOf(picked.diagram).length > 1) list.push({ state: 'missing', what: 'Firmware', detail: picked.problem, ways: BUILD });
   else if (kinds.length > 1) list.push({ state: 'missing', what: 'Firmware', detail: 'Several firmware files found. Select one.', choose: kinds.map(kind => all.find(file => stem(file.name) === kind).name) });
   else if (all.length) list.push({ state: 'found', what: 'Firmware', detail: base(all[0].name) });

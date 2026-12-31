@@ -66,6 +66,17 @@
     <li>CAN needs two transceivers and 120 ohm at both ends of the bus. The <code>SN65HVD230</code> module has its resistor on board; on a module in the middle set its termination to off under <b class="ui">Properties</b>. A frame without acknowledgement is repeated continuously, which simulates slowly. The <code>MCP2515</code> module, a CAN controller on SPI with a TJA1050 and an 8 MHz crystal, needs 5 V on <code>VCC</code> and has its resistor on board too.</li>
   </ul>
 
+  <h3 id="cables">KiCad boards and cables</h3>
+  <p>A project of several KiCad boards names them in <code>project.json</code>:</p>
+  <pre>{"boards": {"engine": "engine.kicad_pcb", "brake": "brake.kicad_pcb"},
+ "cables": [{"from": "engine.J2", "to": "brake.J1", "length": 2, "awg": 18}]}</pre>
+  <ul>
+    <li>Parts and nets get the board's name in front: <code>engine.U1</code>, <code>brake.+3V3</code>. Each board has a tab.</li>
+    <li>Each board has its own ground (a net whose name contains <code>GND</code>). Grounds are joined only by cable wires.</li>
+    <li>A cable joins pins of equal number. <code>length</code> in metres and <code>awg</code> give the wire resistance, plus two contacts of <code>contact</code> ohm (default 0.01). <code>ohm</code> replaces both. No inductance or capacitance.</li>
+    <li>Open the folder, or a zip archive of it (not encrypted, up to 64 MB unpacked).</li>
+  </ul>
+
   <h2 id="nomcu">Circuits without a microcontroller</h2>
   <p>A circuit with a <code>5V</code> part and no board runs without firmware. Add <code>GND</code> parts for the ground. The Library has <code>capacitor</code>, <code>NE555</code> (timer) and <code>LM393</code> (two comparators) besides the usual parts. The start page has four examples: 555 flasher, Light threshold switch, Decade counter and Transistor from a SPICE model.</p>
   <pre>circuit Voltage above 2.5 V

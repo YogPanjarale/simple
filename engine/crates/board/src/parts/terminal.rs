@@ -242,6 +242,12 @@ impl Device for Terminal {
     }
 
     fn state(&self, _seen: &Seen) -> Value {
-        json!({ "kind": "terminal", "baud": self.baud, "dtr": self.asserted[0], "rts": self.asserted[1] })
+        let mut state =
+            json!({ "kind": "terminal", "baud": self.baud, "dtr": self.asserted[0], "rts": self.asserted[1] });
+        // Without a supply pin there is no TXD either: nothing can be typed to the board.
+        if self.own {
+            state["listens"] = json!(true);
+        }
+        state
     }
 }
