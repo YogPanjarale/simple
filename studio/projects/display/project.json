@@ -2,5 +2,6 @@
   "board": "board.txt",
   "firmware": {
     "U1": "handheld.elf"
-  }
+  },
+  "parts": {"V1": {"type": "bench", "limit": 0.5}}
 }

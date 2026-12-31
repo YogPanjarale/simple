@@ -156,7 +156,7 @@ are missing or say something else, `project.json` can name them:
 
 A board file does not say where power comes in. A part called `BT1` becomes a
 battery; otherwise the net `VBUS`, or the rail with the highest voltage in its
-name, gets a supply. The page shows the choice above the board and changes it.
+name, gets a supply: a laptop's USB port at `VBUS`, a bench supply elsewhere. The page shows the choice above the board and changes it.
 If one chip can run programs, it gets the program. For anything else add a
 `project.json`, described under "Projects" below.
 
@@ -364,6 +364,19 @@ but late. A buzzer is one tone with the pitch and strength of the moment.
 The other firmware files are copies of the existing engine fixtures. Project
 text and settings are under `projects/`. In `project.json`, `firmware` names
 the program of each chip and `start` may hold first commands.
+
+`power` clips supplies to nets: `[{ "net": "+5V", "volts": 5, "type": "bench", "amps": 1 }]`. A supply at a connector is a
+part, `"J1": { "kind": "source", "type": "adapter", "v": 5, "limit": 5 }`. The types are `bench` (1 A unless `amps` or
+`limit` says otherwise), `laptop` (a USB port, 0.5 A), `usb` (no limit), `adapter` (5 A); a battery has `"kind": "battery"`
+with `mah` and `soc`. In a `diagram.json` the controller board has the attributes `power`, `powerLimit` and `powerVolts`;
+without them it hangs on a laptop. The regulator on such a board draws its current from there. At its limit a supply gives
+way with its voltage, within about 0.1 ms. The Power panel (`desk/power.js`) shows the readings and their curves.
+
+`keys.json` gives keys to the controls: a list of `{ "keys": ["ArrowUp", "W"], "part": "SW4", "do": "press", "label": "up",
+"group": "buttons" }`. `do` is `press`, `toggle` (a switch), `turn` (`value` steps of an encoder, or `step` for the share of
+a potentiometer) or `touch` (`value` is the pad). Entries with the same `group` share a line in the corner of the page.
+Simulate > Keys... edits the list; a new project has none. `preview` of an example in `projects.js` is its picture in the
+menu, for board files.
 
 `firmware.js` updates the firmware of a running board (File, Update firmware): `updateFirmware` takes the engine,
 the project's files and the new program, has the engine write it into the chip and reset it (`Session::update_firmware`,

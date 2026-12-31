@@ -593,6 +593,8 @@ impl Device for Speaker {
 
     fn timer(&mut self, context: &mut Context, _id: u32) {
         let amps = self.mean.take(context.t, context.amps(self.element));
+        // Below a picoampere is what the solver's rounding leaves of no current at all.
+        let amps = if amps.abs() < 1e-12 { 0.0 } else { amps };
         for _ in 0..stride(self.quiet) {
             self.hear(amps);
         }
@@ -622,7 +624,8 @@ impl Device for Speaker {
         } else {
             0.0
         };
-        let hertz = if self.period > 0.0 {
+        // Silence has no pitch: what is left below hearing is rounding.
+        let hertz = if self.period > 0.0 && decibel > 0.0 {
             RATE as f64 / self.period
         } else {
             0.0

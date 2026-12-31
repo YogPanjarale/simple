@@ -81,22 +81,29 @@
 .kicad .mask { fill: #14532d; }
 .kicad .plane { fill: #1a6338; stroke: none; }
 .kicad .track { fill: none; stroke: #2c8a50; stroke-linecap: round; stroke-linejoin: round; }
-.kicad .rim { fill: none; stroke: #d9c27a; stroke-width: .25; }
-.kicad .drills circle { fill: #10151a; pointer-events: none; }
+.kicad .via { fill: #0f3f22; stroke: #2c8a50; stroke-width: .08; }
+.kicad .silk path { fill: none; stroke: #e8ede8; stroke-linecap: round; stroke-linejoin: round; }
+.kicad .silk .inked { fill: #e8ede8; stroke: none; }
+.kicad .silk text { fill: #e8ede8; }
+.kicad .rim { fill: none; stroke: #6f8a55; stroke-width: .2; }
+.kicad .drills { fill: none; stroke: #b59a52; stroke-width: .12; pointer-events: none; }
 .kicad .land { fill: #d9b75c; stroke: #d9b75c; stroke-linecap: round; stroke-linejoin: round; }
 .kicad .skin { cursor: pointer; touch-action: none; }
 .kicad .skin:hover { fill: #f2d98a; }
 .kicad .skin.down { fill: #6fb4ff; stroke: #6fb4ff; }
 .kicad .skin:focus { outline: none; }
 .kicad .skin:focus-visible { stroke: #8fc7ff; }
-.kicad .outline { fill: #0c0f12; fill-opacity: .35; stroke: #e9efe9; stroke-width: .12; }
-.kicad .outline.glass { fill: #07090c; fill-opacity: .95; }
+.kicad .area { fill: transparent; stroke: transparent; }
+.kicad .area:hover { fill: rgb(242 217 138 / .2); stroke: #f2d98a; }
+.kicad .area.down { fill: rgb(111 180 255 / .45); stroke: #6fb4ff; }
+.kicad .outline { fill: transparent; stroke: transparent; stroke-width: .3; }
+.kicad .control:hover .outline, .kicad .control.hold.down .outline { stroke: #8fc7ff; }
+:is(#circuit, .picture).kicad .control:focus-visible .outline { stroke: #8fc7ff; stroke-width: .6; }
 .kicad .lit { fill: #beebff; pointer-events: none; }
-.kicad .shine { fill: transparent; filter: blur(.8px); pointer-events: none; }
-.kicad .lens { fill: #d9dcd6; stroke: #5d646b; stroke-width: .1; }
-.kicad .cap { fill: #c9d1d9; stroke: #15181c; stroke-width: .15; }
-.kicad .mark { stroke: #15181c; stroke-width: .3; stroke-linecap: round; }
-.kicad .control:hover .outline { stroke: #8fc7ff; stroke-width: .3; }
-.kicad .control.down .cap { fill: #6fb4ff; }
-:is(#circuit, .picture).kicad .control:focus-visible .outline { stroke: #8fc7ff; stroke-width: .5; }
-:is(#circuit, .picture).kicad text { font: inherit; fill: #f3f6f2; pointer-events: none; }
+.kicad .shine { pointer-events: none; }
+.kicad .tinned { pointer-events: none; }
+.kicad.bare .pkg, .kicad.bare .strips { display: none; }
+:is(#circuit, .picture).kicad text { font: inherit; pointer-events: none; }
+.kicad .label { fill: #f3f6f2; paint-order: stroke; stroke: rgb(0 0 0 / .65); stroke-width: .28; }
+.kicad .px text:not([fill]) { fill: #e8ecf0; }
+.kicad .px .print { font-weight: 600; fill: #565c62; }

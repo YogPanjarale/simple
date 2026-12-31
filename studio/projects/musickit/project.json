@@ -1,7 +1,7 @@
 {
   "board": "music-kit.kicad_pcb",
   "parts": {
-    "J1": { "kind": "source", "v": 5, "r": 0.1, "pins": { "1": "-", "2": "+" } },
+    "J1": { "kind": "source", "type": "bench", "v": 5, "limit": 1, "r": 0.1, "pins": { "1": "-", "2": "+" } },
     "PAM1": { "kind": "PAM8403-Module" },
     "J12": { "kind": "speaker", "ohm": 8, "w": 0.5 },
     "J3": { "kind": "jumper", "closed": 1 },
@@ -9,5 +9,6 @@
     "LED1": { "kind": "WS2812-Strip-7" },
     "U3": { "pullup": 4700 }
   },
+  "view": { "LED1": { "strip": { "from": [82.3, 102.7], "to": [182.5, 102.7] } } },
   "start": [{ "part": "SW1", "do": "set", "value": 12 }]
 }

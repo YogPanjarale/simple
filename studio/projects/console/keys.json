@@ -1,0 +1,11 @@
+[
+  {"keys": ["ArrowUp", "W"], "part": "SW4", "do": "press", "label": "SW4 yellow", "group": "buttons"},
+  {"keys": ["ArrowLeft", "A"], "part": "SW1", "do": "press", "label": "SW1 red", "group": "buttons"},
+  {"keys": ["ArrowDown", "S"], "part": "SW2", "do": "press", "label": "SW2 green", "group": "buttons"},
+  {"keys": ["ArrowRight", "D"], "part": "SW3", "do": "press", "label": "SW3 blue", "group": "buttons"},
+  {"keys": ["Enter"], "part": "SW5", "do": "press", "label": "OK"},
+  {"keys": ["Q"], "part": "EN1", "do": "turn", "value": -1, "label": "knob left", "group": "knob"},
+  {"keys": ["E"], "part": "EN1", "do": "turn", "value": 1, "label": "knob right", "group": "knob"},
+  {"keys": ["F"], "part": "EN1", "do": "press", "label": "knob press"},
+  {"keys": ["P"], "part": "SW9", "do": "toggle", "label": "power switch"}
+]

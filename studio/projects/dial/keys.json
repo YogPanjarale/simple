@@ -1,0 +1,5 @@
+[
+  {"keys": ["ArrowLeft"], "part": "knob", "do": "turn", "value": -1, "label": "knob left", "group": "knob"},
+  {"keys": ["ArrowRight"], "part": "knob", "do": "turn", "value": 1, "label": "knob right", "group": "knob"},
+  {"keys": ["Enter"], "part": "knob", "do": "press", "label": "knob press"}
+]

@@ -1,0 +1,8 @@
+[
+  {"keys": ["ArrowLeft"], "part": "ENC1", "do": "turn", "value": -1, "label": "knob left", "group": "knob"},
+  {"keys": ["ArrowRight"], "part": "ENC1", "do": "turn", "value": 1, "label": "knob right", "group": "knob"},
+  {"keys": ["Enter"], "part": "ENC1", "do": "press", "label": "knob press"},
+  {"keys": ["X"], "part": "SW1", "do": "press", "label": "X stop", "group": "end stops"},
+  {"keys": ["Y"], "part": "SW2", "do": "press", "label": "Y stop", "group": "end stops"},
+  {"keys": ["Z"], "part": "SW3", "do": "press", "label": "Z stop", "group": "end stops"}
+]

@@ -58,6 +58,8 @@ pub struct Sidecar {
     pub parts: BTreeMap<String, BTreeMap<String, String>>,
     /// Net, volts, series resistance and a current limit reserved for checks.
     pub power: Vec<(String, f64, f64, f64)>,
+    /// Supplies with a `type`, as part and net: each becomes a part of the board, set up in `parts`.
+    pub clipped: Vec<(String, String)>,
     pub rules: String,
     /// Defects to build in, see `faults.rs`.
     pub faults: Vec<Value>,

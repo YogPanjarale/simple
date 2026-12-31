@@ -429,11 +429,11 @@ fn every_controller_has_its_own_supplies_pads_and_monitor() {
     assert_eq!(imported.nets["esp2:4"], imported.nets["esp:5"]);
     assert_eq!(
         line(&imported, "supply-3V3"),
-        "supply-3V3 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND"
+        "supply-3V3 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND FEED=5V"
     );
     assert_eq!(
         line(&imported, "supply-esp2.3V3"),
-        "supply-esp2.3V3 3.3V Symbol=Simulation_SPICE:VDC: 1=esp2.3V3 2=GND"
+        "supply-esp2.3V3 3.3V Symbol=Simulation_SPICE:VDC: 1=esp2.3V3 2=GND FEED=esp2.5V"
     );
     assert_eq!(
         line(&imported, "esp2-BOOT"),

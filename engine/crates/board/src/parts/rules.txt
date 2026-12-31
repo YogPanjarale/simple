@@ -57,7 +57,7 @@ max6374 | *MAX6374* | | 1=WDI 2=GND 3=NC 4=SET0 5=SET1 6=SET2 7=WDO 8=VCC | Maxi
 # Before the battery, because a button can be called BT1.
 button | *Push_Button* f:*Push_Button* | | | datasheet of the switch
 battery | s:Device:Battery* f:Battery:* r:BT | | 1=+ 2=- | user
-source | s:Module:USB | v=5 r=150m | | USB 2.0, 7.2.2
+source | s:Module:USB | type=usb v=5 r=150m | | USB 2.0, 7.2.2
 source | s:Simulation_SPICE:VDC r:V r:PWR | | 1=+ 2=- | user
 # Before the passive parts, because a heater can be called R1.
 heater | s:Device:Heater* *HeaterCartridge* *HeatedBed* | v=24 w=40 heat=9 loss=0.12 lag=1.5 max=300 | | 40 W cartridge in an aluminium block

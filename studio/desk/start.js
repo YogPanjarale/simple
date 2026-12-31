@@ -137,17 +137,23 @@ export function createStart({ $, make, session, body, before }) {
       button.addEventListener('click', () => choose(withVariant(project, variant)));
     }
   }
-  // Drawn from the examples themselves, the first time the menu opens.
+  // The first time the menu opens: drawn from the examples themselves, or a picture of the board.
   async function pictures() {
     if (drawn) return;
     drawn = true;
     await Promise.all([...cards].map(async ([project, choice]) => {
       const source = project.files.find(name => name.endsWith('diagram.json'));
-      if (!source) return;
+      if (!source && !project.preview) return;
       const view = make('span');
       view.className = 'drawing';
       view.inert = true;
       choice.prepend(view);
+      // A board file is too large to be drawn for the menu.
+      if (project.preview) {
+        const image = make('img', '', view);
+        Object.assign(image, { className: 'picture', alt: '', loading: 'lazy', src: project.preview });
+        return;
+      }
       try {
         const file = await fetch(source);
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

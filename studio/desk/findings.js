@@ -123,6 +123,11 @@ const EXPLAIN = {
     text: `${net.split(', ').map(wire).join(' and ')} cannot reach a logic high.`,
     advice: 'Add 4.7 kohm from each line to the chip supply.',
   }),
+  'supply-limit': ({ part, detail }, { name }) => ({
+    title: `Supply at its current limit: ${name(part)}`,
+    text: `${detail[0].toUpperCase()}${detail.slice(1)}.`,
+    advice: 'Look for a short circuit, raise the limit under Power, or use a stronger supply.',
+  }),
 };
 
 /**
@@ -131,7 +136,7 @@ const EXPLAIN = {
  */
 export function explain(finding, about) {
   const { severity, text } = findingText(finding);
-  const known = EXPLAIN[finding.code], full = known && (finding.measured || finding.code === 'i2c-no-pullup' || finding.code === 'python');
+  const known = EXPLAIN[finding.code], full = known && (finding.measured || ['i2c-no-pullup', 'python', 'supply-limit'].includes(finding.code));
   const words = full ? known(finding, about) : plain(finding, text, about);
   const where = words.along ?? finding.net;
   const key = full && where ? `${finding.code} ${where}` : `${cause(finding, about.states).key} ${finding.net ?? ''}`;

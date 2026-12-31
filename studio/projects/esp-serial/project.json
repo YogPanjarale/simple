@@ -4,6 +4,7 @@
     "U1": "hello-c3.bin"
   },
   "parts": {
+    "V1": {"type": "bench", "limit": 0.5},
     "U2": {
       "script": "uarton 1 115200\nin 1\nwait 3s"
     }

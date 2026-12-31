@@ -5,7 +5,7 @@ use crate::design::{NodeId, Part};
 use crate::device::{Build, Context, Control, Device, ElId, ElementDef, Limit, Seen};
 use serde_json::{Value, json};
 use silicon::chip::Severity;
-use silicon::time::{MS, Ps};
+use silicon::time::{MS, Ps, US};
 use solver::{Bipolar, Diode, Mosfet, Polarity};
 
 pub(super) const OPEN: f64 = f64::INFINITY;
@@ -90,13 +90,32 @@ pub(super) fn make(spec: &Spec, part: &Part) -> Option<Result<Box<dyn Device>, S
                         Some(_) => return bad("the capacity"),
                         _ => None,
                     };
+                    let model = spec.text("type", "").to_string();
+                    let Some((most, ohms)) = supply_type(&model) else {
+                        return Some(Err(format!("no supply type {model:?}: bench, laptop, usb or adapter")));
+                    };
+                    let limit = spec.opt("limit").or(most).filter(|_| spec.kind == "source");
+                    if limit.is_some_and(|amps| !(LEAST_LIMIT..=MOST_LIMIT).contains(&amps)) {
+                        return bad("the current limit");
+                    }
+                    let own = if spec.kind == "battery" { 0.15 } else { ohms };
                     boxed(Source {
                         kind: spec.kind.clone(),
+                        model,
                         volts,
-                        ohms: spec.num("r", spec.num("esr", if spec.kind == "battery" { 0.15 } else { 1e-3 })),
+                        ohms: spec.num("r", spec.num("esr", own)),
                         on: spec.text("plugged", "1") != "0",
+                        limiter: limit.map(|amps| Limiter {
+                            amps,
+                            volts,
+                            last: None,
+                            since: None,
+                            told: false,
+                        }),
                         source: 0,
                         series: 0,
+                        ends: (0, 0),
+                        feed: None,
                         cell,
                     })
                 }
@@ -598,13 +617,91 @@ impl Cell {
     }
 }
 
+/// What the kinds of supply give at most, in amperes, and their resistance with the cable. A USB 2.0
+/// port has to give 0.5 A (USB 2.0, 7.2.1.1). The other figures are choices of this model: a bench
+/// supply starts at 1 A, the universal USB supply has no limit.
+fn supply_type(name: &str) -> Option<(Option<f64>, f64)> {
+    Some(match name {
+        "" => (None, 1e-3),
+        "bench" => (Some(1.0), 0.01),
+        "laptop" => (Some(0.5), 0.15),
+        "usb" => (None, 0.05),
+        "adapter" => (Some(5.0), 0.05),
+        _ => return None,
+    })
+}
+
+const LEAST_LIMIT: f64 = 1e-3;
+const MOST_LIMIT: f64 = 100.0;
+
+/// What a regulator on a board is fed from: it takes there what it gives, and falls with it.
+struct Feed {
+    node: NodeId,
+    load: ElId,
+    ohms: f64,
+    full: f64,
+}
+
+/// How far a regulator stays below its input, a choice of this model.
+const DROPOUT: f64 = 0.3;
+/// Below this the regulator takes nothing.
+const LEAST_FEED: f64 = 1.0;
+
+/// Holds the current of a supply at its limit by its voltage, as the control loop of a bench supply
+/// does. An inrush shorter than its reaction gets through, as from the capacitor at a real output.
+struct Limiter {
+    amps: f64,
+    /// Volts of the source now, and volts and amperes at the last change.
+    volts: f64,
+    last: Option<(f64, f64)>,
+    since: Option<Ps>,
+    told: bool,
+}
+
+impl Limiter {
+    /// How soon the loop looks again while it has something to do, and otherwise.
+    const BUSY: Ps = 50 * US;
+    const CALM: Ps = MS;
+
+    /// The next voltage for a supply set to `set`, by the slope of the load since the last change.
+    fn next(&mut self, set: f64, amps: f64, ohms: f64) -> f64 {
+        if amps <= self.amps && self.volts >= set {
+            self.last = None;
+            return set;
+        }
+        if (amps - self.amps).abs() < 0.002 * self.amps {
+            return self.volts;
+        }
+        let most = if amps > 1e-6 {
+            (self.volts / amps).max(ohms)
+        } else {
+            f64::INFINITY
+        };
+        let slope = match self.last {
+            Some((volts, before)) if (amps - before).abs() > 1e-9 => (self.volts - volts) / (amps - before),
+            _ => most,
+        };
+        let slope = if slope > 0.0 { slope.clamp(ohms, most) } else { most };
+        let next = self.volts + (self.amps - amps) * slope;
+        self.last = Some((self.volts, amps));
+        // Upwards in steps: a load that conducts only from some voltage on has no slope below it.
+        next.clamp(0.0, set.min(self.volts + 0.1 * set))
+    }
+}
+
+/// A supply or a cell.
 struct Source {
     kind: String,
+    model: String,
     volts: f64,
     ohms: f64,
     on: bool,
+    limiter: Option<Limiter>,
     source: ElId,
     series: ElId,
+    /// Plus and minus.
+    ends: (NodeId, NodeId),
+    feed: Option<Feed>,
     cell: Option<Cell>,
 }
 
@@ -617,11 +714,34 @@ impl Source {
             .map_or(0.0, |cell| 2.0 * (-cell.soc.max(0.0) / 0.05).exp());
         if self.on { self.ohms * (1.0 + empty) } else { OPEN }
     }
+
+    fn limiting(&self) -> bool {
+        self.on
+            && self
+                .limiter
+                .as_ref()
+                .is_some_and(|limiter| limiter.volts < self.volts - 1e-3)
+    }
 }
 
 impl Device for Source {
     fn build(&mut self, build: &mut Build) {
         let (plus, minus) = (build.pin("+|VBUS|1"), build.pin("-|GND|2"));
+        self.ends = (plus, minus);
+        if let Some(node) = build.try_pin("FEED") {
+            let load = build.add(ElementDef::Resistor {
+                a: node,
+                b: minus,
+                ohms: OPEN,
+            });
+            self.feed = Some(Feed {
+                node,
+                load,
+                ohms: OPEN,
+                full: self.volts,
+            });
+            build.timer(2, MS);
+        }
         let internal = build.fresh();
         if let Some(cell) = &self.cell {
             self.volts = cell_ocv(cell.soc);
@@ -632,6 +752,9 @@ impl Device for Source {
             minus,
             volts: self.volts,
         });
+        if self.limiter.is_some() {
+            build.timer(1, Limiter::BUSY);
+        }
         self.series = build.add(ElementDef::Resistor {
             a: internal,
             b: plus,
@@ -639,8 +762,56 @@ impl Device for Source {
         });
     }
 
-    fn timer(&mut self, context: &mut Context, _id: u32) {
+    fn timer(&mut self, context: &mut Context, id: u32) {
         let ohms = self.ohms();
+        if let (1, Some(limiter)) = (id, &mut self.limiter) {
+            let volts = limiter.next(self.volts, context.amps(self.series), self.ohms);
+            let moved = (volts - limiter.volts).abs() > 1e-6;
+            if moved {
+                limiter.volts = volts;
+                context.voltage(self.source, volts);
+            }
+            // Filling the capacitors of a board takes a moment. A load that asks for too much stays.
+            let below = self.on && volts < self.volts - 1e-3;
+            let since = *limiter.since.get_or_insert(context.t);
+            if !below {
+                limiter.since = None;
+                limiter.told = false;
+            } else if context.t - since > 50 * MS && !limiter.told {
+                limiter.told = true;
+                context.note(
+                    Severity::Warning,
+                    "supply-limit",
+                    format!(
+                        "the load asks for more than the current limit of {} A: the supply no longer holds {} V",
+                        limiter.amps, self.volts
+                    ),
+                );
+            }
+            context.timer(1, if moved { Limiter::BUSY } else { Limiter::CALM });
+            return;
+        }
+        if let (2, Some(feed)) = (id, &mut self.feed) {
+            let input = context.volts(feed.node) - context.volts(self.ends.1);
+            let volts = (input - DROPOUT).clamp(0.0, feed.full);
+            if (volts - self.volts).abs() > 1e-3 {
+                self.volts = volts;
+                context.voltage(self.source, volts);
+            }
+            let amps = context.amps(self.series);
+            let ohms = if input > LEAST_FEED && amps > 1e-6 {
+                input / amps
+            } else {
+                OPEN
+            };
+            // A new value costs a new solution of the circuit: small changes wait.
+            if ohms != feed.ohms && (ohms - feed.ohms).abs() >= 0.01 * feed.ohms.min(ohms) {
+                feed.ohms = ohms;
+                context.resistance(feed.load, ohms);
+            }
+            context.timer(2, MS);
+            return;
+        }
         let Some(cell) = &mut self.cell else {
             return;
         };
@@ -665,7 +836,20 @@ impl Device for Source {
             }
             "volts" => {
                 self.volts = value.as_f64().ok_or("volts needs a number")?;
+                if let Some(limiter) = &mut self.limiter {
+                    limiter.volts = self.volts;
+                    limiter.last = None;
+                }
                 context.voltage(self.source, self.volts);
+            }
+            "limit" => {
+                let limiter = self.limiter.as_mut().ok_or("this supply has no current limit")?;
+                let amps = value.as_f64().ok_or("limit needs a number")?;
+                if !(LEAST_LIMIT..=MOST_LIMIT).contains(&amps) {
+                    return Err(format!("limit takes {LEAST_LIMIT} to {MOST_LIMIT} A"));
+                }
+                limiter.amps = amps;
+                limiter.last = None;
             }
             "soc" => {
                 let cell = self.cell.as_mut().ok_or("soc needs a battery with a capacity")?;
@@ -675,7 +859,7 @@ impl Device for Source {
                 context.voltage(self.source, self.volts);
                 context.resistance(self.series, self.ohms());
             }
-            _ => return Err(format!("understands plug, unplug, soc and volts, not {name:?}")),
+            _ => return Err(format!("understands plug, unplug, soc, volts and limit, not {name:?}")),
         }
         Ok(())
     }
@@ -683,7 +867,21 @@ impl Device for Source {
     /// Only a cell with a capacity has a charge. As a share: `soc` reads more than 1.5 as percent.
     fn controls(&self) -> Vec<Control> {
         let charge = |cell: &Cell| Control::new("soc", "charge", (0.0, 1.0), 0.01, "of full", cell.soc);
-        self.cell.iter().map(charge).collect()
+        let mut controls: Vec<_> = self.cell.iter().map(charge).collect();
+        if self.model == "bench" {
+            controls.push(Control::new("volts", "voltage", (0.0, 30.0), 0.01, "V", self.volts));
+        }
+        if let Some(limit) = self.limiter.as_ref().map(|limiter| limiter.amps) {
+            controls.push(Control::new(
+                "limit",
+                "current limit",
+                (0.01, limit.max(5.0)),
+                0.01,
+                "A",
+                limit,
+            ));
+        }
+        controls
     }
 
     fn state(&self, seen: &Seen) -> Value {
@@ -692,10 +890,21 @@ impl Device for Source {
             "volts": self.volts,
             "on": self.on,
             "amps": seen.amps(self.series),
+            "output": seen.volts(self.ends.0) - seen.volts(self.ends.1),
         });
+        if self.feed.is_some() {
+            state["regulator"] = json!(true);
+        }
         if let Some(cell) = &self.cell {
             state["soc"] = json!(cell.soc);
             state["mah"] = json!(cell.soc * cell.mah);
+        }
+        if !self.model.is_empty() {
+            state["type"] = json!(self.model);
+        }
+        if let Some(limiter) = &self.limiter {
+            state["limit"] = json!(limiter.amps);
+            state["limiting"] = json!(self.limiting());
         }
         state
     }

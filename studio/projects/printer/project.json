@@ -2,6 +2,7 @@
   "board": "board.txt",
   "firmware": { "U0": "marlin.bin" },
   "parts": {
+    "V1": {"type": "adapter", "limit": 10},
     "M1": {"stop": "SW1", "travel": 200, "at": 30, "load": 0.03},
     "M2": {"stop": "SW2", "travel": 200, "at": 20, "load": 0.03},
     "M3": {"stop": "SW3", "travel": 180, "at": 8, "mm": 8, "load": 0.05},

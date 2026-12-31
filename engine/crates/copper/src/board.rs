@@ -120,6 +120,21 @@ pub struct Drawing {
     pub copper: Area,
 }
 
+/// Writing on a silkscreen, for those who draw the board.
+pub struct Text {
+    pub words: String,
+    pub at: Point,
+    /// Degrees, counterclockwise on the screen.
+    pub angle: f64,
+    /// Height of the letters.
+    pub size: i64,
+    /// Where `at` lies: -1 left or top, 0 middle, 1 right or bottom.
+    pub justify: (i8, i8),
+    pub back: bool,
+    /// The footprint whose name this is.
+    pub names: Option<usize>,
+}
+
 #[derive(Default)]
 pub struct Board {
     /// Names as in the file. Net 0 is no net.
@@ -132,6 +147,9 @@ pub struct Board {
     pub drawings: Vec<Drawing>,
     /// The lines along which the board is cut out, from the layer Edge.Cuts.
     pub edges: Vec<Shape>,
+    /// Shapes on the silkscreens; true for the back.
+    pub silk: Vec<(bool, Shape)>,
+    pub texts: Vec<Text>,
     /// Copper thickness of the layers that the stackup names, in nanometres.
     pub thickness: HashMap<u8, i64>,
     /// The line from which on the file was not read, because one bracket too many had closed the
@@ -428,6 +446,14 @@ impl Loader {
                     self.board.edges.push(shape(item, points, radius, false)?);
                 }
             }
+            let silk = list.texts().find_map(|name| match name {
+                "F.SilkS" => Some(false),
+                "B.SilkS" => Some(true),
+                _ => None,
+            });
+            if let Some(back) = silk {
+                self.silk(item, footprint, back, place);
+            }
             return Ok(());
         }
         if let Some((points, radius, filled)) = drawn_outline(item)? {
@@ -440,6 +466,55 @@ impl Loader {
             });
         }
         Ok(())
+    }
+
+    /// Silkscreen is only looked at, so what cannot be read is left out.
+    fn silk(&mut self, item: &Node, footprint: Option<usize>, back: bool, place: &dyn Fn(Point) -> Point) {
+        if let Ok(Some((points, radius, filled))) = drawn_outline(item) {
+            let points = points.into_iter().map(place).collect();
+            if let Ok(shape) = shape(item, points, radius, filled) {
+                self.board.silk.push((back, shape));
+            }
+            return;
+        }
+        let word = match item.name() {
+            "gr_text" => 0,
+            "fp_text" | "property" => 1,
+            _ => return,
+        };
+        let effects = item.find("effects");
+        let hidden = |node: &Node| node.is_on("hide") || node.texts().any(|word| word == "hide");
+        if hidden(item) || effects.is_some_and(hidden) {
+            return;
+        }
+        let (Ok(words), Ok((at, angle))) = (item.text(word), place_of(item)) else {
+            return;
+        };
+        let own = footprint.map(|index| &self.board.footprints[index]);
+        let value = |name| own.and_then(|part| part.property(name)).unwrap_or("");
+        let words = words
+            .replace("${REFERENCE}", value("Reference"))
+            .replace("${VALUE}", value("Value"));
+        let size = effects
+            .and_then(|effects| effects.find("font"))
+            .and_then(|font| font.find("size"))
+            .and_then(|size| size.length(0).ok());
+        let justify = effects.and_then(|effects| effects.find("justify"));
+        let side = |low, high| {
+            let has = |wanted| justify.is_some_and(|list| list.texts().any(|word| word == wanted));
+            i8::from(has(high)) - i8::from(has(low))
+        };
+        let names =
+            item.name() == "property" && item.text(0) == Ok("Reference") || item.text(word) == Ok("${REFERENCE}");
+        self.board.texts.push(Text {
+            words,
+            at: place(at),
+            angle,
+            size: size.unwrap_or(1_000_000),
+            justify: (side("left", "right"), side("top", "bottom")),
+            back,
+            names: footprint.filter(|_| names),
+        });
     }
 
     /// The layers of one entry in a padstack.
