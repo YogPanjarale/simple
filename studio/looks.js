@@ -43,6 +43,8 @@ export function shades(svg) {
   blend('barrel', 'linearGradient', down, barrel);
   blend('upright', 'linearGradient', { x1: 0, y1: 0, x2: 1, y2: 0 }, barrel.map(([at, color, opacity]) => [at, color, opacity * 0.75]));
   blend('mould', 'linearGradient', down, [[0, '#3a3d40'], [0.08, '#2b2d30'], [0.9, '#202224'], [1, '#141517']]);
+  // Dyed plastic: a soft sheen at the upper edge, darker below. Laid over any colour.
+  blend('sheen', 'linearGradient', down, [[0, '#fff', 0.26], [0.07, '#fff', 0.08], [0.5, '#fff', 0], [0.92, '#000', 0.18], [1, '#000', 0.42]]);
   blend('glaze', 'radialGradient', lit, [[0, '#fff', 0.3], [0.4, '#fff', 0.02], [0.8, '#000', 0.12], [1, '#000', 0.4]]);
   draw('path', { d: AXIAL }, draw('clipPath', { id: 'axial' }, defs));
   const mesh = draw('pattern', { id: 'mesh', width: 2.4, height: 2.4, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
@@ -124,9 +126,11 @@ function joint(g, x, y) {
 
 /** A trimmer: a blue block with a brass screw. */
 function trimmer(g, x, y, size) {
-  box(g, x, y, size, size, { rx: 0.6, fill: '#2459b5', stroke: '#173c7c', 'stroke-width': 0.6 });
+  box(g, x, y, size, size, { rx: 0.6, fill: '#27508f', stroke: '#152c52', 'stroke-width': 0.5 });
+  box(g, x, y, size, size, { rx: 0.6, fill: 'url(#sheen)' });
   const cx = x + size / 2, cy = y + size / 2, r = size * 0.24;
-  draw('circle', { cx, cy, r, fill: '#cdb06a', stroke: '#7d6930', 'stroke-width': 0.4 }, g);
+  draw('circle', { cx, cy, r, fill: '#b79c5c', stroke: '#5f4f24', 'stroke-width': 0.4 }, g);
+  draw('circle', { cx, cy, r, fill: 'url(#glaze)' }, g);
   draw('path', { d: `M${cx - r} ${cy}h${2 * r}M${cx} ${cy - r}v${2 * r}`, stroke: '#7d6930', 'stroke-width': 0.9 }, g);
 }
 
@@ -902,17 +906,23 @@ export const SHAPES = {
       draw('path', { d: `M${x} ${y}H62`, fill: 'none', stroke: color, 'stroke-width': 4.5 }, g);
     }
     box(g, 0, 45, 9, 29, { rx: 1.5, fill: 'url(#plastic)' });
-    // Ears with their screw holes, then the case of clear blue plastic over them.
-    box(g, 47, 37.5, 122, 44, { rx: 1.5, fill: '#1f4fa8', stroke: '#14346f', 'stroke-width': 0.8 });
-    for (const x of [54, 162]) draw('circle', { cx: x, cy: 59.5, r: 3.8, fill: '#0f1216', stroke: '#14346f' }, g);
-    box(g, 65, 36.5, 86, 46, { rx: 1.5, fill: '#2b62c4', stroke: '#14346f', 'stroke-width': 0.8 });
-    box(g, 105, 40, 43, 39, { rx: 1, fill: '#dfe2e4', stroke: '#9aa1a9', 'stroke-width': 0.5 });
-    draw('circle', { cx: 112, cy: 59.5, r: 9, fill: '#2a5fbe', stroke: '#1b4590', 'stroke-width': 0.8 }, g);
-    draw('circle', { cx: 92, cy: 59.5, r: 21.5, fill: '#2f69cf', stroke: '#1b4590', 'stroke-width': 0.8 }, g);
-    ink(words(g, 134, 57, 'SG90', 7.5));
+    // Ears with their slots for screws, then the case of clear blue plastic, with the gears dark inside.
+    box(g, 47, 39.5, 122, 40, { rx: 1, fill: '#1d3f7d', stroke: '#0f2348', 'stroke-width': 0.6 });
+    for (const [x, way] of [[53.5, -1], [162.5, 1]]) draw('path', { d: `M${x + way * 5.5} 58.2h${-way * 5.5}a1.3 1.3 0 0 0 0 2.6h${way * 5.5}Z`, fill: '#0b0e11' }, g);
+    box(g, 65, 36.5, 86, 46, { rx: 1.2, fill: '#23509b', stroke: '#0f2348', 'stroke-width': 0.6 });
+    box(g, 68, 40, 34, 39, { rx: 1, fill: '#142c57', 'fill-opacity': 0.5 });
+    box(g, 65, 36.5, 86, 46, { rx: 1.2, fill: 'url(#sheen)' });
+    box(g, 116, 40, 33, 39, { fill: '#c3c7ca', stroke: '#7f868c', 'stroke-width': 0.3 });
+    for (const [cx, r] of [[112, 8.5], [92, 21.5]]) {
+      draw('circle', { cx, cy: 59.5, r, fill: '#2a5aaa', stroke: '#122a56', 'stroke-width': 0.6 }, g);
+      draw('circle', { cx, cy: 59.5, r, fill: 'url(#glaze)' }, g);
+    }
+    draw('circle', { cx: 92, cy: 59.5, r: 9.5, fill: '#234e97', stroke: '#122a56', 'stroke-width': 0.5 }, g);
+    ink(words(g, 134, 57, 'SG90', 7));
     const horn = draw('g', { class: 'horn' }, g);
-    draw('path', { d: 'M85 59.5L88.5 14a3.5 3.5 0 0 1 7 0L99 59.5a7 7 0 0 1 -14 0Z', fill: '#f4f4f0', stroke: '#8d9299', 'stroke-width': 0.8 }, horn);
-    for (const y of [18, 27, 36]) draw('circle', { cx: 92, cy: y, r: 1.6, fill: '#8d9299' }, horn);
+    draw('path', { d: 'M85 59.5L88.5 14a3.5 3.5 0 0 1 7 0L99 59.5a7 7 0 0 1 -14 0Z', fill: '#dcdedb', stroke: '#7f868c', 'stroke-width': 0.5 }, horn);
+    draw('path', { d: 'M90.4 15.5L88.4 52', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 0.7 }, horn);
+    for (const y of [17, 23, 29, 35, 41]) draw('circle', { cx: 92, cy: y, r: 1.1, fill: '#3a4046' }, horn);
     draw('circle', { cx: 92, cy: 59.5, r: 4, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 }, g);
     const read = draw('text', { class: 'sound', x: 134, y: 70, 'text-anchor': 'middle' }, g);
     ink(read);
@@ -948,12 +958,15 @@ export const SHAPES = {
   dht(part, g) {
     const [w] = part.size;
     for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} 86V${y}` }, g);
-    draw('path', { d: `M4 14L12 2H45L53 14V88H4Z`, fill: '#f4f4f0', stroke: '#9aa1a9', 'stroke-width': 0.8 }, g);
-    draw('circle', { cx: w / 2, cy: 9, r: 3.5, fill: '#d9dcd6', stroke: '#9aa1a9' }, g);
-    // The grille that lets the air in.
+    const shell = 'M4 13L10 2H47L53 13V88H4Z';
+    draw('path', { d: shell, fill: '#d3d5d1', stroke: '#8b9096', 'stroke-width': 0.5 }, g);
+    draw('path', { d: shell, fill: 'url(#sheen)' }, g);
+    draw('circle', { cx: w / 2, cy: 8.4, r: 3.6, fill: '#0b0e11', stroke: '#8b9096', 'stroke-width': 0.5 }, g);
+    // The grille that lets the air in: openings with a lit lower lip.
     const slots = [];
-    for (let y = 20; y <= 62; y += 7) for (let x = 9; x <= 39; x += 10) slots.push(`M${x} ${y}h8v3.5h-8Z`);
-    draw('path', { d: slots.join(''), fill: '#b4b9b3' }, g);
+    for (let y = 18; y <= 60; y += 6) for (let x = 8; x <= 41; x += 10.6) slots.push(`M${x} ${y}h8.4v3h-8.4Z`);
+    draw('path', { d: slots.join(''), fill: '#f3f4f2', transform: 'translate(0 .7)' }, g);
+    draw('path', { d: slots.join(''), fill: '#4c5156' }, g);
     words(g, w / 2, 75, 'DHT22', 6, { class: 'print' });
     const read = draw('text', { class: 'sound print', x: w / 2, y: 84, 'text-anchor': 'middle' }, g);
     return ({ state }) => {
@@ -1065,9 +1078,13 @@ export const SHAPES = {
   },
   light(part, g) {
     board(part, g, 'blue', 158, 62, 38);
-    draw('path', { class: 'leg', d: 'M14 25H34M14 35H34' }, g);
-    draw('circle', { cx: 16, cy: 30, r: 13, fill: '#d9a441', stroke: '#8a5a1f' }, g);
-    draw('path', { d: 'M8 25h15v3H9v3h14v3H9v3h12', fill: 'none', stroke: '#6b3a12', 'stroke-width': 1.6 }, g);
+    lead(g, 'M14 25H42M14 35H42');
+    // A ceramic disc with two flat sides, silver electrodes, and the thin track of cadmium sulphide between them.
+    const disc = 'M7 20.4A13 13 0 0 1 25 20.4V39.6A13 13 0 0 1 7 39.6Z';
+    draw('path', { d: disc, fill: '#c9bfa8', stroke: '#7d735c', 'stroke-width': 0.6 }, g);
+    draw('path', { d: 'M9 23.4h14M23 23.4v2.6H9v2.6h14v2.6H9v2.6h14v2.6H9', fill: 'none', stroke: '#8f3b1f', 'stroke-width': 1.1, 'stroke-linejoin': 'round' }, g);
+    draw('path', { d: disc, fill: 'url(#glaze)' }, g);
+    for (const y of [20.6, 39.4]) draw('circle', { cx: 16, cy: y, r: 1.3, fill: '#d5d9dc', stroke: '#7f868c', 'stroke-width': 0.3 }, g);
     chip(g, 92, 32, 22, 16, 'LM393', 2);
     trimmer(g, 58, 18, 20);
     small(g, [[29, 5, 'r'], [29, 6.6, 'c'], [19, 13.4, 'r']]);
@@ -1103,7 +1120,9 @@ export const SHAPES = {
   },
   heart(part, g) {
     board(part, g, 'red', part.size[0], 62, 0);
-    draw('path', { d: 'M36 45C14 30 18 13 28 13C33 13 36 18 36 20C36 18 39 13 44 13C54 13 58 30 36 45Z', fill: '#f4f4f0' }, g);
+    draw('path', { d: 'M36 45C14 30 18 13 28 13C33 13 36 18 36 20C36 18 39 13 44 13C54 13 58 30 36 45Z', fill: 'none', stroke: '#e3e5e2', 'stroke-width': 1.2 }, g);
+    draw('circle', { cx: 36, cy: 27, r: 5.5, fill: '#17191b', stroke: '#c9ab5c', 'stroke-width': 1 }, g);
+    draw('circle', { cx: 36, cy: 27, r: 2.6, fill: '#1f7a43' }, g);
     const beat = draw('circle', { cx: 80, cy: 22, r: 5, fill: '#dfe3dc' }, g);
     chip(g, 80, 42, 16, 12, '', 2);
     const read = draw('text', { class: 'sound', x: 108, y: 55, 'text-anchor': 'middle' }, g);
@@ -1204,31 +1223,42 @@ export const SHAPES = {
   motion(part, g) {
     board(part, g, 'pico', 91, 91);
     const key = draw('g', { class: 'pad-key' }, g);
-    draw('circle', { cx: 45.5, cy: 42, r: 34, fill: '#f4f4f0', stroke: '#9aa1a9', 'stroke-width': 1 }, key);
+    draw('circle', { cx: 45.5, cy: 42, r: 34, fill: '#d6d8d5', stroke: '#8b9096', 'stroke-width': 0.6 }, key);
     for (const [r, n] of [[26, 14], [16, 9], [6, 4]]) {
       for (let i = 0; i < n; i++) {
         const a = (2 * Math.PI * i) / n;
-        draw('circle', { cx: 45.5 + r * Math.cos(a), cy: 42 + r * Math.sin(a), r: 5, fill: 'none', stroke: '#c4c9c2', 'stroke-width': 0.8 }, key);
+        draw('circle', { cx: 45.5 + r * Math.cos(a), cy: 42 + r * Math.sin(a), r: 5, fill: 'none', stroke: '#a9aeaa', 'stroke-width': 0.5 }, key);
       }
     }
-    draw('circle', { cx: 45.5, cy: 42, r: 34, fill: 'url(#gloss)', opacity: 0.35 }, key);
+    draw('circle', { cx: 45.5, cy: 42, r: 34, fill: 'url(#glaze)' }, key);
     const glow = draw('circle', { cx: 45.5, cy: 42, r: 34, fill: '#f0901e', opacity: 0, 'pointer-events': 'none' }, key);
     words(key, 45.5, 45, 'move', 9, { class: 'print' });
     return Object.assign(({ state }) => glow.setAttribute('opacity', state.high ? 0.45 : 0), { caps: [{ key, name: 'move', send: (down, act) => { if (down) act(part.id, 'move'); } }] });
   },
   relay(part, g) {
     board(part, g, 'black', 138, 70);
-    box(g, 34, 8, 62, 54, { rx: 2, fill: '#2f6fd8', stroke: '#14346f' });
-    words(g, 65, 22, 'SRD-05VDC', 8);
-    box(g, 104, 10, 22, 50, { rx: 1.5, fill: '#2457b8', stroke: '#14346f' });
-    for (const y of [21, 35, 49]) draw('circle', { cx: 115, cy: y, r: 5, fill: 'url(#metal)', stroke: '#6d747b', 'stroke-width': 0.6 }, g);
+    // The cube is 19 by 15.5 mm, with print on its lid; the state of the contact is shown in that print.
+    box(g, 33.4, 7.4, 63.2, 55.2, { rx: 1.4, fill: '#1b3a6d' });
+    box(g, 35, 9, 60, 52, { rx: 1, fill: '#27549c' });
+    box(g, 33.4, 7.4, 63.2, 55.2, { rx: 1.4, fill: 'url(#sheen)' });
+    const print = { fill: '#c5cfdf' };
+    words(g, 65, 19, 'SRD-05VDC-SL-C', 5.4, print);
+    words(g, 65, 25.5, '10A 250VAC', 4, print);
+    // Screw terminals: three wells with a slotted screw in each.
+    box(g, 104, 10, 22, 50, { rx: 0.8, fill: '#234a8a', stroke: '#122a56', 'stroke-width': 0.5 });
+    box(g, 104, 10, 22, 50, { rx: 0.8, fill: 'url(#sheen)' });
+    [21, 35, 49].forEach((y, i) => {
+      draw('circle', { cx: 114, cy: y, r: 5.4, fill: '#12264a' }, g);
+      draw('circle', { cx: 114, cy: y, r: 4.4, fill: 'url(#metal)', stroke: '#5f666c', 'stroke-width': 0.4 }, g);
+      draw('path', { d: 'M-3.6 0h7.2', stroke: '#4a5057', 'stroke-width': 1.1, transform: `translate(114 ${y}) rotate(${[28, -40, 75][i]})` }, g);
+    });
     // The contact that moves, from COM in the middle.
-    for (const [y, name] of [[30, 'NC'], [54, 'NO']]) { draw('circle', { cx: 80, cy: y, r: 2, fill: '#fff' }, g); words(g, 88, y + 2, name, 5); }
-    draw('circle', { cx: 50, cy: 42, r: 2, fill: '#fff' }, g);
-    const arm = draw('path', { d: 'M50 42L79 31', stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round' }, g);
+    for (const [y, name] of [[36, 'NC'], [54, 'NO']]) { draw('circle', { cx: 76, cy: y, r: 1.1, ...print }, g); words(g, 83, y + 1.6, name, 4.2, print); }
+    draw('circle', { cx: 54, cy: 45, r: 1.1, ...print }, g);
+    const arm = draw('path', { d: 'M54 45L75.4 36.4', stroke: '#c5cfdf', 'stroke-width': 1, 'stroke-linecap': 'round' }, g);
     const lit = lamp(g, 24, 58, '#dfe3dc');
     return ({ state }) => {
-      arm.setAttribute('d', state.on ? 'M50 42L79 53' : 'M50 42L79 31');
+      arm.setAttribute('d', state.on ? 'M54 45L75.4 53.6' : 'M54 45L75.4 36.4');
       lit.setAttribute('fill', state.on ? '#ff5a4d' : '#dfe3dc');
     };
   },
@@ -1292,13 +1322,14 @@ export const SHAPES = {
   },
   switches(part, g) {
     const [w, h] = part.size;
-    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 7, 3.2, 7, { fill: '#c9ced2' });
-    draw('rect', { class: 'case', x: 1, y: 5, width: w - 2, height: h - 10, rx: 2, fill: '#c8322b' }, g);
+    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.3, y < h / 2 ? 0 : h - 7, 2.6, 7, { fill: '#a9aeb2', stroke: '#6f757a', 'stroke-width': 0.3 });
+    draw('rect', { class: 'case', x: 1, y: 5, width: w - 2, height: h - 10, rx: 0.8, fill: '#96281f', stroke: '#4f130e', 'stroke-width': 0.4 }, g);
+    box(g, 1, 5, w - 2, h - 10, { rx: 0.8, fill: 'url(#sheen)' });
     const closed = [];
     const caps = Array.from({ length: 8 }, (_, i) => {
       const x = part.pins[`${i + 1}a`][0], key = draw('g', { class: 'pad-key' }, g);
-      box(key, x - 3.4, 12, 6.8, 22, { rx: 1, fill: '#1c2024' });
-      const slide = box(key, x - 2.6, 23, 5.2, 10, { rx: 0.8, fill: '#f4f4f0' });
+      box(key, x - 3, 12, 6, 22, { rx: 0.4, fill: '#121416' });
+      const slide = box(key, x - 2.4, 23, 4.8, 10, { rx: 0.3, fill: '#d6d8d4', stroke: '#8d9299', 'stroke-width': 0.4 });
       words(g, x, 44, String(i + 1), 6);
       return { key, name: String(i + 1), slide, send: (down, act) => { if (down) act(`${part.id}:${i + 1}`, 'set', !closed[i]); } };
     });
@@ -1316,18 +1347,19 @@ export const SHAPES = {
     return ({ piece }) => lamps.forEach((one, i) => one.setAttribute('fill', glowing(piece(i + 1), '#4a2b2b')));
   },
   rgb(part, g) {
-    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${22 + (x - 22) * 0.45} 40L${x} 50V${y}` }, g);
+    for (const [x, y] of Object.values(part.pins)) lead(g, `M${22 + (x - 22) * 0.45} 40L${x} 50V${y}`);
     const glow = draw('circle', { class: 'glow', cx: 22, cy: 20, r: 24, opacity: 0 }, g);
     const dome = 'M11 36V16a11 11 0 0 1 22 0V36Z';
-    const body = draw('path', { d: dome, fill: '#e8ebe6', 'fill-opacity': 0.9, stroke: '#9aa1a9', 'stroke-width': 0.8 }, g);
-    box(g, 9, 35, 26, 6, { rx: 1, fill: '#d9dcd6', stroke: '#9aa1a9', 'stroke-width': 0.6 });
-    draw('path', { d: 'M14.5 28V16a7.5 7.5 0 0 1 4.5 -6.5', fill: 'none', stroke: '#fff', 'stroke-width': 1.8, 'stroke-linecap': 'round' }, g);
+    const rim = 'M9.4 36h25.2v4a1 1 0 0 1 -1 1H10.4a1 1 0 0 1 -1 -1Z';
+    const body = draw('path', { d: dome, fill: '#c9ccc9', 'fill-opacity': 0.88 }, g);
+    draw('path', { d: rim, fill: '#b9bcb9' }, g);
+    for (const d of [dome, rim]) draw('path', { d, fill: 'url(#upright)', opacity: 0.8 }, g);
     return ({ piece }) => {
       const levels = ['R', 'G', 'B'].map(name => ledLight(piece(name)).level), top = Math.max(...levels);
       const shine = `rgb(${levels.map(level => Math.round(top ? (255 * level) / top : 0)).join(' ')})`;
       glow.setAttribute('fill', shine);
       glow.setAttribute('opacity', (0.6 * top).toFixed(2));
-      body.setAttribute('fill', top > 0 ? `color-mix(in srgb, ${shine} ${Math.round(100 * top)}%, #e8ebe6)` : '#e8ebe6');
+      body.setAttribute('fill', top > 0 ? `color-mix(in srgb, ${shine} ${Math.round(100 * top)}%, #c9ccc9)` : '#c9ccc9');
     };
   },
   digits(part, g) {
