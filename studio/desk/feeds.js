@@ -1,5 +1,5 @@
-// The supplies as things beside the circuit: a laptop, a charger, an adapter, a bench supply or a
-// battery, each with the cable that goes to the board. A click on the device opens its settings, one on
+// The supplies as things beside the circuit: an adapter, a bench supply or a battery, each with the
+// cable that goes to the board. Of USB there is only a short cable, with the plug for the other side. A click on the device opens its settings, one on
 // the plug or on the key of the bench supply plugs it in or pulls it out. A speaker
 // on a connector stands beside the board as well, on two jumper wires.
 import { SHAPES, draw } from '../looks.js';
@@ -8,14 +8,15 @@ import { display } from './power.js';
 const MM = 96 / 25.4;
 /** Width and height, and where the cables leave: at the side that looks to the circuit. */
 export const DEVICES = {
-  laptop: { size: [150, 112], out: [88], name: 'Laptop, USB port' },
-  usb: { size: [70, 66], out: [33], name: 'USB supply' },
+  laptop: { cord: true, name: 'Laptop, USB port' },
+  usb: { cord: true, name: 'USB supply' },
   adapter: { size: [92, 60], out: [25, 35], name: 'Power adapter' },
   bench: { size: [158, 98], out: [70, 86], name: 'Bench supply' },
   battery: { size: [118, 44], out: [16, 28], name: 'Battery' },
   speaker: { size: [120, 132], below: [55.2, 64.8], name: 'Speaker' },
 };
-const GAP = 34, LONG = 30;
+/** A USB cable from its mouth in the socket to the end of the other plug, and half its width. */
+const GAP = 34, LONG = 30, CORD = [146, 20];
 
 const toward = ([x, y], box) => {
   const ways = [[x - box.x, [-1, 0]], [box.x + box.w - x, [1, 0]], [y - box.y, [0, -1]], [box.y + box.h - y, [0, 1]]];
@@ -45,6 +46,12 @@ export function placeFeeds(box, feeds, unit = 1) {
   const scale = unit * Math.min(1.25, Math.max(0.7, box.h / unit / 330)), used = { '-1': box.y, 1: box.y }, places = [];
   const all = feeds.map((feed, i) => ({ feed, i, x: feed.ends.reduce((sum, { at }) => sum + at[0], 0) / feed.ends.length, y: feed.ends.reduce((sum, { at }) => sum + at[1], 0) / feed.ends.length })).sort((a, b) => a.y - b.y);
   for (const { feed, i, x, y } of all) {
+    if (DEVICES[feed.type].cord) {
+      const { at, way } = feed.ends[0], end = [at[0] + way[0] * (CORD[0] + GAP) * unit, at[1] + way[1] * (CORD[0] + GAP) * unit], [wide, high] = [Math.abs(way[1]), Math.abs(way[0])].map(part => part * CORD[1] * unit);
+      const [left, top] = [Math.min(at[0], end[0]) - wide, Math.min(at[1], end[1]) - high];
+      places[i] = { x: left, y: top, w: Math.abs(at[0] - end[0]) + 2 * wide, h: Math.abs(at[1] - end[1]) + 2 * high, side: 0, scale: unit, slim: 1, ends: feed.ends, cables: [] };
+      continue;
+    }
     const side = x > box.x + box.w * 0.55 ? 1 : -1, { size: [w, h], out, below } = DEVICES[feed.type], room = 26 * unit;
     const top = Math.max(used[side], Math.min(y - (h * scale) / 2, box.y + box.h - h * scale));
     used[side] = top + h * scale + 14 * unit;
@@ -91,32 +98,6 @@ function digits(g, x, y, high, colour) {
 }
 
 const ART = {
-  laptop(g) {
-    // Open, seen from above and in front: the screen, then the keys, then the touch pad.
-    rect(g, 11, 0, 128, 66, '#3b4046', { rx: 4, ...EDGE });
-    rect(g, 15, 4, 120, 57, '#0a0d11', { rx: 1.5 });
-    const screen = draw('g', {}, g);
-    rect(screen, 15, 4, 120, 57, '#16324a', { rx: 1.5 });
-    rect(screen, 24, 12, 62, 38, '#0d1721', { rx: 1.5 });
-    draw('path', { d: 'M29 19h22M29 25h38M34 31h27M34 37h34M29 43h15', stroke: '#6fb3d9', 'stroke-width': 1.8, fill: 'none', opacity: 0.8 }, screen);
-    rect(screen, 92, 12, 34, 38, '#0d1721', { rx: 1.5 });
-    draw('path', { d: 'M96 40l7-12 6 7 7-15 6 9', stroke: '#58c48a', 'stroke-width': 1.8, fill: 'none' }, screen);
-    draw('path', { d: 'M9 68H141L149 106a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5Z', fill: '#a9afb5', ...EDGE }, g);
-    draw('path', { d: 'M9 68H141L149 106a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5Z', fill: 'url(#sheen)' }, g);
-    draw('path', { d: 'M17 73H133L137 91H13Z', fill: '#23272b' }, g);
-    draw('path', { d: 'M17 77.5H133M16 82H134M15 86.5H135', stroke: '#a9afb5', 'stroke-width': 0.9 }, g);
-    draw('path', { d: 'M17 75H133M16 80H134M15 84.5H135M14 89H136', stroke: '#a9afb5', 'stroke-width': 3.6, 'stroke-dasharray': '.8 7.4' }, g);
-    rect(g, 55, 94, 40, 14, '#989ea4', { rx: 1.5, stroke: '#7c838a', 'stroke-width': 0.6 });
-    return state => screen.setAttribute('opacity', state.on ? 1 : 0.35);
-  },
-  usb(g) {
-    rect(g, 1, 1, 68, 64, '#e2e4e5', { rx: 9, stroke: '#8b9197', 'stroke-width': 0.8 });
-    rect(g, 1, 1, 68, 64, 'url(#sheen)', { rx: 9, opacity: 0.6 });
-    say(g, 35, 27, 'USB 5 V', 9, '#4a5158', { 'font-weight': 700 });
-    say(g, 35, 39, 'no limit', 7.5, '#6d747b');
-    const lamp = draw('circle', { cx: 35, cy: 52, r: 2.4, fill: '#3fd07a' }, g);
-    return state => lamp.setAttribute('fill', state.on ? '#3fd07a' : '#7e858b');
-  },
   adapter(g) {
     rect(g, 1, 1, 90, 58, '#25282c', { rx: 6, ...EDGE });
     rect(g, 1, 1, 90, 58, 'url(#sheen)', { rx: 6 });
@@ -174,13 +155,26 @@ const ART = {
   },
 };
 
-/** The plug of a USB cable, its metal mouth at the origin and its cable leaving to +x. */
-function usbPlug(g) {
-  rect(g, -13, -9, 15, 18, '#c6cbcf', { rx: 1.5, stroke: '#757c83', 'stroke-width': 0.7 });
-  rect(g, 0, -13, 23, 26, '#24272b', { rx: 4, ...EDGE });
-  rect(g, 0, -13, 23, 26, 'url(#sheen)', { rx: 4 });
-  rect(g, 22, -5, 10, 10, '#1b1e21', { rx: 2 });
-  draw('path', { d: 'M25 -5v10M28 -5v10', stroke: '#3a3f44', 'stroke-width': 0.8 }, g);
+/** A USB cable: the mouth of one plug at the origin, the cable leaving to +x. Answers both ends, to click. */
+function usbCord(g) {
+  const near = draw('g', {}, g), far = draw('g', {}, g), body = { stroke: '#565e66', 'stroke-width': 0.8 };
+  rect(near, -11, -8, 13, 16, '#c6cbcf', { rx: 2, stroke: '#757c83', 'stroke-width': 0.7 });
+  draw('path', { d: 'M44 0H82', stroke: '#565e66', 'stroke-width': 8.6 }, near);
+  draw('path', { d: 'M44 0H82', stroke: '#24272b', 'stroke-width': 7 }, near);
+  draw('path', { d: 'M44 -1.6H82', stroke: '#4a5158', 'stroke-width': 1.2 }, near);
+  // The body, and the ribbed sleeve that keeps the cable from kinking.
+  draw('path', { d: 'M30 -7L46 -5.4V5.4L30 7Z', fill: '#1b1e21', ...body }, near);
+  draw('path', { d: 'M34.5 -6.4V6.4M38.5 -6V6M42.5 -5.6V5.6', stroke: '#454c53', 'stroke-width': 1 }, near);
+  rect(near, 0, -15, 31, 30, '#24272b', { rx: 4.5, ...body });
+  rect(near, 3.5, -11, 24, 22, '#2d3135', { rx: 2.5 });
+  draw('path', { d: 'M80 -5.4L96 -7V7L80 5.4Z', fill: '#1b1e21', ...body }, far);
+  draw('path', { d: 'M83.5 -5.6V5.6M87.5 -6V6M91.5 -6.4V6.4', stroke: '#454c53', 'stroke-width': 1 }, far);
+  rect(far, 120, -14, 26, 28, '#c6cbcf', { rx: 1, stroke: '#757c83', 'stroke-width': 0.8 });
+  rect(far, 120, -14, 26, 28, 'url(#sheen)', { rx: 1, opacity: 0.6 });
+  for (const y of [-9, 3.5]) rect(far, 130, y, 6, 5.5, '#2a2e32', { rx: 0.6 });
+  rect(far, 95, -18, 28, 36, '#24272b', { rx: 4, ...body });
+  rect(far, 98.5, -14, 21, 28, '#2d3135', { rx: 2.5 });
+  return [near, far];
 }
 /** A crocodile clip that bites at the origin. */
 function clip(g, colour) {
@@ -230,16 +224,37 @@ export function drawFeeds(svg, feeds, act, { unit = 1, under = null, settings = 
   const { box, places } = placeFeeds({ x, y, w, h }, feeds, unit);
   svg.setAttribute('viewBox', [box.x, box.y, box.w, box.h].map(value => Number(value.toFixed(3))).join(' '));
   const updates = feeds.map((feed, i) => {
-    const place = places[i], jumper = feed.type === 'speaker', single = Boolean(feed.ends[0].way), wires = draw('g', {}, svg), switches = [];
+    const place = places[i], jumper = feed.type === 'speaker', wires = draw('g', {}, svg), switches = [];
     let on = null;
     const flip = () => act(feed.id, on ? 'off' : 'on');
-    if (under && single) under.before(wires);
+    const named = (state, all) => {
+      const label = `${DEVICES[feed.type].name}, ${feed.title}: ${state.on ? 'connected' : 'disconnected'}`;
+      for (const one of all) one.setAttribute('aria-label', label);
+      for (const one of switches) one.setAttribute('aria-pressed', state.on);
+    };
+    if (DEVICES[feed.type].cord) {
+      // The tongue goes into the socket, so the cable lies below the board.
+      if (under) under.before(wires);
+      wires.dataset.feed = feed.id;
+      const [near, far] = usbCord(wires), { at, way } = feed.ends[0], angle = (Math.atan2(way[1], way[0]) * 180) / Math.PI;
+      button(near, 'plug', flip);
+      button(far, 'settings', () => settings(feed.id));
+      switches.push(near);
+      return states => {
+        const state = states[feed.name];
+        if (!state || state.on === on) return;
+        on = state.on;
+        const off = on ? 0 : GAP * unit;
+        wires.setAttribute('transform', `translate(${at[0] + way[0] * off} ${at[1] + way[1] * off}) rotate(${angle}) scale(${unit})`);
+        named(state, [near, far]);
+      };
+    }
     const cables = place.ends.map(({ at, way }, n) => {
-      const colour = single ? '#24272b' : (jumper ? JUMPERS : LEADS)[n], plug = jumper ? draw('g', {}, wires) : null, line = { fill: 'none', 'stroke-linecap': 'round', 'pointer-events': 'none' }, back = draw('path', line, wires), top = draw('path', line, wires);
-      back.setAttribute('stroke', jumper ? '#15181b' : single || n ? '#6b737b' : '#5e1512');
-      back.setAttribute('stroke-width', (single ? 8 : 5 * place.slim) * unit);
+      const colour = (jumper ? JUMPERS : LEADS)[n], plug = jumper ? draw('g', {}, wires) : null, line = { fill: 'none', 'stroke-linecap': 'round', 'pointer-events': 'none' }, back = draw('path', line, wires), top = draw('path', line, wires);
+      back.setAttribute('stroke', jumper ? '#15181b' : n ? '#6b737b' : '#5e1512');
+      back.setAttribute('stroke-width', 5 * place.slim * unit);
       top.setAttribute('stroke', colour);
-      top.setAttribute('stroke-width', (single ? 6.4 : 3.6 * place.slim) * unit);
+      top.setAttribute('stroke-width', 3.6 * place.slim * unit);
       if (jumper) {
         housing(plug);
         plug.setAttribute('transform', `translate(${at.join(' ')}) scale(${unit})`);
@@ -247,7 +262,7 @@ export function drawFeeds(svg, feeds, act, { unit = 1, under = null, settings = 
         return () => {};
       }
       const end = draw('g', {}, wires), angle = (Math.atan2(way[1], way[0]) * 180) / Math.PI;
-      if (single) usbPlug(end); else clip(end, colour);
+      clip(end, colour);
       button(end, 'plug', flip, !n);
       switches.push(end);
       return on => {
@@ -276,9 +291,7 @@ export function drawFeeds(svg, feeds, act, { unit = 1, under = null, settings = 
       update(state);
       if (state.on === on) return;
       on = state.on;
-      const label = `${DEVICES[feed.type].name}, ${feed.title}: ${on ? 'connected' : 'disconnected'}`;
-      for (const one of [device, ...switches]) one.setAttribute('aria-label', label);
-      for (const one of switches) one.setAttribute('aria-pressed', on);
+      named(state, [device, ...switches]);
       for (const cable of cables) cable(on);
     };
   });
