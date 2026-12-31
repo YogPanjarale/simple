@@ -184,6 +184,7 @@ pub fn look(board: &Board, session: &Session, files: &Files) -> Value {
                 edge.add(&area.shape);
                 let mut value = path(&area.shape);
                 value["name"] = json!(pad.number);
+                value["function"] = json!(pad.function);
                 value["net"] = json!(board.nets[pad.net]);
                 value["front"] = json!(area.layers & 1 != 0);
                 value["back"] = json!(area.layers & 1 << BACK != 0);
@@ -196,6 +197,7 @@ pub fn look(board: &Board, session: &Session, files: &Files) -> Value {
         parts.push(json!({
             "id": footprint.reference(),
             "value": footprint.value(),
+            "footprint": footprint.name,
             "back": footprint.back,
             "box": edge.value(),
             "pads": pads,

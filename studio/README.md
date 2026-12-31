@@ -79,8 +79,10 @@ can be treated as that (`desk/missing.js`): on a board by the name of the known 
 circuit by one of the parts with the same pins.
 
 **Schematic** draws a circuit with symbols (`desk/schematic.js` lays it out, `desk/schemaview.js`
-shows it). It cannot be edited. The test reads the connections back from the drawn lines and
+shows it; `desk/boardschema.js` makes it from the pads of a KiCad board). It cannot be edited. The test reads the connections back from the drawn lines and
 compares them with the circuit, for every example and for a thousand circuits made by chance.
+File > **Export KiCad schematic...** writes a drawn or Wokwi circuit as a `.kicad_sch`
+(`desk/kicadsch.js`), with symbols of its own.
 
 **Report** gathers a run on one page: how it went, the picture, what was found, the steps of
 a run-through, which limits of which parts were watched, and what was not checked.
@@ -244,7 +246,7 @@ a plain `.bin` is placed at 0x08000000.
 
 Modelled: GPIO, EXTI, RCC, flash programming, DMA, timers with PWM and capture, USART,
 SPI, I2C as master and target on the pins, ADC, DAC (F405 and F407), RTC, watchdogs,
-CRC, the USB device console, stop and standby. Not modelled: CAN, the clock output MCO
+CRC, the USB device console, stop and standby. Not modelled: the clock output MCO
 and I2S; a program that uses them gets the note `unmodelled-register`. The factory boot
 program is not included: with BOOT0 high the chip reports `boot-mode`.
 

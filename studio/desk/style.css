@@ -335,7 +335,7 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 /* The schematic */
 #schematic { --sheet: light-dark(#fff, #0b0d10); --body: light-dark(#7a1512, #e8b04a); --net: light-dark(#0a6b3c, #58c7d8); --text: light-dark(#14181d, #e3e7eb); --note: light-dark(#48515b, #a6afb9);
   position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--bg); }
-#schematic .bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--face); border-bottom: 1px solid var(--line); }
+#schematic .bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; background: var(--face); border-bottom: 1px solid var(--line); }
 #h-schematic { flex: 1; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 #s-net { height: 26px; max-width: 170px; }
 #s-room { flex: 1; min-height: 0; display: flex; overflow: auto; padding: 12px; background: var(--sheet); }
@@ -354,7 +354,12 @@ pre { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overf
 #s-sheet .knot { fill: var(--net); }
 #s-sheet .free { fill: none; stroke: var(--note); stroke-width: 1; }
 #s-sheet .reach { fill: none; stroke: transparent; stroke-width: 9; }
-#s-sheet .net { cursor: pointer; }
+#s-sheet .net, #s-sheet [data-part] { cursor: pointer; }
+#s-sheet .number { font-size: 7px; fill: var(--note); }
+#s-sheet .picked .box { stroke-width: 3; }
+#s-sheet .picked .body { stroke-width: 2.6; }
+#s-sheet .picked .ref { text-decoration: underline; }
+#s-find { height: 26px; width: 130px; max-width: 30vw; }
 #s-sheet .chosen .line { stroke-width: 3; }
 #s-sheet .chosen .label { font-weight: 700; }
 #s-sheet.choosing .net:not(.chosen) { opacity: .35; }

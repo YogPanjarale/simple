@@ -19,6 +19,7 @@
       <button type="button" role="menuitem" data-press="blank">New circuit</button>
       <button type="button" role="menuitem" data-press="project">Open...</button>
       <button type="button" role="menuitem" id="export">Export project...</button>
+      <button type="button" role="menuitem" id="export-sch" disabled>Export KiCad schematic...</button>
       <button type="button" role="menuitem" id="import-spice">Import SPICE model</button>
       <button type="button" role="menuitem" data-press="open-report">Report...</button>
     </div>
@@ -298,6 +299,7 @@
   <div class="bar">
     <button id="s-shut" class="b" type="button">Back</button>
     <h2 id="h-schematic" tabindex="-1">Schematic</h2>
+    <form id="s-search" role="search"><input id="s-find" list="s-names" aria-label="Find instance in schematic" placeholder="Find instance" autocomplete="off"><datalist id="s-names"></datalist></form>
     <label>Net <select id="s-net"></select></label>
     <button id="s-larger" class="b" type="button" aria-label="Zoom in">+</button>
     <button id="s-smaller" class="b" type="button" aria-label="Zoom out">−</button>
