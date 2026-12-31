@@ -30,7 +30,7 @@ test_program() { # crate, name, chip, then as above
 build bluepill -mcpu=cortex-m3 0x08000000 64K 20K
 build blackpill "-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard" 0x08000000 512K 128K
 build xiaolight -mcpu=cortex-m0plus 0 256K 32K
-for name in buses clock screen usb; do
+for name in buses can clock screen usb; do
     test_program stm32 $name f103 -mcpu=cortex-m3 0x08000000 64K 20K
 done
 for name in serial timers memory screen usb; do

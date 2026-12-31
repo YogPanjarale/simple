@@ -481,7 +481,7 @@ test('the boards of our own list: pins inside the outline, sliders, and what the
     'simple-tca9548a': [{ channels: 5 }, 'ch 0 2'], 'simple-vl53l0x': [{ awake: true, distance: 351.4 }, '351 mm'],
     'simple-pcm5102': [{ on: true, rate: 44100 }, '44.1 kHz'], 'simple-inmp441': [{ mode: 'normal' }, 'on'],
     'simple-dfplayer': [{ state: 'playing', hz: 440 }, '440 Hz'], 'simple-max98357a': [{ on: true, rate: 16000 }, '16.0 kHz'],
-    'simple-speaker': [{ hz: 440.2 }, '440 Hz'],
+    'simple-speaker': [{ hz: 440.2 }, '440 Hz'], 'simple-mcp2515': [{ mode: 'normal' }, 'normal'],
   };
   for (const part of lay(Object.keys(shows).map((type, i) => ({ id: `p${i}`, type })))) {
     assert.ok(Object.values(part.pins).every(([x, y]) => x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1]), part.type);

@@ -1245,3 +1245,28 @@ fn a_part_named_by_its_model_keeps_that_name_and_a_loose_part_is_left_off() {
     assert!(!imported.board.contains("model-q2") && !imported.board.contains("NE555"));
     open(&imported);
 }
+
+#[test]
+fn the_can_module_has_its_controller_and_transceiver() {
+    let imported = with_c3(
+        r#"{"id":"can","type":"simple-mcp2515"},{"id":"open","type":"simple-mcp2515","attrs":{"termination":"off"}}"#,
+        r#"["esp:5V.1","can:VCC","",[]],["esp:GND.1","can:GND","",[]],["esp:5","can:SCK","",[]],
+           ["esp:5V.1","open:VCC","",[]],["esp:GND.1","open:GND","",[]],["can:H","open:H","",[]],["can:L","open:L","",[]]"#,
+    );
+    assert!(imported.missing.is_empty(), "{:?}", imported.missing);
+    let controller = line(&imported, "can");
+    assert!(
+        controller.contains(" MCP2515 ") && controller.contains("TXCAN=can-TXCAN"),
+        "{controller}"
+    );
+    assert!(line(&imported, "can-bus").contains("TXD=can-TXCAN"));
+    assert_eq!(
+        imported.board.matches(" 120 Symbol=Device:R").count(),
+        1,
+        "{}",
+        imported.board
+    );
+    let mut session = open(&imported);
+    session.run(0.005).unwrap();
+    assert_eq!(session.states()["can"]["mode"], "configuration");
+}
