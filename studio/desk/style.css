@@ -16,6 +16,7 @@
   --on-brass: #241a00;
   --desk: #07090b;
   --grid: #39414a;
+  --block: #0f1316;
   --focus: light-dark(#1b5a96, #ffd83a);
   --bad: light-dark(#b0201a, #ff7f73);
   --warn: light-dark(#7d5200, #f5b93d);
@@ -513,7 +514,7 @@ body.simple:not(.drawing) #count:not([hidden]) ~ #switch { margin-left: 8px; }
 .times dt { font-size: 12px; }
 #circuit, #plot, #d-says, .simple :is(#hint, #tip, #changed, #placing) { color-scheme: dark; }
 #d-says, .simple :is(#changed, #placing) { color: var(--ink); }
-.simple #stage, .advanced #circuit, .drawing #stage { background: radial-gradient(circle, var(--grid) 0 .8px, transparent 1px) 0 0 / 16px 16px var(--desk); }
+.simple #stage, .advanced #circuit, .drawing #stage { background: radial-gradient(circle, var(--grid) 0 .8px, transparent 1px) 0 0 / 16px 16px, conic-gradient(var(--block) 25%, transparent 0 50%, var(--block) 0 75%, transparent 0) 8px 8px / 160px 160px, var(--desk); }
 :is(.pane, #d-props) h2 { min-height: 24px; padding: 3px 8px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; background: color-mix(in srgb, var(--ink) 9%, var(--face)); border-left: 4px solid var(--strip); }
 :is(.pane, #d-props) h2 span { letter-spacing: 0; text-transform: none; }
 .x { height: 22px; margin: -3px -7px -3px auto; }
@@ -756,6 +757,7 @@ body.simple:not(.drawing) #count:not([hidden]) ~ #switch { margin-left: 8px; }
 #keys-box :is(th, td) { padding: 3px 14px 3px 0; text-align: left; font-weight: 400; }
 #keys-box td .b { margin-right: 5px; }
 @media (max-width: 700px) { #legend { display: none; } }
+.drawing #legend { display: none; }
 .simple #legend { bottom: 62px; right: 16px; }
 
 /* The supplies */
