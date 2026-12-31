@@ -20,6 +20,9 @@ const LENS = {
 };
 const colour = (name, other) => LENS[String(name).toLowerCase()] ?? (/^#[0-9a-f]{6}$/i.test(name) ? name : other);
 
+/** The body of a 0.25 W resistor, 6.3 by 2.3 mm: the caps under the lacquer make its ends thicker. */
+const AXIAL = 'M17.2 5.7C17.2 2.6 18.1 1.2 20 1.2C22 1.2 22.4 1.9 24.2 1.9H34.6C36.4 1.9 36.8 1.2 38.8 1.2C40.7 1.2 41.6 2.6 41.6 5.7C41.6 8.8 40.7 10.2 38.8 10.2C36.8 10.2 36.4 9.5 34.6 9.5H24.2C22.4 9.5 22 10.2 20 10.2C18.1 10.2 17.2 8.8 17.2 5.7Z';
+
 /** Shades that the shapes share, to be put into a drawing once. */
 export function shades(svg) {
   const defs = draw('defs', {}, svg);
@@ -35,6 +38,13 @@ export function shades(svg) {
   blend('gloss', 'radialGradient', lit, [[0, '#fff', 0.75], [0.35, '#fff', 0.15], [1, '#000', 0.3]]);
   blend('body', 'linearGradient', down, [[0, '#f3e2c2'], [0.35, '#e3c896'], [1, '#b5935c']]);
   blend('shadow', 'linearGradient', down, [[0, '#fff', 0.35], [0.4, '#fff', 0], [1, '#000', 0.35]]);
+  // Round bodies seen from the side: the light comes from above, or from the left for upright ones.
+  const barrel = [[0, '#000', 0.5], [0.1, '#000', 0.2], [0.24, '#fff', 0.22], [0.34, '#fff', 0.3], [0.46, '#fff', 0.04], [0.7, '#000', 0.2], [1, '#000', 0.58]];
+  blend('barrel', 'linearGradient', down, barrel);
+  blend('upright', 'linearGradient', { x1: 0, y1: 0, x2: 1, y2: 0 }, barrel.map(([at, color, opacity]) => [at, color, opacity * 0.75]));
+  blend('mould', 'linearGradient', down, [[0, '#3a3d40'], [0.08, '#2b2d30'], [0.9, '#202224'], [1, '#141517']]);
+  blend('glaze', 'radialGradient', lit, [[0, '#fff', 0.3], [0.4, '#fff', 0.02], [0.8, '#000', 0.12], [1, '#000', 0.4]]);
+  draw('path', { d: AXIAL }, draw('clipPath', { id: 'axial' }, defs));
   const mesh = draw('pattern', { id: 'mesh', width: 2.4, height: 2.4, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
   draw('rect', { width: 2.4, height: 2.4, fill: '#2a2d30' }, mesh);
   draw('path', { d: 'M0 .5H2.4M.5 0V2.4', stroke: '#9a9fa4', 'stroke-width': 0.7 }, mesh);
@@ -82,6 +92,27 @@ function copper(g, w, h) {
   }
   draw('path', { d, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.055, 'stroke-width': 1 }, g);
   draw('path', { d: holes, stroke: '#fff', 'stroke-opacity': 0.13, 'stroke-width': 1.7, 'stroke-linecap': 'round' }, g);
+}
+
+/** A tinned wire with the light along its upper side. */
+function lead(g, d) {
+  draw('path', { d, fill: 'none', stroke: '#6f757a', 'stroke-width': 2.1, 'stroke-linejoin': 'round' }, g);
+  draw('path', { d, fill: 'none', stroke: '#b3b8bb', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, g);
+  draw('path', { d, fill: 'none', stroke: '#e6e8e9', 'stroke-width': 0.45, 'stroke-linejoin': 'round', transform: 'translate(-.25 -.3)' }, g);
+}
+
+/** A DIP case from above: legs that are wide at the case and narrow below, sloped long sides, the notch and the dot of pin 1. */
+function moulded(part, g) {
+  const [w, h] = part.size;
+  for (const [x, y] of Object.values(part.pins)) {
+    const up = y < h / 2, at = up ? 7 : h - 7, way = up ? -1 : 1;
+    draw('path', { d: `M${x - 2.4} ${at}v${way * 3}h1.4v${way * 4}h2v${-way * 4}h1.4v${-way * 3}Z`, fill: '#a9aeb2', stroke: '#6f757a', 'stroke-width': 0.3 }, g);
+    draw('path', { d: `M${x - 0.4} ${at}v${way * 6.6}`, stroke: '#e6e8e9', 'stroke-width': 0.6 }, g);
+  }
+  draw('rect', { class: 'case', x: 1, y: 6, width: w - 2, height: h - 12, rx: 0.5, fill: 'url(#mould)', stroke: '#0d0e0f', 'stroke-width': 0.4 }, g);
+  draw('path', { d: `M1.6 8.2H${w - 1.6}M1.6 ${h - 8.2}H${w - 1.6}`, stroke: '#4d5154', 'stroke-width': 0.35 }, g);
+  draw('path', { d: `M1 ${h / 2 - 3.2}a3.2 3.2 0 0 1 0 6.4Z`, fill: '#0e0f10', stroke: '#45494c', 'stroke-width': 0.3 }, g);
+  draw('circle', { cx: 5.5, cy: h - 11, r: 1.1, fill: '#131415', stroke: '#45494c', 'stroke-width': 0.3 }, g);
 }
 
 /** The end of a pin that is soldered from the other side: a ring of tin and the square tip. */
@@ -609,19 +640,20 @@ export const SHAPES = {
     const flipped = part.pins.A[0] < part.pins.C[0];
     const a = part.pins.A[0], bend = flipped ? -3 : 3;
     // The longer leg is the plus side and has a kink.
-    draw('path', { class: 'leg', d: `M${part.pins.C[0]} 31V42M${a} 31v3l${bend} 3l${-bend} 3V42` }, g);
+    lead(g, `M${part.pins.C[0]} 31V42M${a} 31v3l${bend} 3l${-bend} 3V42`);
     const glow = draw('circle', { cx: 20, cy: 16, r: 20, fill: color, opacity: 0 }, g);
     glow.classList.add('glow');
-    const dome = 'M11 27.5V13.5a9 9 0 0 1 18 0V27.5Z';
-    draw('path', { d: dome, fill: color, 'fill-opacity': 0.5 }, g);
+    // 5 mm of epoxy: you see through it, darker towards its sides.
+    const dome = 'M10.6 28V13.4a9.4 9.4 0 0 1 18.8 0V28Z', rim = 'M9.2 28h21.6v2.6a.9 .9 0 0 1 -.9 .9H10.1a.9 .9 0 0 1 -.9 -.9Z';
+    draw('path', { d: dome, fill: `color-mix(in srgb, ${color} 72%, #1a1a1a)`, 'fill-opacity': 0.62 }, g);
     // The cup that holds the chip, the post beside it, and the wire between them.
     const mirror = flipped ? 'translate(40 0) scale(-1 1)' : '';
-    draw('path', { d: 'M14 27.5V19l-1-4h7l-1.5 4v8.5ZM22.5 27.5V16.5h2.5v11Z', fill: '#5d3a34', 'fill-opacity': 0.55, transform: mirror }, g);
-    draw('path', { d: 'M17 15q3 -4 6.5 1.5', fill: 'none', stroke: '#e8d9b0', 'stroke-width': 0.5, transform: mirror }, g);
-    draw('path', { d: dome, fill: 'none', stroke: color, 'stroke-width': 1 }, g);
-    draw('path', { d: 'M9 27h22v4a1 1 0 0 1 -1 1H10a1 1 0 0 1 -1 -1Z', fill: color, 'fill-opacity': 0.8 }, g);
+    draw('path', { d: 'M14.4 28V19.4l-.8-3.6h5.6l-1 3.6V28ZM22.8 28V17h1.9v11Z', fill: '#8d9094', 'fill-opacity': 0.42, transform: mirror }, g);
+    draw('path', { d: 'M16.6 15.6q3 -3 6.8 1.4', fill: 'none', stroke: '#d9c79a', 'stroke-opacity': 0.6, 'stroke-width': 0.35, transform: mirror }, g);
+    draw('path', { d: rim, fill: `color-mix(in srgb, ${color} 62%, #161616)`, 'fill-opacity': 0.92 }, g);
+    for (const d of [dome, rim]) draw('path', { d, fill: 'url(#upright)' }, g);
     const light = draw('ellipse', { cx: 20, cy: 16, rx: 6.5, ry: 8.5, fill: '#fff', opacity: 0 }, g);
-    draw('path', { d: 'M13.6 22V13.5a6.4 6.4 0 0 1 3.6 -5.6', fill: 'none', stroke: '#fff', 'stroke-opacity': 0.75, 'stroke-width': 1.6, 'stroke-linecap': 'round' }, g);
+    draw('path', { d: 'M14.6 23V13.6a5.6 5.6 0 0 1 2.6 -4.7', fill: 'none', stroke: '#fff', 'stroke-opacity': 0.34, 'stroke-width': 1, 'stroke-linecap': 'round' }, g);
     const title = draw('title', {}, g);
     return ({ state }) => {
       const { milliamps, level } = ledLight(state);
@@ -631,13 +663,14 @@ export const SHAPES = {
     };
   },
   resistor(part, g) {
-    draw('path', { class: 'leg', d: 'M0 5.7H58.8' }, g);
-    const shape = 'M13 5.7C13 1.5 15 .6 18 .6c3 0 3 1.2 6 1.2h11c3 0 3 -1.2 6 -1.2 3 0 5 .9 5 5.1s-2 5.1 -5 5.1c-3 0 -3 -1.2 -6 -1.2H24c-3 0 -3 1.2 -6 1.2 -3 0 -5 -.9 -5 -5.1Z';
-    draw('path', { d: shape, fill: 'url(#body)', stroke: '#9c7d4b', 'stroke-width': 0.5 }, g);
-    const rings = bands(part.attrs.value);
-    [16.6, 24.4, 29.2].forEach((x, i) => { if (rings[i]) box(g, x, i ? 1.9 : 0.8, 2.8, i ? 7.6 : 9.8, { fill: rings[i] }); });
-    box(g, 39.8, 0.8, 2.6, 9.8, { fill: '#c9a227' });
-    draw('path', { d: shape, fill: 'url(#shadow)' }, g);
+    lead(g, 'M0 5.7H58.8');
+    const skin = draw('g', { 'clip-path': 'url(#axial)' }, g);
+    box(skin, 17, 1, 25, 9.4, { fill: '#c5a87c' });
+    // Printed rings are duller than their names, and the lacquer lies over them.
+    const ring = (x, fill, dull = 74) => box(skin, x, 1, 1.9, 9.4, { fill: `color-mix(in srgb, ${fill} ${dull}%, #4b3a26)` });
+    bands(part.attrs.value).forEach((fill, i) => ring([19.5, 24.4, 28.2][i], fill));
+    ring(35.6, '#b08d3c', 88);
+    box(skin, 17, 1, 25, 9.4, { fill: 'url(#barrel)' });
     draw('title', {}, g, `${part.id}: ${part.attrs.value ?? 1000} ohm`);
   },
   // What a hand operates is flat, with one outline, on every board.
@@ -1201,37 +1234,35 @@ export const SHAPES = {
   },
   dip(part, g) {
     const [w, h] = part.size;
-    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 8, 3.2, 8, { fill: '#c9ced2' });
-    draw('rect', { class: 'case', x: 1, y: 6, width: w - 2, height: h - 12, rx: 0.8, fill: 'url(#plastic)' }, g);
-    draw('path', { d: `M1 ${h / 2 - 4}a4 4 0 0 1 0 8Z`, fill: '#121416' }, g);
-    words(g, w / 2, h / 2 - 1, '74HC595', 7.5, { fill: '#c9ced2' });
+    moulded(part, g);
+    words(g, w / 2, h / 2 - 1, '74HC595', 6.6, { fill: '#a3a8ac' });
     const read = draw('text', { class: 'sound', x: w / 2, y: h / 2 + 8, 'text-anchor': 'middle' }, g);
     return ({ state }) => { read.textContent = Number.isInteger(state.held) ? state.held.toString(2).padStart(8, '0') : ''; };
   },
   dip8(part, g) {
     const [w, h] = part.size;
-    for (const [x, y] of Object.values(part.pins)) box(g, x - 1.6, y < h / 2 ? 0 : h - 9, 3.2, 9, { fill: '#c9ced2' });
-    draw('rect', { class: 'case', x: 1, y: 6, width: w - 2, height: h - 12, rx: 0.8, fill: 'url(#plastic)' }, g);
-    // The notch and the dot that mark pin 1.
-    draw('path', { d: `M1 ${h / 2 - 3.5}a3.5 3.5 0 0 1 0 7Z`, fill: '#121416' }, g);
-    draw('circle', { cx: 5.5, cy: h - 10, r: 1.3, fill: '#6d747b' }, g);
+    moulded(part, g);
     const name = part.type === 'simple-dip8' ? String(part.attrs.model || 'IC') : part.type.replace('simple-', '').toUpperCase();
-    words(g, w / 2 + 1.5, h / 2 + 2.5, name.slice(0, w > 50 ? 12 : 6), 7, { fill: '#c9ced2' });
+    words(g, w / 2 + 1.5, h / 2 + 2.5, name.slice(0, w > 50 ? 12 : 6), 6.2, { fill: '#a3a8ac' });
   },
   diode(part, g) {
-    draw('path', { class: 'leg', d: 'M0 5.7H58.8' }, g);
-    // Glass, with the band at the cathode.
-    box(g, 17, 0.8, 25, 9.8, { rx: 3.5, fill: '#d9633a', stroke: '#8c3a1d', 'stroke-width': 0.6 });
-    box(g, 34.5, 0.8, 3.6, 9.8, { fill: '#1b1d1f' });
-    draw('rect', { x: 17, y: 0.8, width: 25, height: 9.8, rx: 3.5, fill: 'url(#shadow)' }, g);
+    lead(g, 'M0 5.7H58.8');
+    // DO-35: the slugs shine through the glass, the ring is at the cathode.
+    const glass = { x: 21.5, y: 1.9, width: 16, height: 7.6, rx: 2.6 };
+    draw('rect', { ...glass, fill: '#a9552f', 'fill-opacity': 0.92 }, g);
+    box(g, 22.4, 3.4, 5.6, 4.6, { rx: 0.5, fill: '#6b3a24' });
+    box(g, 29.2, 3.4, 7.4, 4.6, { rx: 0.5, fill: '#6b3a24' });
+    box(g, 33, 1.9, 2.4, 7.6, { fill: '#17181a' });
+    draw('rect', { ...glass, fill: 'url(#barrel)' }, g);
     draw('title', {}, g, `${part.id}: ${part.attrs.model ?? '1N4148'}`);
   },
   transistor(part, g) {
-    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} ${y}V24` }, g);
-    // TO-92 seen from its flat side.
-    draw('path', { class: 'case', d: 'M1 27V12a13.4 11 0 0 1 26.8 0v15Z', fill: 'url(#plastic)' }, g);
-    words(g, 14.4, 16, String(part.attrs.model ?? (part.type === 'simple-pnp' ? '2N3906' : '2N3904')).slice(0, 7), 5.6, { fill: '#c9ced2' });
-    for (const [name, [x]] of Object.entries(part.pins)) words(g, x, 25, name, 5, { fill: '#8d9299' });
+    for (const [x, y] of Object.values(part.pins)) lead(g, `M${x} ${y}V24`);
+    // TO-92 from its flat side: 4.6 mm wide, a little narrower at the top.
+    draw('path', { class: 'case', d: 'M4.6 25.4V8.8L6.2 6.4H22.6L24.2 8.8V25.4Z', fill: 'url(#mould)', stroke: '#0d0e0f', 'stroke-width': 0.5 }, g);
+    draw('path', { d: 'M4.6 8.8L6.2 6.4H22.6L24.2 8.8Z', fill: '#4a4d50', 'fill-opacity': 0.7 }, g);
+    words(g, 14.4, 16, String(part.attrs.model ?? (part.type === 'simple-pnp' ? '2N3906' : '2N3904')).slice(0, 7), 4.6, { fill: '#a3a8ac' });
+    for (const [name, [x]] of Object.entries(part.pins)) words(g, x, 23.6, name, 4.2, { fill: '#7f858a' });
   },
   to220(part, g) {
     for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg wide', d: `M${x} ${y}V44` }, g);
@@ -1242,10 +1273,22 @@ export const SHAPES = {
     for (const [name, [x]] of Object.entries(part.pins)) words(g, x, 43, name, 5.5, { fill: '#8d9299' });
   },
   capacitor(part, g) {
-    for (const [x, y] of Object.values(part.pins)) draw('path', { class: 'leg', d: `M${x} ${y}V30L${x < 14 ? 10 : 18.8} 24` }, g);
-    draw('circle', { class: 'case', cx: 14.4, cy: 14.4, r: 13.4, fill: '#2457b8', stroke: '#14346f', 'stroke-width': 0.8 }, g);
-    draw('circle', { cx: 14.4, cy: 14.4, r: 13.4, fill: 'url(#shadow)' }, g);
-    words(g, 14.4, 17, `${part.attrs.value ?? '100n'}F`, 8, { fill: '#fff' });
+    for (const [x, y] of Object.values(part.pins)) lead(g, `M${x} ${y}V30L${x < 14 ? 10 : 18.8} 23.5`);
+    const value = `${part.attrs.value ?? '100n'}F`, farads = Number.parseFloat(value) * ({ p: 1e-12, n: 1e-9, u: 1e-6, '\u00b5': 1e-6, m: 1e-3 }[value.match(/[pnu\u00b5m]/)?.[0]] ?? 1);
+    if (farads >= 1e-6) {
+      // From 1 uF an aluminium can in its sleeve. It has no stripe, as the model has no plus side.
+      const can = { x: 4.4, y: 1.2, width: 20, height: 23.4, rx: 1.6 };
+      draw('rect', { class: 'case', ...can, fill: '#25303f', stroke: '#0f151d', 'stroke-width': 0.5 }, g);
+      draw('path', { d: 'M4.4 21.6h20', stroke: '#0f151d', 'stroke-width': 0.7 }, g);
+      draw('rect', { ...can, fill: 'url(#upright)' }, g);
+      words(g, 14.4, 14, value, 5.6, { fill: '#c3c9cf' });
+      return;
+    }
+    // A ceramic disc in its dip of epoxy, which runs a little down the legs.
+    const disc = 'M14.4 3.2a11 11 0 0 1 7.6 18.9c-.9 .9 -1.4 3.4 -3 3.4s-1.6 -1.2 -4.6 -1.2s-3 1.2 -4.6 1.2s-2.1 -2.5 -3 -3.4A11 11 0 0 1 14.4 3.2Z';
+    draw('path', { class: 'case', d: disc, fill: '#b5834a', stroke: '#6d4a22', 'stroke-width': 0.5 }, g);
+    draw('path', { d: disc, fill: 'url(#glaze)' }, g);
+    words(g, 14.4, 16.6, value, 6.2, { fill: '#2b1b0b' });
   },
   switches(part, g) {
     const [w, h] = part.size;

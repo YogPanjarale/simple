@@ -58,13 +58,18 @@ export function drawBench(svg, diagram, act) {
     const d = wire.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join('');
     const g = draw('g', { class: 'lead', 'data-end': wire.end, 'data-wire': wire.n }, svg);
     draw('path', { class: 'edge', d }, g);
-    draw('path', { d, stroke: wire.color }, g);
-    for (const [x, y] of [wire.points[0], wire.points.at(-1)]) draw('circle', { cx: x, cy: y, r: 1.9, fill: wire.color }, g);
+    const color = cable(wire.color);
+    draw('path', { d, stroke: color }, g);
+    for (const [x, y] of [wire.points[0], wire.points.at(-1)]) draw('circle', { cx: x, cy: y, r: 1.9, fill: color }, g);
     draw('title', {}, g, wire.title);
   }
   for (const { end, at: [cx, cy] } of pins) draw('title', {}, draw('circle', { class: 'pin', 'data-end': end, cx, cy, r: 4.2 }, svg), end);
   return { updates, keys, sliders };
 }
+
+/** Named colours as the insulation of a cable has them, not as a screen has them. */
+const CABLE = { red: '#c0322b', green: '#2f8a4a', blue: '#2f62b5', gold: '#cfa52c', yellow: '#cfa52c', orange: '#cc7a2b', purple: '#7d4fa3', violet: '#7d4fa3', white: '#d5d8da', gray: '#80868b', grey: '#80868b', limegreen: '#58a83a', cyan: '#3199a8', magenta: '#b04a8c', brown: '#7a4e30' };
+const cable = name => CABLE[String(name).toLowerCase()] ?? name;
 
 const PRESS = [' ', 'Enter'];
 

@@ -68,6 +68,9 @@
 .bench.running .lead { pointer-events: none; }
 .bench .lead path { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .bench .lead .edge { stroke: #fffdf7; stroke-width: 4.4; opacity: .85; }
+/* On the dark canvas a dark edge parts crossing wires; only a black wire needs a light one. */
+#circuit:where(.bench) :where(.lead) .edge { stroke: #07090b; stroke-width: 5; opacity: 1; }
+#circuit:where(.bench) :where(.lead) .edge:where(:has(+ :is([stroke=black], [stroke='#000'], [stroke='#000000']))) { stroke: #aab2ba; stroke-width: 4; }
 .bench .case.metal { fill: url(#metal); stroke: #757c83; }
 .bench .control.down .case { fill: #56616c; }
 .bench .case.keyface.digit { fill: #2456a6; }
