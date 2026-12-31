@@ -5,7 +5,7 @@
 //! of second order, does not ring after a jump as the trapezoidal rule does,
 //! and starts anew from the memories alone, so a change costs no history.
 
-use crate::circuit::{Circuit, GROUND, Kind, Node, Wave};
+use crate::circuit::{Circuit, GROUND, Kind, Node, Wave, Work};
 use crate::newton::{Error, Moment};
 
 /// Both stages span this part of a step: 1 - 1/sqrt(2), from the paper above.
@@ -128,12 +128,18 @@ impl Circuit {
             self.known.forget();
             self.prepare();
         }
-        let base: Vec<f64> = self.slots.iter().map(|slot| slot.memory).collect();
-        self.solve_far(Moment::Moving {
+        let mut base = std::mem::take(&mut self.work.base);
+        base.clear();
+        base.extend(self.slots.iter().map(|slot| slot.memory));
+        let solved = self.solve_far(Moment::Moving {
             later: 0.0,
             span: PICOSECOND,
             base: &base,
-        })?;
+        });
+        if let Err(error) = solved {
+            self.work.base = base;
+            return Err(error);
+        }
         for element in 0..self.slots.len() {
             if self.slots[element].kind.has_memory() {
                 let now = self.stored(element);
@@ -142,6 +148,7 @@ impl Circuit {
                 }
             }
         }
+        self.work.base = base;
         self.changed = false;
         // Without memories and moving sources this is how it stays.
         self.still = known.is_some() || self.is_steady();
@@ -160,24 +167,43 @@ impl Circuit {
     /// enough. Returns by how much the step could grow until its error is all
     /// that is allowed, below one if it is too long, and the node that says so.
     fn try_step(&mut self, length: u64) -> Result<(f64, Node), Error> {
-        let length = length as f64;
-        let span = STAGE * length * PICOSECOND;
-        let start: Vec<f64> = self.slots.iter().map(|slot| slot.memory).collect();
-        let stores = self.plan.stores.clone();
-        // How far each would get at the pace it has now.
-        let pace: Vec<f64> = stores.iter().map(|&k| self.pace(k) * length * PICOSECOND).collect();
+        let mut work = std::mem::take(&mut self.work);
+        let result = self.step_in(length as f64, &mut work);
+        self.work = work;
+        result
+    }
 
-        self.solve(
+    fn step_in(&mut self, length: f64, work: &mut Work) -> Result<(f64, Node), Error> {
+        let Work {
+            start,
+            base,
+            first,
+            pace,
+            ..
+        } = work;
+        let span = STAGE * length * PICOSECOND;
+        start.clear();
+        start.extend(self.slots.iter().map(|slot| slot.memory));
+        // How far each would get at the pace it has now.
+        pace.clear();
+        pace.extend((self.plan.stores.iter()).map(|&k| self.pace(k) * length * PICOSECOND));
+
+        // The second stage reads the rest anew.
+        self.stored_only = true;
+        let solved = self.solve(
             Moment::Moving {
                 later: STAGE * length,
                 span,
-                base: &start,
+                base: start,
             },
             0.0,
-        )?;
-        let mut first = vec![0.0; start.len()];
-        let mut base = start.clone();
-        for &k in &stores {
+        );
+        self.stored_only = false;
+        solved?;
+        first.clear();
+        first.resize(start.len(), 0.0);
+        base.clone_from(start);
+        for &k in &self.plan.stores {
             first[k] = self.stored(k) - start[k];
             base[k] += (1.0 - STAGE) / STAGE * first[k];
         }
@@ -186,7 +212,7 @@ impl Circuit {
             Moment::Moving {
                 later: length,
                 span,
-                base: &base,
+                base,
             },
             0.0,
         )?;
@@ -195,7 +221,7 @@ impl Circuit {
         // method. The second is the error of this one, from the bend of the three paces; it
         // means nothing where the pace at the start belongs to a jump that is over.
         let (mut growth, mut node) = (f64::INFINITY, GROUND);
-        for (&k, pace) in stores.iter().zip(pace) {
+        for (&k, &pace) in self.plan.stores.iter().zip(pace.iter()) {
             let end = self.stored(k);
             let allowed = allowed(start[k], end);
             let second = end - base[k];
@@ -208,7 +234,8 @@ impl Circuit {
             }
         }
         if growth >= 1.0 {
-            for &k in &stores {
+            for k in 0..self.plan.stores.len() {
+                let k = self.plan.stores[k];
                 self.slots[k].memory = self.stored(k);
             }
         }
@@ -243,7 +270,8 @@ impl Circuit {
     }
 
     fn waves(&self) -> impl Iterator<Item = Wave> {
-        self.slots.iter().filter_map(|slot| match slot.kind {
+        let sources = self.plan.sources.iter().map(|&k| &self.slots[k]);
+        sources.filter_map(|slot| match slot.kind {
             Kind::VoltageSource(wave) | Kind::CurrentSource(wave) | Kind::Regulated(wave) => Some(wave),
             _ => None,
         })

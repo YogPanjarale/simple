@@ -109,6 +109,25 @@ impl Kind {
     }
 }
 
+/// Lists that a step needs, kept so that it need not make them.
+#[derive(Clone, Default)]
+pub(crate) struct Work {
+    pub start: Vec<f64>,
+    pub base: Vec<f64>,
+    pub first: Vec<f64>,
+    pub pace: Vec<f64>,
+    pub far: Solution,
+}
+
+/// The part of an element with a value in a sum: splitmix64 (Steele, Lea and Flood, "Fast
+/// splittable pseudorandom number generators", 2014).
+fn mark(element: usize, bits: u64) -> u64 {
+    let mut x = bits ^ (element as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Slot {
     pub kind: Kind,
@@ -156,6 +175,16 @@ pub struct Circuit {
     pub(crate) known: Known,
     pub(crate) watched: Vec<Node>,
     pub(crate) seen: Vec<Seen>,
+    /// By element, the bits of the value that it has in the matrix, zero for one without.
+    pub(crate) values: Vec<u64>,
+    /// A sum over them, to find a matrix again. Whether it is the same one, `values` tells.
+    pub(crate) values_sum: u64,
+    /// The open switches, in order.
+    pub(crate) opened: Vec<usize>,
+    /// Of the solution under way only what the memories hold is wanted.
+    pub(crate) stored_only: bool,
+    /// Memory for the next step.
+    pub(crate) work: Work,
 }
 
 impl Default for Circuit {
@@ -184,6 +213,11 @@ impl Circuit {
             known: Known::default(),
             watched: Vec::new(),
             seen: Vec::new(),
+            values: Vec::new(),
+            values_sum: 0,
+            opened: Vec::new(),
+            work: Work::default(),
+            stored_only: false,
         }
     }
 
@@ -213,6 +247,7 @@ impl Circuit {
     pub fn node(&mut self) -> Node {
         self.solution.volts.push(0.0);
         self.known.forget();
+        self.plan.built = false;
         self.changed = true;
         Node(self.solution.volts.len() - 1)
     }
@@ -281,7 +316,11 @@ impl Circuit {
         });
         self.solution.points.push([0.0; 3]);
         self.solution.currents.push([0.0; 3]);
+        self.values.push(0);
+        self.values_sum ^= mark(self.slots.len() - 1, 0);
+        self.take_value(self.slots.len() - 1);
         self.known.forget();
+        self.plan.built = false;
         self.changed = true;
         Element(self.slots.len() - 1)
     }
@@ -289,16 +328,38 @@ impl Circuit {
     /// Takes an element out. All others keep their number and their memory.
     pub fn remove(&mut self, element: Element) {
         self.slots[element.0].kind = Kind::Removed;
+        self.take_value(element.0);
         self.known.forget();
+        self.plan.built = false;
         self.changed = true;
+    }
+
+    /// Writes down the value that an element has now.
+    fn take_value(&mut self, element: usize) {
+        let (value, open) = match self.slots[element].kind {
+            Kind::Resistor(ohms) => (ohms.to_bits(), ohms.is_infinite()),
+            Kind::Capacitor(value) | Kind::Coil(value) => (value.to_bits(), false),
+            _ => (0, false),
+        };
+        let before = std::mem::replace(&mut self.values[element], value);
+        self.values_sum ^= mark(element, before) ^ mark(element, value);
+        match self.opened.binary_search(&element) {
+            Ok(at) if !open => drop(self.opened.remove(at)),
+            Err(at) if open => self.opened.insert(at, element),
+            _ => {}
+        }
     }
 
     /// `f64::INFINITY` opens a switch completely.
     pub fn set_resistance(&mut self, element: Element, ohms: f64) {
         check_resistance(ohms);
-        match &mut self.slots[element.0].kind {
-            Kind::Resistor(value) if *value == ohms && self.still => return,
-            Kind::Resistor(value) => *value = ohms,
+        match self.slots[element.0].kind {
+            // Nothing to solve again: what there is fits.
+            Kind::Resistor(value) if value == ohms => return,
+            Kind::Resistor(_) => {
+                self.slots[element.0].kind = Kind::Resistor(ohms);
+                self.take_value(element.0);
+            }
             _ => panic!("{element:?} is not a resistor"),
         }
         self.changed = true;
@@ -307,7 +368,9 @@ impl Circuit {
     pub fn set_source(&mut self, element: Element, wave: Wave) {
         wave.check();
         match &mut self.slots[element.0].kind {
-            Kind::VoltageSource(value) | Kind::CurrentSource(value) if *value == wave && self.still => return,
+            Kind::VoltageSource(value) | Kind::CurrentSource(value) | Kind::Regulated(value) if *value == wave => {
+                return;
+            }
             Kind::VoltageSource(value) | Kind::CurrentSource(value) | Kind::Regulated(value) => *value = wave,
             _ => panic!("{element:?} is not a source"),
         }
@@ -321,6 +384,7 @@ impl Circuit {
             Kind::Capacitor(known) | Kind::Coil(known) => *known = value,
             _ => panic!("{element:?} is neither capacitor nor coil"),
         }
+        self.take_value(element.0);
         self.changed = true;
     }
 

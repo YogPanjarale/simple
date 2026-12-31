@@ -126,4 +126,8 @@ fn a_header_listens_as_a_terminal() {
     session.run(5e-3).unwrap();
     let lines = session.board.console.iter().filter(|line| line.part == "a.J1");
     assert_eq!(lines.map(|line| line.text.as_str()).collect::<String>(), "hello");
+    // The page offers no line to type into then.
+    assert_eq!(session.states()["a.J1"]["listens"], json!(true));
+    let typed = session.command(&json!({ "do": "send", "part": "a.J1", "text": "x" }));
+    assert!(typed.unwrap_err().contains("only listens"));
 }

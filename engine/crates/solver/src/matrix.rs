@@ -3,9 +3,11 @@
 //! [`Dense`] rest for the search. Most boards are solved in small islands, where dense is fast
 //! enough. Boards joined by cables make large ones, with a handful of entries in each row: there
 //! the order of elimination is chosen to keep it so, and kept from one solution to the next.
+//! There the factors are also stored packed, and those of values met before are used again.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
+use std::sync::Arc;
 
 /// A pivot this small against its column has lost all but about three digits
 /// to rounding, as f64 carries 16. Better no answer than that one.
@@ -19,10 +21,16 @@ const GOOD_PIVOT: f64 = 1e-3;
 /// single small board needs, so that such a board is solved as it always was.
 const LARGE: usize = 128;
 
+/// Most factorisations of large equations that are kept. Own choice: some megabytes.
+const KEPT: usize = 512;
+
+/// What the matrix depends on: the values of the elements, the span and the shunt.
+pub(crate) type Key = (u64, u64, u64);
+
 #[derive(Clone, Default)]
 pub(crate) struct Equations {
     size: usize,
-    /// Row by row. After `reduce` it also holds the factors.
+    /// Row by row. After `reduce` of small equations it also holds the factors.
     cells: Vec<f64>,
     right: Vec<f64>,
     /// Order in which rows and columns are taken out; the first `done` of them are.
@@ -35,8 +43,11 @@ pub(crate) struct Equations {
     left_largest: Vec<f64>,
     pub rest: Dense,
     solution: Vec<f64>,
-    /// Of large equations only, see `Sparse`.
+    /// Of large equations only, see `Sparse`: the order, the factors in use and those kept.
     sparse: Sparse,
+    factor: Option<Arc<Factor>>,
+    kept: HashMap<Key, (Arc<Factor>, Vec<u64>)>,
+    work: Vec<f64>,
 }
 
 /// Which cells may hold something, and how the elimination went the last time.
@@ -55,6 +66,117 @@ struct Sparse {
     beside: Vec<usize>,
     beside_end: Vec<usize>,
     largest: Vec<f64>,
+    program: Option<Arc<Program>>,
+}
+
+/// The elimination in one order, on the cells that may hold something, packed into a list.
+struct Program {
+    rows: Vec<usize>,
+    columns: Vec<usize>,
+    done: usize,
+    /// By place in the packed list: the cell it stands for.
+    cells: Vec<usize>,
+    /// By pivot, its place.
+    pivot: Vec<usize>,
+    /// Place and row of the cells below each pivot, place and column of those beside it.
+    below: Vec<(usize, usize)>,
+    below_end: Vec<usize>,
+    beside: Vec<(usize, usize)>,
+    beside_end: Vec<usize>,
+    /// For each pivot, row below and column beside, the place that changes.
+    targets: Vec<usize>,
+    /// Which cells of what is left have a place, and which place.
+    left: Vec<(usize, usize)>,
+}
+
+/// The factors of one matrix.
+struct Factor {
+    program: Arc<Program>,
+    values: Vec<f64>,
+    left: Vec<f64>,
+    left_largest: Vec<f64>,
+}
+
+impl Program {
+    fn part<'a, T>(list: &'a [T], ends: &[usize], k: usize) -> &'a [T] {
+        &list[if k == 0 { 0 } else { ends[k - 1] }..ends[k]]
+    }
+
+    fn new(n: usize, sparse: &Sparse, rows: &[usize], columns: &[usize], done: usize) -> Self {
+        let cells = sparse.cells.clone();
+        let mut place = vec![usize::MAX; n * n];
+        for (at, &cell) in cells.iter().enumerate() {
+            place[cell] = at;
+        }
+        let pivot = (0..done).map(|k| place[rows[k] * n + columns[k]]).collect();
+        let (mut below, mut beside, mut targets) = (Vec::new(), Vec::new(), Vec::new());
+        for k in 0..done {
+            let under = Sparse::part(&sparse.below, &sparse.below_end, k);
+            let across = Sparse::part(&sparse.beside, &sparse.beside_end, k);
+            below.extend(under.iter().map(|&row| (place[row * n + columns[k]], row)));
+            beside.extend(across.iter().map(|&column| (place[rows[k] * n + column], column)));
+            for &row in under {
+                targets.extend(across.iter().map(|&column| place[row * n + column]));
+            }
+        }
+        let mut left = Vec::new();
+        for (i, &row) in rows[done..].iter().enumerate() {
+            for (j, &column) in columns[done..].iter().enumerate() {
+                let at = place[row * n + column];
+                if at != usize::MAX {
+                    left.push((i * (n - done) + j, at));
+                }
+            }
+        }
+        Program {
+            rows: rows.to_vec(),
+            columns: columns.to_vec(),
+            done,
+            cells,
+            pivot,
+            below,
+            below_end: sparse.below_end.clone(),
+            beside,
+            beside_end: sparse.beside_end.clone(),
+            targets,
+            left,
+        }
+    }
+
+    /// The elimination on the values in their places. False if a pivot is not good any more.
+    fn run(&self, values: &mut [f64], largest: &[f64]) -> bool {
+        let mut target = 0;
+        for k in 0..self.done {
+            let pivot = values[self.pivot[k]];
+            let below = Self::part(&self.below, &self.below_end, k);
+            let above_all = below
+                .iter()
+                .fold(pivot.abs(), |max, &(at, _)| max.max(values[at].abs()));
+            if pivot.abs() < GOOD_PIVOT * above_all || pivot.abs() <= SMALLEST_PIVOT * largest[self.columns[k]] {
+                return false;
+            }
+            let beside = Self::part(&self.beside, &self.beside_end, k);
+            for &(at, _) in below {
+                let factor = values[at] / pivot;
+                if factor != 0.0 {
+                    for (&(from, _), &to) in beside.iter().zip(&self.targets[target..]) {
+                        values[to] -= factor * values[from];
+                    }
+                }
+                target += beside.len();
+                values[at] = factor;
+            }
+        }
+        true
+    }
+
+    fn left(&self, values: &[f64], size: usize) -> Vec<f64> {
+        let mut left = vec![0.0; (size - self.done) * (size - self.done)];
+        for &(place, at) in &self.left {
+            left[place] = values[at];
+        }
+        left
+    }
 }
 
 impl Sparse {
@@ -87,6 +209,36 @@ impl Equations {
             }
         }
         self.clear_right();
+    }
+
+    /// Forgets all kept factorisations: the unknowns are others now.
+    pub fn forget(&mut self) {
+        self.kept.clear();
+        self.factor = None;
+        self.sparse.program = None;
+        self.sparse.ordered = false;
+    }
+
+    /// Takes the factors of this matrix, if they are kept, and clears the right side. Another
+    /// matrix under the same key, one with other values, is not taken.
+    pub fn recall(&mut self, key: &Key, values: &[u64]) -> bool {
+        let Some((factor, _)) = self.kept.get(key).filter(|(_, of)| of == values) else {
+            return false;
+        };
+        self.done = factor.program.done;
+        self.factor = Some(factor.clone());
+        self.clear_right();
+        true
+    }
+
+    /// Keeps the factors that `reduce` made last under this key.
+    pub fn keep(&mut self, key: Key, values: &[u64]) {
+        if let Some(factor) = &self.factor {
+            if self.kept.len() >= KEPT {
+                self.kept.clear();
+            }
+            self.kept.insert(key, (factor.clone(), values.to_vec()));
+        }
     }
 
     pub fn clear_right(&mut self) {
@@ -150,52 +302,35 @@ impl Equations {
             let largest = &mut sparse.largest[cell % n];
             *largest = self.cells[cell].abs().max(*largest);
         }
-        if !(sparse.ordered && sparse.curved == curved && self.replay()) {
-            // A replay that gave up has spoiled the cells it went through, so they were saved.
+        let again = (sparse.ordered && sparse.curved == curved)
+            .then(|| sparse.program.clone())
+            .flatten()
+            .and_then(|program| {
+                self.work.clear();
+                self.work.extend(program.cells.iter().map(|&cell| self.cells[cell]));
+                program
+                    .run(&mut self.work, &sparse.largest)
+                    .then(|| (program, self.work.clone()))
+            });
+        let (program, values) = again.unwrap_or_else(|| {
+            // This leaves the factors in the cells themselves.
             self.order(curved);
-        }
-        let columns = &self.columns[self.done..];
-        self.left.clear();
-        for row in &self.rows[self.done..] {
-            self.left
-                .extend(columns.iter().map(|column| self.cells[row * n + column]));
-        }
-        self.left_largest.clear();
-        self.left_largest
-            .extend(columns.iter().map(|&column| self.sparse.largest[column]));
-    }
-
-    /// The elimination in the order of the last time. False, with the cells as they were, if a
-    /// pivot is not good any more.
-    fn replay(&mut self) -> bool {
-        let n = self.size;
-        let sparse = &self.sparse;
-        let saved: Vec<f64> = sparse.cells.iter().map(|&cell| self.cells[cell]).collect();
-        for k in 0..self.done {
-            let (pivot_row, column) = (self.rows[k] * n, self.columns[k]);
-            let pivot = self.cells[pivot_row + column];
-            let below = Sparse::part(&sparse.below, &sparse.below_end, k);
-            let above_all = below
-                .iter()
-                .fold(pivot.abs(), |max, &row| max.max(self.cells[row * n + column].abs()));
-            if pivot.abs() < GOOD_PIVOT * above_all || pivot.abs() <= SMALLEST_PIVOT * sparse.largest[column] {
-                for (&cell, &value) in sparse.cells.iter().zip(&saved) {
-                    self.cells[cell] = value;
-                }
-                return false;
-            }
-            let beside = Sparse::part(&sparse.beside, &sparse.beside_end, k);
-            for &row in below {
-                let factor = self.cells[row * n + column] / pivot;
-                if factor != 0.0 {
-                    for &other in beside {
-                        self.cells[row * n + other] -= factor * self.cells[pivot_row + other];
-                    }
-                }
-                self.cells[row * n + column] = factor;
-            }
-        }
-        true
+            let program = Arc::new(Program::new(n, &self.sparse, &self.rows, &self.columns, self.done));
+            self.sparse.program = Some(program.clone());
+            let values = program.cells.iter().map(|&cell| self.cells[cell]).collect();
+            (program, values)
+        });
+        self.done = program.done;
+        let left = program.left(&values, n);
+        let left_largest = (program.columns[self.done..].iter())
+            .map(|&column| self.sparse.largest[column])
+            .collect();
+        self.factor = Some(Arc::new(Factor {
+            program,
+            values,
+            left,
+            left_largest,
+        }));
     }
 
     /// Eliminates and finds the order on the way: always the column with the fewest cells, and
@@ -308,12 +443,13 @@ impl Equations {
     /// Takes the linear unknowns out of the right side, too.
     pub fn reduce_right(&mut self) {
         if self.size >= LARGE {
-            let sparse = &self.sparse;
+            let factor = self.factor.as_ref().expect("reduced");
+            let program = &factor.program;
             for k in 0..self.done {
-                let value = self.right[self.rows[k]];
+                let value = self.right[program.rows[k]];
                 if value != 0.0 {
-                    for &row in Sparse::part(&sparse.below, &sparse.below_end, k) {
-                        self.right[row] -= self.cells[row * self.size + self.columns[k]] * value;
+                    for &(at, row) in Program::part(&program.below, &program.below_end, k) {
+                        self.right[row] -= factor.values[at] * value;
                     }
                 }
             }
@@ -334,34 +470,54 @@ impl Equations {
     pub fn start_rest(&mut self) {
         let rest = &mut self.rest;
         rest.size = self.size - self.done;
-        rest.cells.clone_from(&self.left);
-        rest.largest.clone_from(&self.left_largest);
+        let (rows, left, largest) = match &self.factor {
+            Some(factor) if self.size >= LARGE => (&factor.program.rows, &factor.left, &factor.left_largest),
+            _ => (&self.rows, &self.left, &self.left_largest),
+        };
+        rest.cells.clone_from(left);
+        rest.largest.clone_from(largest);
         rest.right.clear();
-        rest.right
-            .extend(self.rows[self.done..].iter().map(|&row| self.right[row]));
+        rest.right.extend(rows[self.done..].iter().map(|&row| self.right[row]));
     }
 
     /// The unknown that has this place in `rest`.
     pub fn unknown(&self, place: usize) -> usize {
-        self.columns[self.done + place]
+        match &self.factor {
+            Some(factor) if self.size >= LARGE => factor.program.columns[self.done + place],
+            _ => self.columns[self.done + place],
+        }
     }
 
     /// All unknowns, once `rest` is solved.
     pub fn finish(&mut self) -> &[f64] {
         let n = self.size;
         self.solution.resize(n, 0.0);
-        for (&column, value) in self.columns[self.done..].iter().zip(&self.rest.right) {
+        let columns = match &self.factor {
+            Some(factor) if n >= LARGE => &factor.program.columns,
+            _ => &self.columns,
+        };
+        for (&column, value) in columns[self.done..].iter().zip(&self.rest.right) {
             self.solution[column] = *value;
+        }
+        if n >= LARGE {
+            let factor = self.factor.as_ref().expect("reduced");
+            let program = &factor.program;
+            for k in (0..self.done).rev() {
+                let beside = Program::part(&program.beside, &program.beside_end, k);
+                let known: f64 = (beside.iter())
+                    .map(|&(at, column)| factor.values[at] * self.solution[column])
+                    .sum();
+                self.solution[program.columns[k]] =
+                    (self.right[program.rows[k]] - known) / factor.values[program.pivot[k]];
+            }
+            return &self.solution;
         }
         for k in (0..self.done).rev() {
             let row = self.rows[k];
             let cells = &self.cells[row * n..(row + 1) * n];
-            let beside = if n >= LARGE {
-                Sparse::part(&self.sparse.beside, &self.sparse.beside_end, k)
-            } else {
-                &self.columns[k + 1..]
-            };
-            let known: f64 = beside.iter().map(|&column| cells[column] * self.solution[column]).sum();
+            let known: f64 = (self.columns[k + 1..].iter())
+                .map(|&column| cells[column] * self.solution[column])
+                .sum();
             self.solution[self.columns[k]] = (self.right[row] - known) / cells[self.columns[k]];
         }
         &self.solution
@@ -534,6 +690,15 @@ mod tests {
             }
             // Many of them are met again as neighbours of the columns taken out.
             equations.reduce(&curved);
+            // Kept factors serve again after others were made.
+            let key = |round: usize| (round as u64, 0, 0);
+            equations.keep(key(round), &[round as u64]);
+            // Under the same key but for other values: another matrix.
+            assert!(!equations.recall(&key(round), &[99]));
+            if round > 0 {
+                assert!(equations.recall(&key(round - 1), &[round as u64 - 1]));
+                assert!(equations.recall(&key(round), &[round as u64]));
+            }
             for row in 0..n {
                 equations.add_right(row, row as f64 % 5.0 - 2.0);
             }
