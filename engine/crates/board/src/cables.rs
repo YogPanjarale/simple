@@ -8,6 +8,12 @@
 //! `length` is in metres. Pins are wired by equal numbers; `"pins": [1, 2]` picks some, and
 //! `"pins": {"1": "2"}` crosses them. A wire is one resistance: its copper and the two contacts
 //! (`contact`, in ohm each), or `ohm` instead. Not modelled: inductance and capacitance.
+//!
+//! Wires that repair a board join two pins, with one or several boards:
+//!
+//! ```json
+//! {"wires": [{"id": "W1", "from": "U2.2", "to": "U1.17", "ohm": 0.01}]}
+//! ```
 
 use crate::board::Sidecar;
 use crate::design::{Design, Part, Pin};
@@ -71,6 +77,49 @@ pub(crate) fn assemble(
         settings.insert("ohm".into(), ohms.to_string());
     }
     Ok(design)
+}
+
+/// Solders the `wires` of a project in. Each becomes a part like a cable.
+pub(crate) fn solder(design: &mut Design, configuration: &Value, side: &mut Sidecar) -> Result<(), String> {
+    let wires = match &configuration["wires"] {
+        Value::Null => return Ok(()),
+        wires => wires.as_array().ok_or("project file: wires is a list")?,
+    };
+    for (index, wire) in wires.iter().enumerate() {
+        let id = wire["id"]
+            .as_str()
+            .map_or_else(|| format!("WIRE{}", index + 1), String::from);
+        if design.part(&id).is_some() {
+            return Err(format!("wire {id}: the id is taken"));
+        }
+        let ohms = wire["ohm"].as_f64().filter(|ohms| ohms.is_finite() && *ohms > 0.0);
+        let ohms = ohms.ok_or_else(|| format!("wire {id}: needs ohm, above 0"))?;
+        let mut part = Part {
+            id: id.clone(),
+            value: "cable".into(),
+            ..Part::default()
+        };
+        for (key, number) in [("from", "a1"), ("to", "b1")] {
+            let name = wire[key].as_str().unwrap_or("");
+            let node = name.rsplit_once('.').and_then(|(owner, pin)| {
+                let pins = &design.parts[design.part(owner)?].pins;
+                pins.iter().find(|own| own.number == pin).map(|own| own.node)
+            });
+            let node = node.ok_or_else(|| format!("wire {id}: {key} must name a pin, as U1.17, not {name:?}"))?;
+            design.nodes[node].pins += 1;
+            part.pins.push(Pin {
+                number: number.into(),
+                function: name.into(),
+                node,
+                ..Pin::default()
+            });
+        }
+        design.parts.push(part);
+        let settings = side.parts.entry(id).or_default();
+        settings.insert("kind".into(), "cable".into());
+        settings.insert("ohm".into(), ohms.to_string());
+    }
+    Ok(())
 }
 
 /// Names in the project file have to be names on the boards.

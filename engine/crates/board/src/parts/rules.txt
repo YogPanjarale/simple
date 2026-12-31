@@ -21,6 +21,7 @@ mcu | STM32F405* | chip=stm32f405 | | | STM32F405/407 datasheet DS8626
 mcu | STM32F407* | chip=stm32f407 | | | STM32F405/407 datasheet DS8626
 ldo | AP2112K-3.3* AP2112-3.3* | v=3.3 drop=250m@600m i=600m iq=55u max=6.5 en=1.5 rout=20m | 1=VIN 2=GND 3=EN 4=NC 5=VOUT | AP2112 datasheet rev 2
 ldo | LM1117T*3.3* | v=3.3 drop=1.1@100m,1.2@800m i=800m iq=5m max=15 rout=20m back=1 | 1=GND 2=VOUT 3=VIN | LM1117 datasheet SNOS412
+ldo | NCP1117*3.3* NCP1117*33* | v=3.3 drop=1.1@100m,1.15@500m,1.2@800m i=1 limit=1.5 iq=10m max=20 rout=20m | 1=GND 2=VOUT 3=VIN | onsemi NCP1117/D, worst cases
 ldo | AMS1117-3.3* LM1117*3.3* LD1117*33* | v=3.3 drop=1.1@800m i=1 iq=5m max=15 rout=20m | 1=GND 2=VOUT 3=VIN | AMS1117 datasheet
 ldo | ME6211*33* | v=3.3 drop=120m@100m i=500m iq=40u max=6.5 en=1.2 rout=100m | 1=VIN 2=GND 3=EN 4=NC 5=VOUT | ME6211 datasheet
 ldo | LM7805* L7805* UA7805* MC7805* | v=5 drop=2@1 i=1.5 iq=5m max=35 rout=17m | 1=VIN 2=GND 3=VOUT | L78 datasheet
@@ -52,6 +53,8 @@ solar | s:Device:Solar_Cell* *SolarPanel*&!s:Connector* | | 1=+ 2=- | project-su
 lis3mdl | *LIS3MDL* | | | ST DS9463 Rev 7, pages 4 to 7 and 18 to 25
 fram | *FM24CL64* | min=2.7 max=3.65 amps=100u | 1=A0 2=A1 3=A2 4=GND 5=SDA 6=SCL 7=WP 8=VCC | Cypress 001-84458 Rev *K, pages 3 to 12
 sx1276 | RFM95W* SX1276* | min=1.8 max=3.7 | | Semtech SX1276/77/78/79 Rev. 7, pages 14, 18-22, 27, 31, 36, 45-46, 84-87, 90-115
+sx1276 | RA-02* Ra-02* SX1278* | min=1.8 max=3.7 | 1=GND 2=GND 3=3.3V 4=RESET 5=DIO0 6=DIO1 7=DIO2 8=DIO3 9=GND 10=DIO4 11=DIO5 12=SCK 13=MISO 14=MOSI 15=NSS 16=GND | Semtech SX1276/77/78/79 Rev. 7, pages 14, 18-22, 27, 31, 36, 45-46, 84-87, 90-115
+ssr | CPC1020N* | f=1.27@5m pull=2m drop=0.1m led=50m i=1.2 v=30 ron=0.25 ton=3m toff=3m | 1=A 2=K 3=3 4=4 | IXYS DS-CPC1020N-R05, pages 1 and 2, worst cases
 max6373 | *MAX6373* | | 1=WDI 2=GND 3=NC 4=SET0 5=SET1 6=SET2 7=WDO 8=VCC | Maxim MAX6369-MAX6374 data sheet 19-1676 Rev 4 (6/10)
 max6374 | *MAX6374* | | 1=WDI 2=GND 3=NC 4=SET0 5=SET1 6=SET2 7=WDO 8=VCC | Maxim MAX6369-MAX6374 data sheet 19-1676 Rev 4 (6/10)
 # Before the battery, because a button can be called BT1.

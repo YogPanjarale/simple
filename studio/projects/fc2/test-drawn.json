@@ -1,0 +1,23 @@
+{
+  "name": "first drawing: nothing feeds the VDDIO pins, the chip stays off",
+  "steps": [
+    {
+      "wait": "1s"
+    },
+    {
+      "expect": {
+        "state": {
+          "U1": {
+            "volts": [
+              0,
+              0.1
+            ]
+          },
+          "U3": {
+            "sent": 0
+          }
+        }
+      }
+    }
+  ]
+}

@@ -143,3 +143,14 @@ test("common parts of KiCad's libraries are drawn to the size in their names", (
   // Pads that lie elsewhere belong to another part of that name.
   assert.equal(plan({ footprint: 'mine:ESP32-WROOM-32', at: [0, 0], angle: 0, value: '', pads: pads([0, 0], [25, 40]) }), null);
 });
+
+test('screw terminals, the XT60, the Ra-02 and a socketed DIP have drawings where their pads are', () => {
+  const pads = (...at) => at.map(([x, y], i) => ({ name: String(i + 1), d: `M${x} ${y}h0` }));
+  const ext = (footprint, ...at) => plan({ footprint, at: [0, 0], angle: 0, value: '', pads: pads(...at) })?.ext.map(n => Math.round(n * 100) / 100);
+  assert.deepEqual(ext('TerminalBlock:TerminalBlock_bornier-2_P5.08mm', [0, 0], [5.08, 0]), [-2.54, -3.75, 7.62, 3.75]);
+  assert.deepEqual(ext('Connector_AMASS:AMASS_XT60IPW-M_1x03_P7.20mm_Horizontal', [0, 0], [7.2, 0]), [-4.15, -16.35, 11.35, 0.95]);
+  assert.deepEqual(ext('easyeda2kicad:WIRELM-SMD_RA-02-BL', [-7, 8], [7, -8]), [-8.5, -8.5, 8.5, 8.5]);
+  // Pads about the middle: the socket goes there with them.
+  const [x1, y1, x2, y2] = ext('PCM_SL_Devices:DIP-8_W7.62mm_IC_Socket', [-3.71, 0], [-3.71, 7.62], [3.81, 7.62], [3.81, 0]);
+  assert.deepEqual([(x1 + x2) / 2, (y1 + y2) / 2].map(n => Math.round(n * 100) / 100), [0.05, 3.81]);
+});
