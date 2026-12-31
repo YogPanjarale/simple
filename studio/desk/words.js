@@ -15,6 +15,13 @@ export function sentence({ problem, drawing, opening, open, running, t, errors, 
   return `Paused: ${found || 'no violations'}`;
 }
 
+/** The sentence in pieces, each with the light before it: go, wait, bad, warn or none. */
+export function lights(text, { errors, warnings, problem, drawing }) {
+  const [, first, rest] = /^(Running|Paused): (.*)$/.exec(text) ?? [];
+  if (!first) return [[text, problem && !drawing ? 'bad' : text === 'Ready' ? 'wait' : 'none']];
+  return [[`${first}: `, first === 'Running' ? 'go' : 'wait'], [rest, errors ? 'bad' : warnings ? 'warn' : 'none']];
+}
+
 /** Why the other view may suit better, or an empty text. */
 export function suggestion({ board, findings }) {
   if (findings > 3) return `${findings} violations. The Advanced view lists them beside the circuit.`;

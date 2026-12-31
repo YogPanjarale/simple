@@ -6,7 +6,7 @@ const WIDTH = 1000, COLUMNS = 500;
 const KEPT = 'simple-probes';
 
 /** `unit()` is the size of a mark in the drawing, `count()` the number of violations. The rest are the page's own helpers. */
-export function createMeasure({ $, make, shape, session, svg, body, unit, count }) {
+export function createMeasure({ $, make, shape, session, svg, body, unit, count, beneath }) {
   const { now } = session, plot = $('plot');
   let nets = [], netAt = () => null, asking = false, again = false, placing = false, picture = null;
   /** `{ net, drawn }`: drawn by the oscilloscope or not. */
@@ -78,6 +78,7 @@ export function createMeasure({ $, make, shape, session, svg, body, unit, count 
     stop();
     plot.replaceChildren();
     $('reading').textContent = '';
+    beneath(0, 0);
     compare();
     $('bus-rows').replaceChildren();
   }
@@ -225,6 +226,8 @@ export function createMeasure({ $, make, shape, session, svg, body, unit, count 
   function draw() {
     plot.replaceChildren();
     if (!picture) return;
+    // First, as it takes room from the waveforms.
+    beneath(picture.from, picture.to);
     const box = plot.getBoundingClientRect(), height = Math.max(60, Math.round(WIDTH * box.height / Math.max(1, box.width))), text = WIDTH / Math.max(1, box.width);
     plot.setAttribute('viewBox', `0 0 ${WIDTH} ${height}`);
     const drawn = ({ tracks }) => probes.map(probe => ({ ...probe, ...tracks.find(({ net }) => net === probe.net) })).filter(track => track.spans && (kit === 'logic' || track.drawn));
@@ -401,5 +404,5 @@ export function createMeasure({ $, make, shape, session, svg, body, unit, count 
   }
 
   addEventListener('resize', () => { if (visible()) draw(); });
-  return { opened, tools, cleared, changed, mark, shown: () => { if (now.running || !picture) show(); }, show: () => { mark(); if (!visible()) stop(); show(); } };
+  return { opened, tools, cleared, changed, mark, shown: () => { if (now.running || !picture) show(); }, redraw: draw, show: () => { mark(); if (!visible()) stop(); show(); } };
 }

@@ -79,6 +79,24 @@ export function scale(value) {
 }
 
 /** The panel. `send(id, action, value)` operates a supply, `keep(id, what)` stores its settings, `swap(id, what)` puts another in its place. */
+// The seven bars of a digit, in a field of 12 by 20, and which of them each sign lights.
+const BARS = { a: 'M3 1H9', b: 'M11 3V8.5', c: 'M11 11.5V17', d: 'M3 19H9', e: 'M1 11.5V17', f: 'M1 3V8.5', g: 'M3 10H9' };
+const SIGNS = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g' };
+
+/** A number as a display shows it: the outlines of its lit and dark bars, its points and its width. */
+export function display(text) {
+  let lit = '', dark = '', points = '', x = 0;
+  for (const sign of text) {
+    if (sign === '.') { points += `M${x - 1} 19h.01`; x += 2; continue; }
+    for (const [bar, way] of Object.entries(BARS)) {
+      const at = way.replace(/^M(\d+)/, (_, from) => `M${Number(from) + x}`).replace(/H(\d+)/, (_, to) => `H${Number(to) + x}`);
+      if (SIGNS[sign]?.includes(bar)) lit += at; else dark += at;
+    }
+    x += 16;
+  }
+  return { lit, dark, points, width: x - 3 };
+}
+
 export function createPower({ box, make, send, keep, swap }) {
   let shown = [];
   function field(row, label, unit, value, { max, min = 0, step = 0.01 }, set) {
@@ -107,8 +125,23 @@ export function createPower({ box, make, send, keep, swap }) {
     const meter = make('div', '', root);
     meter.className = 'meter';
     const volts = make('output', '', make('span', '', meter)), amps = make('output', '', make('span', '', meter));
-    volts.parentElement.append('V');
-    amps.parentElement.append('A');
+    const digits = [volts, amps].map((output, i) => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('aria-hidden', 'true');
+      const paths = ['dark', 'lit', 'points'].map(name => {
+        const path = svg.appendChild(document.createElementNS(svg.namespaceURI, 'path'));
+        path.setAttribute('class', name);
+        return [name, path];
+      });
+      output.after(svg, 'VA'[i]);
+      return text => {
+        if (output.textContent === text) return;
+        output.textContent = text;
+        const shown = display(text);
+        svg.setAttribute('viewBox', `-1 -1 ${shown.width + 2} 22`);
+        for (const [name, path] of paths) path.setAttribute('d', shown[name]);
+      };
+    });
     const plot = make('canvas', '', root);
     Object.assign(plot, { width: 560, height: 180 });
     plot.setAttribute('role', 'img');
@@ -128,13 +161,14 @@ export function createPower({ box, make, send, keep, swap }) {
         root.classList.toggle('off', !state.on);
         if (out.textContent !== word) { out.textContent = word; out.setAttribute('aria-pressed', state.on); }
         const seen = state.output ?? state.volts;
-        volts.textContent = Math.abs(seen) < 0.0005 ? '0.000' : seen.toFixed(3);
-        amps.textContent = Math.abs(state.amps) < 0.00005 ? '0.0000' : state.amps.toFixed(4);
+        digits[0](Math.abs(seen) < 0.0005 ? '0.000' : seen.toFixed(3));
+        digits[1](Math.abs(state.amps) < 0.00005 ? '0.0000' : state.amps.toFixed(4));
         const held = !state.on ? '' : type === 'battery' ? (state.soc === undefined ? '' : `${Math.round(state.soc * 100)} % charge`) : state.limit === undefined ? '' : state.limiting ? 'CC' : 'CV';
         if (mode.textContent !== held) {
           mode.textContent = held;
           mode.title = { CC: 'Constant current: the load is at the limit', CV: 'Constant voltage' }[held] ?? '';
           mode.classList.toggle('limit', held === 'CC');
+          mode.classList.toggle('charge', held.endsWith('charge'));
         }
         trace.add(t, seen, state.amps);
         if (plot.offsetParent) curves(plot, trace);

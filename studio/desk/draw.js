@@ -1,5 +1,6 @@
 // Drawing a circuit: parts from a drawer, moved by hand or key, wires from pin to pin.
 // The model with undo is draft.js; this shows it and listens to mouse, finger and keyboard.
+import { corners } from './pointing.js';
 import { drawBench } from '../bench.js';
 import { PITCH, lookOf } from '../wokwi.js';
 import { CATALOG, entryOf, isBreadboard, search, startOf } from './catalog.js';
@@ -95,7 +96,7 @@ export function createDraw({ $, make, shape, session, svg, body, pointOf, whole,
     const own = draft.part(chosen.id);
     if (!own) return;
     const [w, h] = lookOf(own.type, own.attrs)?.size ?? [80, 40], room = 5;
-    shape('rect', { class: 'ring', x: own.left - room, y: own.top - room, width: w + 2 * room, height: h + 2 * room, rx: 5, transform: `rotate(${own.rotate} ${own.left + w / 2} ${own.top + h / 2})` });
+    shape('path', { class: 'ring', d: corners(own.left - room, own.top - room, w + 2 * room, h + 2 * room), transform: `rotate(${own.rotate} ${own.left + w / 2} ${own.top + h / 2})` });
   }
   function bar() {
     $('d-undo').disabled = !draft.canUndo();

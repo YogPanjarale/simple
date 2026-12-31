@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createSession, titleOf } from '../desk/session.js';
-import { called, doing, sentence, suggestion } from '../desk/words.js';
+import { called, doing, lights, sentence, suggestion } from '../desk/words.js';
+import { corners } from '../desk/pointing.js';
+import { display } from '../desk/power.js';
 import { NEAREST, around, moved, zoomed } from '../desk/zoom.js';
 import { PROJECTS } from '../projects.js';
 
@@ -42,6 +44,23 @@ test('one sentence says how it is going', () => {
   assert.equal(sentence({ ...now, running: true, t: 1, errors: 1, warnings: 2 }), 'Running: 1 error, 2 warnings');
   assert.equal(sentence({ ...now, t: 1, warnings: 1 }), 'Paused: 1 warning');
   assert.equal(sentence({ ...now, problem: 'This did not work.' }), 'This did not work.');
+});
+
+test('the state and the violations each have a light, and the words stay the same', () => {
+  const now = { open: true, running: true, t: 1, errors: 1, warnings: 2 };
+  assert.deepEqual(lights(sentence(now), now), [['Running: ', 'go'], ['1 error, 2 warnings', 'bad']]);
+  assert.deepEqual(lights('Paused: 1 warning', { errors: 0, warnings: 1 }), [['Paused: ', 'wait'], ['1 warning', 'warn']]);
+  assert.deepEqual(lights('Ready', {}), [['Ready', 'wait']]);
+  assert.deepEqual(lights('The program is missing.', { problem: 'x' }), [['The program is missing.', 'bad']]);
+});
+
+test('a reading is shown in bars, and what is highlighted has four corners', () => {
+  const one = display('1'), many = display('4.99');
+  assert.deepEqual([one.lit, one.width], ['M11 3V8.5M11 11.5V17', 13]);
+  assert.equal(many.points, 'M15 19h.01');
+  assert.equal(many.width, 47);
+  assert.equal(display('-').lit, 'M3 10H9');
+  assert.equal(corners(0, 0, 100, 50).match(/M/g).length, 4);
 });
 
 test('the other view is suggested for whole boards and many findings', () => {

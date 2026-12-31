@@ -30,12 +30,13 @@ import { createSchematic } from './schemaview.js';
 import { fileName, kicadSchematic } from './kicadsch.js';
 import { boardOfName, chooseBoard } from './boardtabs.js';
 import { unzip } from './unzip.js';
-import { createPlayer } from './keys.js';
-import { createKeyWindow, createLegend, createPointing } from './pointing.js';
+import { createPlayer, functionsOf } from './keys.js';
+import { createTimeView } from './timeview.js';
+import { corners, createKeyWindow, createLegend, createPointing } from './pointing.js';
 import { createPower } from './power.js';
 import { createSettings } from './settings.js';
 import { createStart } from './start.js';
-import { called, doing, sentence, suggestion } from './words.js';
+import { called, doing, lights, sentence, suggestion } from './words.js';
 import { around, moved, zoomed } from './zoom.js';
 
 const $ = id => document.getElementById(id);
@@ -67,7 +68,14 @@ const sound = createSound(() => new AudioContext({ sampleRate: 48000 }));
 const session = createSession(new Worker('worker.js', { type: 'module' }), { cleared, drawing, opened, shown, changed });
 const { now, act } = session;
 const power = createPower({ box: $('power'), make, send: act, keep: (id, what) => session.feed(id, what), swap: (id, what) => session.feed(id, what, true) });
-const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => (boards.base ? boards.base.w / (phone.matches ? 16 : 34) / 20 : 1), count: () => findings.size });
+const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => (boards.base ? boards.base.w / (phone.matches ? 16 : 34) / 20 : 1), count: () => findings.size, beneath: (from, to) => timeView?.under(from, to) });
+let timeView = null;
+timeView = createTimeView({
+  $, make, redraw: measure.redraw,
+  functions: () => functionsOf(namedStates()).filter(one => one.do !== 'turn').map(one => ({ ...one, do: one.do === 'toggle' ? 'press' : one.do })),
+  script: () => now.describe.script ?? null,
+  save(script) { session.setScript(script); scriptEdited = true; scriptShown(); },
+});
 
 /* What is open */
 
@@ -89,6 +97,8 @@ function cleared() {
   shut('sensors');
   shut('power');
   measure.cleared();
+  timeView.clear();
+  $('play-run').hidden = $('press-tools').hidden = true;
   player.stop();
   bound = new Map();
   showKeys();
@@ -154,12 +164,10 @@ function opened() {
   if (project.needsRom) keepRom(now.rom);
   if (project.needsRom && now.program && isMicroPython(now.program)) { now.python = now.program.bytes; keepPython(now.python); }
   if (describe.script) {
-    $('no-play').hidden = true;
-    $('play-box').hidden = false;
-    say('script-name', describe.script.name ?? '');
-    say('play-text', '');
-    $('steps').replaceChildren(...describe.script.steps.map(step => make('li', stepText(step))));
+    scriptShown();
   }
+  scriptEdited = false;
+  timeView.opened();
   if (now.diagram) {
     drawing();
     $('no-serial').textContent = describe.imported.controller ? 'No output.' : 'No microcontroller: this circuit has no console output.';
@@ -478,8 +486,20 @@ function follow() {
   for (const box of serials.values()) if (!left.has(box)) box.scrollTop = box.scrollHeight;
 }
 
-let lastPlay = null;
+/** The steps of the test script, before it has run. */
+function scriptShown() {
+  const { script } = now.describe;
+  $('no-play').hidden = true;
+  $('play-box').hidden = $('play-run').hidden = false;
+  say('script-name', script.name ?? '');
+  say('play-text', '');
+  $('steps').replaceChildren(...script.steps.map(step => make('li', stepText(step))));
+}
+
+let lastPlay = null, scriptEdited = false;
 function played(play) {
+  // What still runs is the script before the change.
+  if (scriptEdited) return;
   lastPlay = play;
   const words = coverageText(play.coverage);
   if (words && $('coverage').hidden) {
@@ -503,6 +523,7 @@ function shown({ snapshot, screens, sounds, pace }, waiting) {
     pictures.set(screen.part, screen);
   }
   update(screens);
+  timeView.see(now.view.t, namedStates());
   power.show(now.view.parts, now.view.t);
   for (const [name, { cell }] of rows) {
     const words = doing(now.view.parts[name]);
@@ -563,7 +584,15 @@ function changed() {
 function words() {
   const all = findings.size, errors = [...findings.values()].filter(({ severity }) => severity === 'Error').length, warnings = all - errors;
   const problem = now.problem && ($('needs').hidden && $('rom').hidden ? 'Error' : 'Missing files');
-  say('say', sentence({ ...now, problem, drawing: draw?.active(), t: now.view.t, errors, warnings }));
+  const how = { ...now, problem, drawing: draw?.active(), t: now.view.t, errors, warnings }, pieces = lights(sentence(how), how);
+  if ($('say').dataset.shown !== String(pieces)) {
+    $('say').dataset.shown = String(pieces);
+    $('say').replaceChildren(...pieces.map(([text, light]) => {
+      const piece = make('span', text);
+      piece.dataset.light = light;
+      return piece;
+    }));
+  }
   say('hint', now.view.t || now.problem || now.project?.changes?.size ? '' : now.project?.hint ?? '');
   if (now.view.t && !all) say('no-findings', 'No violations. Checked: current, voltage, logic levels, supplies.');
   else if (!all) say('no-findings', 'No results. Run the simulation.');
@@ -705,7 +734,7 @@ function find(name) {
   }
   say('lost', '');
   const box = boxOf(item), room = Math.max(box.w, box.h) * 0.12;
-  shape('rect', { class: 'ring', x: box.x - room, y: box.y - room, width: box.w + 2 * room, height: box.h + 2 * room, rx: room });
+  shape('path', { class: 'ring', d: corners(box.x - room, box.y - room, box.w + 2 * room, box.h + 2 * room) });
   if (box.w < boards.piece.w / 12 || box.x < boards.piece.x || box.y < boards.piece.y || box.x + box.w > boards.piece.x + boards.piece.w || box.y + box.h > boards.piece.y + boards.piece.h) look(around(boards.base, box));
 }
 
@@ -968,6 +997,7 @@ function tab(name) {
   }
   follow();
   measure.show();
+  timeView.draw();
 }
 $('tabs').addEventListener('click', event => { const button = event.target.closest('[role=tab]'); if (button) tab(button.dataset.tab); });
 $('tabs').addEventListener('keydown', event => {
@@ -1168,6 +1198,8 @@ addEventListener('drop', async event => {
   }
 });
 
+/** The states of all parts under the names that the person gave them. */
+const namedStates = () => Object.fromEntries([...given()].map(([engine, mine]) => [mine, now.view.parts[engine]]));
 /** The state of a part under the name that the person gave it. */
 const stateOf = id => now.view.parts[now.diagram ? now.describe.imported?.names[id] : id];
 const player = createPlayer(act, stateOf);
@@ -1186,7 +1218,7 @@ function showKeys() { corner.show(now.open && !draw.active() ? keys : [], now.op
 
 const openKeys = createKeyWindow({
   $, make, list: () => keys,
-  states: () => Object.fromEntries([...given()].map(([engine, mine]) => [mine, now.view.parts[engine]])),
+  states: namedStates,
   save(list) { player.stop(); session.setKeys(list); keys = now.keys.list; showKeys(); },
 });
 $('open-keys').addEventListener('click', openKeys);
@@ -1196,7 +1228,7 @@ $('legend').querySelector('button').addEventListener('click', openKeys);
 const down = new Map();
 const typing = target => target.closest?.('input, textarea, select, [contenteditable]');
 addEventListener('keydown', event => {
-  if (!now.open || event.ctrlKey || event.metaKey || event.altKey || draw.active() || document.querySelector('dialog[open]') || typing(event.target)) return;
+  if (!now.open || event.ctrlKey || event.metaKey || event.altKey || draw.active() || document.querySelector('dialog[open]') || typing(event.target) || event.target.closest?.('#times')) return;
   // Whoever goes through the page with the keyboard operates what has the focus.
   if (/^(Enter| |Arrow.*)$/.test(event.key) && event.target.matches?.(':focus-visible') && event.target !== body && event.target !== svg) return;
   if (!player.press(keys, event.key, event.repeat)) {

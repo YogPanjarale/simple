@@ -372,6 +372,10 @@ with `mah` and `soc`. In a `diagram.json` the controller board has the attribute
 without them it hangs on a laptop. The regulator on such a board draws its current from there. At its limit a supply gives
 way with its voltage, within about 0.1 ms. The Power panel (`desk/power.js`) shows the readings and their curves.
 
+The presses in `test.json` are shown over time (`desk/timeline.js`): press, release, tap and touch become blocks that can be
+moved, every other step a mark. A change writes the waits anew and leaves the other steps as they are. `Session` is not
+involved; the page keeps the file with the project (`setScript`) and the next run plays it.
+
 `keys.json` gives keys to the controls: a list of `{ "keys": ["ArrowUp", "W"], "part": "SW4", "do": "press", "label": "up",
 "group": "buttons" }`. `do` is `press`, `toggle` (a switch), `turn` (`value` steps of an encoder, or `step` for the share of
 a potentiometer) or `touch` (`value` is the pad). Entries with the same `group` share a line in the corner of the page.
