@@ -148,7 +148,7 @@ function socket(g, cx, top, kind, up) {
   const y = up ? top : top - h;
   box(g, cx - w / 2, y, w, h, { rx: kind === 'c' ? 2.5 : 1.2, fill: 'url(#shell)', stroke: '#757c83', 'stroke-width': 0.6 });
   // The lip at its mouth, the seam of the folded sheet, and the four feet in the board.
-  box(g, cx - w / 2 - 0.5, up ? y : y + h - 1.4, w + 1, 1.4, { rx: 0.5, fill: '#d9dcde', stroke: '#757c83', 'stroke-width': 0.3 });
+  box(g, cx - w / 2 - 0.5, up ? y : y + h - 1.4, w + 1, 1.4, { rx: 0.5, fill: '#d9dcde', stroke: '#757c83', 'stroke-width': 0.3, 'data-mouth': up ? '0 -1' : '0 1' });
   const inner = up ? y + h : y, way = up ? -1 : 1;
   draw('path', { d: `M${cx} ${inner}v${way * h * 0.55}M${cx - 3} ${inner + way * h * 0.55}h6`, fill: 'none', stroke: '#8a9198', 'stroke-width': 0.5 }, g);
   for (const side of [-1, 1]) for (const at of [0.2, 0.72]) box(g, cx + side * (w / 2 + 0.6) - 1, inner + way * h * at - 1.6, 2, 3.2, { rx: 0.8, fill: '#aeb3b7' });
@@ -1511,10 +1511,17 @@ export const SHAPES = {
   },
   speaker(part, g) {
     draw('path', { class: 'leg', d: 'M55.2 112V128M64.8 112V128' }, g);
-    draw('circle', { cx: 60, cy: 58, r: 57, fill: 'url(#metal)', stroke: '#565d64', 'stroke-width': 1.2 }, g);
-    draw('circle', { cx: 60, cy: 58, r: 50, fill: '#24282c', stroke: '#0c0e10', 'stroke-width': 1.5 }, g);
-    draw('circle', { cx: 60, cy: 58, r: 42, fill: 'url(#round)', stroke: '#3b4045', 'stroke-width': 1 }, g);
-    draw('circle', { cx: 60, cy: 58, r: 17, fill: '#30353a', stroke: '#4a5057', 'stroke-width': 1 }, g);
+    // The steel basket with its four screw holes, the rubber ring, the paper cone and the dust cap.
+    const ring = (r, fill, stroke, width) => draw('circle', { cx: 60, cy: 58, r, fill, stroke, 'stroke-width': width }, g);
+    ring(57, 'url(#metal)', '#565d64', 1.2);
+    for (const [x, y] of [[22, 20], [98, 20], [22, 96], [98, 96]]) draw('circle', { cx: x, cy: y, r: 2.6, fill: '#1b1e21', stroke: '#7b8289', 'stroke-width': 0.8 }, g);
+    ring(49, '#191b1d', '#0c0e10', 1);
+    ring(45, 'none', '#3a3e42', 2.4);
+    ring(40, '#26292c', '#0f1113', 1.2);
+    for (const r of [34, 28, 22]) ring(r, 'none', '#303438', 0.7);
+    ring(40, 'url(#glaze)', 'none', 0);
+    ring(16, '#1c1f21', '#0d0f10', 1);
+    ring(16, 'url(#gloss)', 'none', 0);
     box(g, 48, 108, 24, 8, { rx: 1, fill: '#8a6b3d' });
     const note = draw('text', { class: 'sound', x: 60, y: 90, 'text-anchor': 'middle' }, g);
     return ({ state }) => { note.textContent = state.hz > 0 ? `${Math.round(state.hz)} Hz` : ''; };

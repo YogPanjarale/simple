@@ -64,7 +64,7 @@ export function drawBench(svg, diagram, act) {
     draw('title', {}, g, wire.title);
   }
   for (const { end, at: [cx, cy] } of pins) draw('title', {}, draw('circle', { class: 'pin', 'data-end': end, cx, cy, r: 4.2 }, svg), end);
-  return { updates, keys, sliders };
+  return { updates, keys, sliders, pins };
 }
 
 /** Named colours as the insulation of a cable has them, not as a screen has them. */
