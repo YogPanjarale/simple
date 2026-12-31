@@ -5,6 +5,7 @@ import { copied } from './files.js';
 import { createMenuBar } from './menubar.js';
 import { drawBench } from '../bench.js';
 import { drawPcb } from '../pcb.js';
+import { centre } from '../packages.js';
 import { PROJECTS } from '../projects.js';
 import { programCard } from '../variants.js';
 import { addSlider, controlsOf } from '../sliders.js';
@@ -33,7 +34,8 @@ import { unzip } from './unzip.js';
 import { createPlayer, functionsOf } from './keys.js';
 import { createTimeView } from './timeview.js';
 import { corners, createKeyWindow, createLegend, createPointing } from './pointing.js';
-import { createPower } from './power.js';
+import { BOARD_UNIT, drawFeeds, feedsDrawn, feedsOnBoard, socketOf, speakersBeside } from './feeds.js';
+import { createPower, suppliesOf } from './power.js';
 import { createSettings } from './settings.js';
 import { createStart } from './start.js';
 import { called, doing, lights, sentence, suggestion } from './words.js';
@@ -96,6 +98,7 @@ function cleared() {
   say('lost', '');
   shut('sensors');
   shut('power');
+  attached.clear();
   measure.cleared();
   timeView.clear();
   $('play-run').hidden = $('press-tools').hidden = true;
@@ -111,17 +114,26 @@ function blank() {
   keys = [];
 }
 
+/** A supply that was never plugged in is not in the drawing. */
+const attached = new Set();
+const plugged = ({ id, on }) => { if (on !== false) attached.add(id); return attached.has(id); };
+
 function drawing() {
   blank();
   svg.classList.add('bench');
   const bench = drawBench(svg, now.diagram, act);
   bound = bench.keys;
+  const { parts, names } = { parts: now.view?.parts ?? {}, names: now.describe?.imported?.names ?? {} };
+  const feeds = feedsDrawn(suppliesOf(parts, names).filter(plugged), bench.pins, part => socketOf(svg, part));
+  const showFeeds = drawFeeds(svg, feeds, act, { under: svg.querySelector('.item') });
+  showFeeds(parts);
   whole();
   $('sensors').replaceChildren();
   const sliders = bench.sliders.map(slider => ({ slider, ...addSlider($('sensors'), slider, act) }));
   $('p-sensors').hidden = $('open-sensors').hidden = !sliders.length;
   update = screens => {
     const { parts } = now.view, { names } = now.describe.imported ?? { names: {} };
+    showFeeds(parts);
     for (const [id, show] of bench.updates) {
       show({
         state: parts[names[id]], onboard: parts[names[`${id}:led`]],
@@ -141,7 +153,9 @@ function board() {
   const { pcb } = now.describe;
   svg.classList.add('kicad');
   const show = drawPcb(svg, pcb, now.view.parts, back, act);
-  update = screens => { show(now.view.parts, screens); sliders(); };
+  const middleOf = pad => { const [x, y] = centre(pad); return [back ? 2 * pcb.box[0] + pcb.box[2] - x : x, y]; };
+  const showFeeds = drawFeeds(svg, [...feedsOnBoard(suppliesOf(now.view.parts).filter(plugged), pcb, middleOf, part => socketOf(svg, part)), ...speakersBeside(now.view.parts, pcb, middleOf)], act, { unit: BOARD_UNIT });
+  update = screens => { show(now.view.parts, screens); showFeeds(now.view.parts); sliders(); };
   update([...pictures.values()]);
   $('turn').textContent = back ? 'Flip to front' : 'Flip to back';
 }

@@ -365,7 +365,7 @@ function screws(count, pitch) {
 /** The shell of a USB-C socket, its mouth at -y. */
 function usbShell(g, t, x, y, w = 9, h = 7.3) {
   t.block(g, x - w / 2, y, w, h, '#b9bfc4', { high: 3.2, rx: 0.9 });
-  rect(g, x - w / 2 - 0.15, y, w + 0.3, 0.55, '#dce0e3', { rx: 0.2 });
+  rect(g, x - w / 2 - 0.15, y, w + 0.3, 0.55, '#dce0e3', { rx: 0.2, 'data-mouth': '0 -1' });
   line(g, `M${x - w / 2 + 1} ${y + 0.55}V${y + h - 1.4}M${x + w / 2 - 1} ${y + 0.55}V${y + h - 1.4}`, '#878e94', 0.2);
   for (const side of [-1, 1]) for (const at of [1.4, h - 2.4]) rect(g, x + side * (w / 2) - 0.35, y + at, 0.7, 1.2, '#9aa1a7', { rx: 0.3 });
 }
@@ -443,8 +443,11 @@ const push12 = {
   spots: { '': { kind: 'push', at: [0, 0], r: 4.4 } },
   paint(g, t) {
     for (const x of [-6.6, 5.6]) for (const y of [-2.5, 2.5]) rect(g, x, y - 0.5, 1, 1, TIN);
-    flat(g, -6.1, -6.1, 12.2, 12.2, 0.8);
-    dot(g, 0, 0, 4.9, FLAT.well);
+    // A black case with its four pegs and the bevel of its lid; the ring is the gap around the cap.
+    t.block(g, -6, -6, 12, 12, '#17191b', { high: 3, rx: 0.7 });
+    rect(g, -5.55, -5.55, 11.1, 11.1, '#24272a', { rx: 0.5, stroke: '#4d545b', 'stroke-width': 0.12 });
+    for (const x of [-4.55, 4.55]) for (const y of [-4.55, 4.55]) dot(g, x, y, 0.55, '#111315', { stroke: '#4d545b', 'stroke-width': 0.1 });
+    dot(g, 0, 0, 4.75, '#08090a');
   },
 };
 
@@ -555,13 +558,13 @@ const amplifier = {
   ext: [-1.5, -1.8, 18.5, 27.2], high: 4,
   spots: { KNOBL: { kind: 'wheel', at: [14.2, 5.4], r: 3.4 }, KNOBR: { kind: 'wheel', at: [14.2, 20], r: 3.4 } },
   paint(g, t, part) {
-    t.block(g, -1.5, -1.8, 20, 29, '#7d2129', { high: 2, rx: 0.8 });
+    t.block(g, -1.5, -1.8, 20, 29, '#4c8a2f', { high: 2, rx: 0.8 });
     headerPads(g, t, part.pads.filter(p => p.local).map(p => [p.local[0], p.local[1], '']), 8);
-    for (const [i, name] of ['', '', 'OUT+', 'OUT-', '', 'GND', 'VCC'].entries()) if (name) t.say(g, 2.9, i * 2.54, name, 1, '#f3e8e8');
+    for (const [i, name] of ['', '', 'OUT+', 'OUT-', '', 'GND', 'VCC'].entries()) if (name) t.say(g, 2.9, i * 2.54, name, 1, '#f4f8ef');
     gullwing(16, 3.9, 9.9, 1.27).paint(draw('g', { transform: 'translate(7.6 12.7)' }, g), t, { value: 'PAM8403' });
     for (const y of [3.2, 22.2]) elko(3.4, 3.2).paint(draw('g', { transform: `translate(6.2 ${y})` }, g), t, { value: '' });
     for (const [x, y] of [[4.8, 7], [10.6, 7], [4.8, 18.4], [10.6, 18.4], [11.6, 12.7]]) passive('C', 1.6, 0.8).paint(draw('g', { transform: `translate(${x} ${y}) rotate(90)` }, g), t, {});
-    for (const [y, name] of [[0.4, 'L'], [25.4, 'R']]) t.say(g, 14.2, y, name, 1.6, '#f3e8e8');
+    for (const [y, name] of [[0.4, 'L'], [25.4, 'R']]) t.say(g, 14.2, y, name, 1.6, '#f4f8ef');
   },
 };
 
@@ -818,8 +821,8 @@ const shell = ([x1, y1, x2, y2], way) => ({
   paint(g, t) {
     t.block(g, x1, y1, x2 - x1, y2 - y1, '#bfc4c8', { high: 3, rx: 0.3 });
     const lip = 0.5;
-    if (way) rect(g, x1, way > 0 ? y2 - lip : y1, x2 - x1, lip, '#dfe2e4');
-    else rect(g, x2 - lip, y1, lip, y2 - y1, '#dfe2e4');
+    if (way) rect(g, x1, way > 0 ? y2 - lip : y1, x2 - x1, lip, '#dfe2e4', { 'data-mouth': `0 ${way}` });
+    else rect(g, x2 - lip, y1, lip, y2 - y1, '#dfe2e4', { 'data-mouth': '1 0' });
     line(g, `M${(x1 + x2) / 2} ${y1 + 0.5}V${(y1 + y2) / 2}`, '#8a9198', 0.15);
   },
 });
@@ -1049,7 +1052,9 @@ export function mover(g, spot, part) {
     return piece;
   };
   if (spot.kind === 'tact' || spot.kind === 'push') {
-    const piece = cap(spot.r, spot.kind === 'push' ? FLAT.red : FLAT.cap);
+    const piece = cap(spot.r, spot.kind === 'push' ? '#2b2f33' : FLAT.cap);
+    // The flat top inside the round edge of a large cap.
+    if (spot.kind === 'push') dot(piece, x, y, spot.r * 0.8, '#33383d', { stroke: '#454b51', 'stroke-width': 0.12 });
     // Pressed, the cap goes down: it looks a little smaller.
     return closed => {
       piece.setAttribute('transform', closed ? `translate(${x * 0.1} ${y * 0.1}) scale(0.9)` : '');
