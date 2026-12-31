@@ -25,6 +25,7 @@ import { BEGIN, isMicroPython, mainOf } from './python.js';
 import { report } from './report.js';
 import { createReporting } from './reporting.js';
 import { createSchematic } from './schemaview.js';
+import { fileName, kicadSchematic } from './kicadsch.js';
 import { createSettings } from './settings.js';
 import { createStart } from './start.js';
 import { called, doing, sentence, suggestion } from './words.js';
@@ -61,6 +62,7 @@ const measure = createMeasure({ $, make, shape, session, svg, body, unit: () => 
 /* What is open */
 
 function cleared() {
+  sought = '';
   sound.clear();
   lastPlay = null;
   for (const map of [findings, notes, rows, canvases, serials, pictures]) map.clear();
@@ -154,6 +156,7 @@ function opened() {
       const { settings, chips, cut_off_at: line, nets } = describe.pcb, supply = session.supply();
       board();
       whole();
+      $('schema').hidden = false;
       $('board-bar').hidden = false;
       $('supply-net').replaceChildren(new Option('on-board supply', ''), ...nets.map(net => new Option(net, net)));
       $('supply-net').value = supply?.net ?? '';
@@ -485,6 +488,8 @@ function changed() {
   if (now.diagram && !now.opening) $('draw').hidden = $('code').hidden = $('schema').hidden = false;
   $('restart').disabled = !session.canRestart();
   $('export').disabled = !project && !draw?.active();
+  // A board from KiCad has its own schematic there.
+  $('export-sch').disabled = !draw?.active() && !now.diagram && !now.circuit;
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
   const own = project?.id === 'own' && now.problem && !now.fatal && !now.open;
@@ -626,8 +631,11 @@ function shape(name, facts, parent = svg) {
   return element;
 }
 
+/** The instance that was found last, which the schematic marks too. */
+let sought = '';
 function find(name) {
   const wanted = name.trim().toLowerCase(), item = drawn(name);
+  sought = [...rows.values()].find(({ id }) => id.toLowerCase() === wanted)?.id ?? item?.dataset.part ?? '';
   svg.querySelector('.ring')?.remove();
   for (const { row, id } of rows.values()) row.classList.toggle('on', id.toLowerCase() === wanted);
   if (!item) {
@@ -765,6 +773,13 @@ $('export').addEventListener('click', () => {
   exports += 1;
   say('hint', `Exported as ${file.name}.${file.left.length ? ' The boot ROM is not included.' : ''}`);
 });
+$('export-sch').addEventListener('click', () => {
+  const circuit = draw.circuit() ?? session.drawn();
+  if (!circuit) return;
+  const file = fileName(draw.active() ? circuit.name : now.project?.name ?? circuit.name);
+  handOut({ name: file, bytes: new TextEncoder().encode(kicadSchematic(circuit, { name: file.replace(/\.kicad_sch$/, '') }).text) }, 'text/plain');
+  say('hint', `Exported as ${file}.`);
+});
 /* The guided tour, opened only by its command */
 
 // What was so before the tour does not count.
@@ -818,7 +833,12 @@ createReporting({
   },
 });
 
-createSchematic({ $, body, circuit: () => draw.circuit() ?? (session.drawn() && { ...session.drawn(), name: now.project?.name }) });
+createSchematic({
+  $, body,
+  circuit: () => draw.circuit() ?? (now.describe.pcb ? { name: now.project?.name, pcb: now.describe.pcb } : session.drawn() && { ...session.drawn(), name: now.project?.name }),
+  selected: () => (draw.active() ? '' : sought),
+  select: id => { if (!draw.active()) find(id); },
+});
 
 /* The Python program */
 function python() {

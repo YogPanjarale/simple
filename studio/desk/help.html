@@ -13,7 +13,7 @@
 <main>
   <h2 class="first">Manual</h2>
   <p>SIMPLE executes compiled firmware on a simulated microcontroller and solves the circuit around it. Limit violations are reported while it runs. Everything is computed in the browser; no file is uploaded.</p>
-  <nav aria-label="Contents"><a href="#tour">Guided tour</a> <a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#boards">Several boards</a> <a href="#nomcu">No microcontroller</a> <a href="#spice">SPICE models</a> <a href="#code">Circuit code</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
+  <nav aria-label="Contents"><a href="#tour">Guided tour</a> <a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#boards">Several boards</a> <a href="#nomcu">No microcontroller</a> <a href="#spice">SPICE models</a> <a href="#code">Circuit code</a> <a href="#schematic">Schematic</a> <a href="#export">Export</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
 
   <h2 id="tour">Guided tour</h2>
   <p>Help, <b class="ui">Guided tour</b>, or the button on the start page. Seven steps: run a simulation, operate a part, open Waveforms, probe a net, open Violations, edit a circuit and export the project. A step is ticked when you have done it. Close the tour at any time; it never opens by itself.</p>
@@ -123,7 +123,11 @@ wires
   led1.C - esp.GND.1 black</pre>
 
   <h2 id="schematic">Schematic</h2>
-  <p>View, <b class="ui">Schematic</b> draws the circuit with symbols. It is made from the circuit and cannot be edited. Click a line, or choose it in the list, to see what is connected. A net drawn in several places has its name at each. ✕ is a pin without a wire. <b class="ui">Export SVG</b> saves it on white. KiCad boards have none; use the schematic in KiCad.</p>
+  <p>View, <b class="ui">Schematic</b> draws the circuit with symbols. It is made from the circuit and cannot be edited. Click a line, or choose it in the list, to see what is connected. Click a symbol, or enter its reference in the search field of the schematic, to list the nets on its pins; the same instance is marked on the canvas. A net drawn in several places has its name at each. ✕ is a pin without a wire. <kbd>Ctrl</kbd> and the wheel zoom. <b class="ui">Export SVG</b> saves it on white.</p>
+  <p>For a KiCad board the schematic is made from the footprints, pads and net names of the <code>.kicad_pcb</code>: symbols by reference, value and pin names. On a large board nets are shown by name instead of lines. A <code>.kicad_sch</code> beside the board is not read.</p>
+
+  <h2 id="export">Export</h2>
+  <p>File, <b class="ui">Export KiCad schematic...</b> writes a <code>.kicad_sch</code> (KiCad 8 or newer) of a drawn or Wokwi circuit: own symbols, reference, value, a footprint for resistors, LEDs, capacitors, 1N4148 and 1N400x diodes and DIP parts, and power symbols for supplies. Breadboards are left out; what they join stays one net. A controller board is one symbol with named pins. KiCad reports that the library <code>simple</code> is not configured; the symbols are in the file. Not available for KiCad projects.</p>
 
   <h2 id="viol">Violations</h2>
   <div class="scroll"><table>

@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 import { createWasmEngine } from '../wasm-engine.js';
 import { createHost } from '../host.js';
+import { boardModel } from '../desk/boardschema.js';
+import { layout } from '../desk/schematic.js';
+import { drawn } from './drawn.js';
 
 const studio = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const module = await WebAssembly.compile(fs.readFileSync(path.join(studio, 'studio.wasm')));
@@ -124,4 +127,17 @@ test('the new samples of a speaker come with their rate, each only once', async 
   engine.run(0.005);
   assert.equal(engine.sound('LS1').samples.length, 240);
   assert.equal(engine.sound('V1'), null);
+});
+
+test('the schematic of a KiCad board has exactly the connections of its pads, and is laid out quickly', async () => {
+  for (const name of ['console/console.kicad_pcb', 'musickit/music-kit.kicad_pcb']) {
+    const engine = createWasmEngine(module);
+    const described = await engine.open({ id: 'own', files: [{ name: path.basename(name), bytes: fs.readFileSync(path.join(studio, '../engine/crates/board/fixtures', name)) }], rom: null });
+    const { pcb } = described.describe ?? described;
+    const from = performance.now(), model = boardModel(pcb), plan = layout(model), took = performance.now() - from;
+    assert.ok(took < 1000, `${name}: ${took} ms`);
+    drawn(plan);
+    assert.equal(plan.items.filter(({ kind }) => kind === 'two' || kind === 'block').length + model.skipped.length, pcb.parts.length);
+    console.log(`${name}: ${model.parts.length} instances, ${model.nets.length} nets, ${took.toFixed(1)} ms, sheet ${Math.round(plan.box.w)} x ${Math.round(plan.box.h)}, ${model.parts.map(part => `${part.id}:${part.two?.symbol ?? part.three ?? 'box'}`).join(' ')}`);
+  }
 });
