@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use studio::{Engine, Project};
 
 fn open(board: &str, settings: Option<Value>) -> Result<Engine, String> {
-    let fixtures = root().join("../engine/crates/board/fixtures");
+    let fixtures = root().join("projects");
     let mut files = vec![
         (
             "my/board.kicad_pcb".to_string(),
@@ -94,7 +94,7 @@ fn two_boards_are_a_question_and_a_broken_one_names_its_line() {
 #[test]
 fn a_run_through_is_played() {
     let open = |script: Value| {
-        let fixtures = root().join("../engine/crates/board/fixtures/console");
+        let fixtures = root().join("projects/console");
         let board = std::fs::read(fixtures.join("console-fixed.kicad_pcb")).unwrap();
         Engine::open(Project {
             id: "own".into(),

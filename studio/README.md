@@ -52,6 +52,11 @@ examples by subject, and **Search catalog** for the supported parts. That list i
 `desk/known.json`; `node test/known.js` writes it from the engine's rules. If a file
 is missing, a list says what was found and how to get the rest.
 
+The group **Full projects** holds the car, a handheld console, a touch music kit and a 3D printer
+mainboard. Programs under the LGPL or GPL are not included: open the example and give the file that
+**Missing files** names, for example `pong.bin`, with **Add files**. **Variants** under an example
+open it with a typical failure.
+
 File > **Export project...** writes everything into one `NAME.project.json`: circuit, program,
 test script and changed values (`desk/bundle.js`). It opens like any other file. Text stays
 readable in it, other bytes are base64. The boot ROM of the RP2040 is never written.
@@ -155,7 +160,7 @@ If one chip can run programs, it gets the program. For anything else add a
 A `test.json` in the folder is a run-through: steps like "press SW1" and "the
 display shows something within 1 s". The page lists them, plays them on a fresh
 board and marks each one. How to write one is explained at the top of
-`engine/crates/board/src/script.rs`; `fixtures/musickit` there has an example.
+`engine/crates/board/src/script.rs`; `projects/musickit/test.json` is an example.
 
 When a run-through has ended, a folded line below it says which parts it leaves
 unchecked. A part is checked when a `state`, `serial` or `screen` expectation

@@ -1,0 +1,17 @@
+{
+  "name": "Marlin starts, finds home and prints from the SD card",
+  "steps": [
+    { "expect": {
+      "within": "10s",
+      "volts": { "3V3": [3.2, 3.4], "24V": [23, 24.1] },
+      "state": { "M5": { "on": true } },
+      "serial": { "U0": "prompt_end" } } },
+    { "do": { "part": "U0", "do": "send", "text": "G28\n" } },
+    { "expect": { "within": "30s", "serial": { "U0": "Count X:" } } },
+    { "do": { "part": "U0", "do": "send", "text": "M23 MOVES.GCO\nM24\n" } },
+    { "expect": {
+      "within": "20s",
+      "serial": { "U0": "Done printing file" },
+      "state": { "M1": { "mm": [6.2, 6.8], "lost": [0, 0] }, "M2": { "mm": [5.2, 5.8], "lost": [0, 0] } } } }
+  ]
+}

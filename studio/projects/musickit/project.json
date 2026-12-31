@@ -8,5 +8,6 @@
     "J5": { "kind": "touchpads" },
     "LED1": { "kind": "WS2812-Strip-7" },
     "U3": { "pullup": 4700 }
-  }
+  },
+  "start": [{ "part": "SW1", "do": "set", "value": 12 }]
 }

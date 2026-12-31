@@ -78,7 +78,7 @@ test('a changed value leaves everything else in the files alone', () => {
 });
 
 test('a KiCad board runs with a value from the page, and its file stays as it was', async () => {
-  const bytes = fs.readFileSync(new URL('../../engine/crates/board/fixtures/console/console.kicad_pcb', import.meta.url)), files = [{ name: 'console.kicad_pcb', bytes }];
+  const bytes = fs.readFileSync(new URL('../projects/console/console.kicad_pcb', import.meta.url)), files = [{ name: 'console.kicad_pcb', bytes }];
   const open = given => createWasmEngine(module).open({ id: 'own', files: given, rom: null });
   const before = await open(files), part = before.parts.find(({ kind }) => kind === 'resistor');
   assert.notEqual(part.value, '1234');

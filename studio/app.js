@@ -535,7 +535,8 @@ function show({ snapshot, screens, sounds, pace }) {
   $('t-speed').textContent = times.speed;
 }
 
-for (const project of PROJECTS) {
+// An example that waits for a program cannot be completed on this page.
+for (const project of PROJECTS.filter(each => !each.needsProgram)) {
   const button = make('button', '', make('li', '', $('projects')));
   button.type = 'button';
   button.dataset.id = project.id;

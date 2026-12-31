@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { pickBoard } from '../wokwi.js';
 import { coverageText, playText, stepStates, stepText } from '../steps.js';
 
-const fixtures = new URL('../../engine/crates/board/fixtures/', import.meta.url);
+const fixtures = new URL('../projects/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, fixtures), 'utf8'));
 
 test('steps are put into words', () => {
@@ -15,7 +15,7 @@ test('steps are put into words', () => {
   assert.equal(stepText({ expect: { within: '1s', volts: { VCC: [3.2, 3.4] }, screen: { M1: { lit: [0.01, 0.5] } } } }), 'Check within 1s: VCC is at 3.2 to 3.4 V; M1 display 1 to 50 % lit');
   assert.equal(stepText({ expect: { findings: 'none', state: { D1: { on: true } } } }), 'Check: no violations; D1 on is true');
   assert.equal(stepText({ expect: { state: { lcd: { lines: ['', '300 g'] } } } }), 'Check: lcd lines is "", "300 g"');
-  for (const name of ['musickit/test.json', 'console/test.json']) {
+  for (const name of ['musickit/test.json', 'musickit/test-designed.json', 'console/test.json', 'console/test-designed.json']) {
     for (const step of read(name).steps) assert.doesNotMatch(stepText(step), /undefined|NaN|\[object/);
   }
 });

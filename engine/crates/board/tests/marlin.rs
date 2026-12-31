@@ -7,53 +7,11 @@
 use board::{Design, Session, Sidecar};
 use serde_json::{Value, json};
 use silicon::elf;
-use std::collections::BTreeMap;
 
-const PRINTER: &str = "V0 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND
-V1 24V Symbol=Simulation_SPICE:VDC: 1=24V 2=GND
-V2 4.5V Symbol=Simulation_SPICE:VDC: 1=LCD 2=GND
-C90 10uF: 3V3 GND
-C1 470uF: 24V GND
-U0 RP2040: IOVDD=3V3 VREGIN=3V3 GND=GND GPIO0=XMIN GPIO1=YMIN GPIO2=ZMIN GPIO3=XSTEP GPIO6=XDIR GPIO7=EN GPIO8=YSTEP GPIO9=YDIR GPIO10=ZSTEP GPIO11=ZDIR GPIO12=ESTEP GPIO13=EDIR GPIO4=TX GPIO5=UART GPIO14=HOT GPIO15=BED GPIO28=FAN GPIO26=T0 GPIO27=T1 GPIO16=MISO GPIO17=SDCS GPIO18=SCK GPIO19=MOSI GPIO20=ENA GPIO21=ENB GPIO22=ENC GPIO23=LCS GPIO24=LDAT GPIO25=LCLK GPIO29=BEEP
-R1 1k: TX UART
-U1 TMC2209: VM=24V GND=GND VIO=3V3 EN=EN STEP=XSTEP DIR=XDIR MS1=GND MS2=GND PDN_UART=UART OA1=XA1 OA2=XA2 OB1=XB1 OB2=XB2
-U2 TMC2209: VM=24V GND=GND VIO=3V3 EN=EN STEP=YSTEP DIR=YDIR MS1=3V3 MS2=GND PDN_UART=UART OA1=YA1 OA2=YA2 OB1=YB1 OB2=YB2
-U3 TMC2209: VM=24V GND=GND VIO=3V3 EN=EN STEP=ZSTEP DIR=ZDIR MS1=GND MS2=3V3 PDN_UART=UART OA1=ZA1 OA2=ZA2 OB1=ZB1 OB2=ZB2
-U4 TMC2209: VM=24V GND=GND VIO=3V3 EN=EN STEP=ESTEP DIR=EDIR MS1=3V3 MS2=3V3 PDN_UART=UART OA1=EA1 OA2=EA2 OB1=EB1 OB2=EB2
-M1 17HS4401: 1=XA1 2=XA2 3=XB1 4=XB2
-M2 17HS4401: 1=YA1 2=YA2 3=YB1 4=YB2
-M3 17HS4401: 1=ZA1 2=ZA2 3=ZB1 4=ZB2
-M4 17HS4401: 1=EA1 2=EA2 3=EB1 4=EB2
-SW1 SW_Push Symbol=Switch:SW_Push: 1=XMIN 2=GND
-SW2 SW_Push Symbol=Switch:SW_Push: 1=YMIN 2=GND
-SW3 SW_Push Symbol=Switch:SW_Push: 1=ZMIN 2=GND
-R2 10k: 3V3 XMIN
-R3 10k: 3V3 YMIN
-R4 10k: 3V3 ZMIN
-R9 14.4 Symbol=Device:Heater: 1=24V 2=HOTD
-Q1 AO3400A: G=HOT S=GND D=HOTD
-R5 100k: HOT GND
-TH1 100k Symbol=Device:Thermistor_NTC: 1=T0 2=GND
-R6 4.7k: 3V3 T0
-R10 4.8 Symbol=Device:Heater: 1=24V 2=BEDD
-Q2 IRLZ44N: G=BED S=GND D=BEDD
-R7 100k: BED GND
-TH2 100k Symbol=Device:Thermistor_NTC: 1=T1 2=GND
-R8 4.7k: 3V3 T1
-J1 Micro_SD_Card Symbol=Connector:Micro_SD_Card: VDD=3V3 VSS=GND CLK=SCK CMD=MOSI DAT0=MISO DAT3/CD=SDCS
-R11 10k: 3V3 SDCS
-ENC1 EC11 Symbol=Device:RotaryEncoder_Switch: A=ENA B=ENB C=GND S1=ENC S2=GND
-M5 ST7920: VCC=LCD GND=GND CS=LCS SID=LDAT SCLK=LCLK PSB=GND
-LS1 PKMCS0909E4000: +=BEEP -=GND
-M6 Fan: 1=24V 2=FAND
-Q3 AO3400A: G=FAN S=GND D=FAND
-R12 100k: FAN GND
-";
+/// The netlist and the settings of the printer are those of the example on the page.
+const PRINTER: &str = include_str!("../../../../studio/projects/printer/board.txt");
 
-const SETTINGS: &str = "M1.stop=SW1 M1.travel=200 M1.at=30 M1.load=0.03 \
-M2.stop=SW2 M2.travel=200 M2.at=20 M2.load=0.03 \
-M3.stop=SW3 M3.travel=180 M3.at=8 M3.mm=8 M3.load=0.05 M4.load=0.05 \
-R9.warms=TH1 R10.w=120 R10.heat=300 R10.loss=1.2 R10.lag=5 R10.max=150 R10.warms=TH2";
+const SETTINGS: &str = include_str!("../../../../studio/projects/printer/project.json");
 
 struct Printer {
     session: Session,
@@ -69,13 +27,8 @@ impl Printer {
             eprintln!("skipped: needs Marlin's firmware.bin in the variable MARLIN, and the RP2040 boot ROM");
             return None;
         };
-        let mut side = Sidecar::default();
-        for word in SETTINGS.split_whitespace() {
-            let (part, setting) = word.split_once('.').unwrap();
-            let (key, value) = setting.split_once('=').unwrap();
-            let settings: &mut BTreeMap<_, _> = side.parts.entry(part.into()).or_default();
-            settings.insert(key.into(), value.into());
-        }
+        let settings: Value = serde_json::from_str(SETTINGS).unwrap();
+        let mut side = Sidecar::parse(&settings).unwrap();
         // Waits for the test's command.
         side.faults = vec![json!({ "id": "stuck", "kind": "short", "pins": ["Q1.D", "Q1.S"] })];
         let mut session = Session::new(Design::from_text(PRINTER).unwrap(), &side, &board::chips::registry).unwrap();
@@ -285,4 +238,95 @@ fn a_broken_transistor_heats_on() {
             assert!(!all.contains("halted") && (held - 255.0).abs() < 8.0, "{held} {all}");
         }
     }
+}
+
+/// The example on the page from its own files, with these settings and faults added.
+fn example(parts: Value, faults: Value) -> Option<Printer> {
+    let firmware = std::env::var("MARLIN").ok().and_then(|path| std::fs::read(path).ok())?;
+    let mut settings: Value = serde_json::from_str(SETTINGS).unwrap();
+    for (part, changes) in parts.as_object().unwrap() {
+        for (key, value) in changes.as_object().unwrap() {
+            settings["parts"][part][key] = value.clone();
+        }
+    }
+    settings["faults"] = faults;
+    let files = [
+        ("board.txt".to_string(), PRINTER.as_bytes().to_vec()),
+        ("project.json".to_string(), settings.to_string().into_bytes()),
+    ];
+    let mut session = Session::open(&files, &board::chips::registry).unwrap();
+    session.board.load("U0", &elf::raw(&firmware, 0x1000_0000)).unwrap();
+    for command in settings["start"].as_array().unwrap() {
+        session.command(command).unwrap();
+    }
+    Some(Printer { session, read: 0 })
+}
+
+fn example_script() -> Value {
+    serde_json::from_str(include_str!("../../../../studio/projects/printer/test.json")).unwrap()
+}
+
+#[test]
+fn the_example_script_passes() {
+    let Some(mut printer) = example(json!({}), json!([])) else {
+        return;
+    };
+    let start = std::time::Instant::now();
+    let result = board::script::run(&mut printer.session, &example_script()).unwrap();
+    println!("{:.1} s took {:.1} s", printer.seconds(), start.elapsed().as_secs_f64());
+    for finding in &printer.session.board.findings {
+        println!("{:?} {} {}", finding.severity, finding.code, finding.message);
+    }
+    assert_eq!(result["passed"], true, "{result:#}");
+}
+
+#[test]
+fn the_example_with_a_stuck_heater() {
+    let faults = json!([{ "kind": "short", "pins": ["Q1.D", "Q1.S"] }]);
+    let Some(mut printer) = example(json!({}), faults) else {
+        return;
+    };
+    printer.act("R9", "temp", json!(255.0));
+    while !printer.found("heater-too-hot") {
+        assert!(printer.seconds() < 90.0, "{}", printer.state("R9"));
+        printer.run(0.5);
+    }
+    println!(
+        "heater-too-hot after {:.1} s: {:?}",
+        printer.seconds(),
+        printer.text().lines().last()
+    );
+}
+
+#[test]
+fn the_example_with_lost_steps() {
+    let Some(mut printer) = example(json!({ "M1": { "load": 0.4 } }), json!([])) else {
+        return;
+    };
+    let result = board::script::run(&mut printer.session, &example_script()).unwrap();
+    println!("{:.1} s {result:#}", printer.seconds());
+    assert!(printer.found("steps-lost") && result["passed"] == false);
+}
+
+/// Marlin reads another temperature than the cold block has.
+#[test]
+fn the_example_with_another_thermistor() {
+    let Some(mut printer) = example(json!({ "TH1": { "value": 10000 } }), json!([])) else {
+        return;
+    };
+    printer.until("prompt_end", 10.0);
+    printer.say("M105");
+    let all = printer.until(" /0.00", 5.0);
+    let read: f64 = all
+        .split("T:")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let real = printer.number("R9", "temp");
+    println!("Marlin reads {read}, the block has {real:.1}");
+    assert!(read - real > 30.0, "{read} {real}");
 }

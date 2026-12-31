@@ -1,0 +1,14 @@
+{
+  "name": "Pong runs and the knob turns",
+  "steps": [
+    { "press": "SW9" },
+    { "expect": {
+      "within": "1s",
+      "volts": { "VBAT": [3.9, 4.1], "+3V3": [3.2, 3.4] },
+      "state": { "M1": { "on": true } },
+      "screen": { "M1": { "lit": [0.01, 0.5] } } } },
+    { "do": { "part": "EN1", "do": "turn", "value": 6 } },
+    { "wait": "300ms" },
+    { "expect": { "state": { "EN1": { "at": 6 } }, "findings": "none" } }
+  ]
+}

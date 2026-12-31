@@ -26,6 +26,7 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
             pass: 0,
             open: 0,
             quiescent: 0,
+            near: 0,
             dropout: (0.0, 0.0),
             on: false,
             state: State::Off,
@@ -98,6 +99,8 @@ struct Regulator {
     /// Looks in a row at the current limit, and with too little load.
     over: u32,
     light: u32,
+    /// The next close look at a falling input.
+    near: Ps,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -111,6 +114,9 @@ enum State {
     /// The output is above its voltage or above the input: nothing flows back.
     Blocked,
 }
+
+/// Volts above the dropout from which on a falling input is watched closely. Own choice.
+const NEAR: f64 = 0.5;
 
 impl Regulator {
     fn wanted(&self) -> f64 {
@@ -204,12 +210,13 @@ impl Regulator {
 
     /// The state for these voltages, and the resistance that gives its current.
     fn fitting(&self, wanted: f64, input: f64, output: f64) -> (State, f64) {
-        if !self.on {
+        // Below the fixed part of the dropout its transistor does not conduct.
+        let headroom = input - self.dropout.0;
+        if !self.on || headroom <= 0.0 {
             return (State::Off, f64::INFINITY);
         }
         let missing = wanted - output;
         let regulated = missing / self.output_ohms();
-        let headroom = input - self.dropout.0;
         let open = (headroom - output) / self.open_ohms();
         // Its own current tells whether something flows back.
         let blocks = match self.state {
@@ -235,6 +242,11 @@ impl Regulator {
         let input = context.volts(self.input) - ground;
         let output = context.volts(self.output) - ground;
         let (state, ohms) = self.fitting(context.volts(self.source) - ground, input, output);
+        // Nor when its falling input is about to cut it off.
+        if state == State::Dropout && input - self.dropout.0 < NEAR && self.near <= context.t {
+            self.near = context.t + SOON;
+            context.timer(AGAIN, SOON);
+        }
         if state == self.state && (ohms == self.ohms || (ohms / self.ohms - 1.0).abs() < 1e-3) {
             return;
         }

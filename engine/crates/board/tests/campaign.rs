@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 #[test]
 #[ignore = "takes long; needs CAMPAIGN, PROGRAM and REPORT"]
 fn every_likely_defect() {
-    let name = std::env::var("CAMPAIGN").expect("CAMPAIGN names a folder in fixtures");
+    let name = std::env::var("CAMPAIGN").expect("CAMPAIGN names a folder in studio/projects");
     let program = std::fs::read(std::env::var("PROGRAM").expect("PROGRAM is the board's program")).unwrap();
     let report = std::env::var("REPORT").expect("REPORT is the file to write");
     // Only the faults with this in their description.
@@ -18,9 +18,9 @@ fn every_likely_defect() {
     let workers = std::env::var("WORKERS").map_or(4, |text| text.parse().unwrap());
     let image = silicon::elf::raw(&program, 0);
 
-    let folder = format!("{}/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    let folder = format!("{}/../../../studio/projects/{name}", env!("CARGO_MANIFEST_DIR"));
     let read = |file: &str| std::fs::read(format!("{folder}/{file}"));
-    let script: Value = serde_json::from_slice(&read("test.json").unwrap()).unwrap();
+    let script: Value = serde_json::from_slice(&read("test-designed.json").unwrap()).unwrap();
     let (board, chip) = match name.as_str() {
         "console" => ("console.kicad_pcb", "U1.MCU"),
         _ => ("music-kit.kicad_pcb", "U2.MCU"),

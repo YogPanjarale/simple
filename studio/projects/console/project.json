@@ -1,0 +1,6 @@
+{
+  "parts": {
+    "BT1": { "kind": "battery", "mah": 2000, "soc": 0.8 }
+  },
+  "start": [{ "part": "SW9", "do": "press" }]
+}

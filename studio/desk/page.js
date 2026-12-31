@@ -6,6 +6,7 @@ import { createMenuBar } from './menubar.js';
 import { drawBench } from '../bench.js';
 import { drawPcb } from '../pcb.js';
 import { PROJECTS } from '../projects.js';
+import { programCard } from '../variants.js';
 import { addSlider, controlsOf } from '../sliders.js';
 import { createSound, tones } from '../sound.js';
 import { coverageText, playText, stepStates, stepText } from '../steps.js';
@@ -530,12 +531,13 @@ function changed() {
   $('export-sch').disabled = !draw?.active() && !now.diagram && !now.circuit;
   // Perhaps it was the wrong file: another one can be chosen.
   $('rom').hidden = !project?.needsRom || (now.rom !== null && !now.fatal);
-  const own = project?.id === 'own' && now.problem && !now.fatal && !now.open;
-  needs(own ? checklist(now.given, { needsRom: project.needsRom, rom: now.rom !== null, python: now.python }) : []);
+  const own = (project?.id === 'own' || Boolean(project?.needsProgram)) && now.problem && !now.fatal && !now.open;
+  const found = { needsRom: project?.needsRom, rom: now.rom !== null, python: now.python };
+  needs(!own ? [] : project.needsProgram ? programCard(project, now.given, found) : checklist(now.given, found));
   if (own) $('rom').hidden = true;
   $('trouble').hidden = !now.problem || !$('rom').hidden || !$('needs').hidden;
   $('trouble').textContent = now.fatal && now.view.t ? `Simulation aborted: ${now.problem.replace(/\.?$/, '.')} Reset to retry.` : now.problem;
-  for (const button of $('projects').querySelectorAll('button')) button.setAttribute('aria-current', button.dataset.id === project?.id);
+  for (const button of $('projects').querySelectorAll('button')) button.setAttribute('aria-current', (button.dataset.id ?? button.dataset.variant) === project?.id);
   words();
 }
 

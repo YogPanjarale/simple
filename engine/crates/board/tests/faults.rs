@@ -284,7 +284,7 @@ fn campaigns_do_not_depend_on_workers() {
 /// the whole console comes to rest.
 #[test]
 fn a_part_without_its_ground_stays_off() {
-    let copper = include_bytes!("../fixtures/console/console.kicad_pcb").to_vec();
+    let copper = include_bytes!("../../../../studio/projects/console/console.kicad_pcb").to_vec();
     for (part, pin) in [("D9", "3"), ("M1", "1")] {
         let settings = json!({
             "board": "console.kicad_pcb",

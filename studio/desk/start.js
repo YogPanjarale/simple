@@ -1,6 +1,7 @@
 // The start menu: own files, the last projects, the search for a part, examples with their pictures.
 import { drawBench } from '../bench.js';
 import { GROUPS, PROJECTS } from '../projects.js';
+import { exampleBy, withVariant } from '../variants.js';
 import { readDiagram } from '../wokwi.js';
 import { freeName, isDrawn, lookUp, withRecent } from './arrive.js';
 import { keepRecent, keptRecent } from './files.js';
@@ -20,7 +21,7 @@ export function createStart({ $, make, session, body, before }) {
     button.setAttribute('aria-expanded', 'true');
     for (const element of behind) element.inert = true;
     $('library-shut').hidden = !now.project;
-    for (const item of panel.querySelectorAll('[data-id]')) item.setAttribute('aria-current', item.dataset.id === now.project?.id);
+    for (const item of panel.querySelectorAll('[data-id], [data-variant]')) item.setAttribute('aria-current', (item.dataset.id ?? item.dataset.variant) === now.project?.id);
     list();
     pictures();
     $('h-library').focus();
@@ -59,7 +60,7 @@ export function createStart({ $, make, session, body, before }) {
     $('recent').replaceChildren();
     const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
     for (const old of recent) {
-      const example = PROJECTS.find(({ id }) => id === old.id);
+      const example = exampleBy(PROJECTS, old.id);
       if (example) row($('recent'), example.name, 'example', () => choose(example));
       else if (old.given) {
         const choice = row($('recent'), old.name, `${isDrawn(old) ? 'circuit' : 'imported'}, ${day.format(old.when)}`, () => choose(old));
@@ -108,7 +109,7 @@ export function createStart({ $, make, session, body, before }) {
     list.className = 'cards';
     list.setAttribute('aria-label', title);
     for (const project of PROJECTS.filter(each => each.group === group)) {
-      const choice = make('button', '', make('li', '', list));
+      const item = make('li', '', list), choice = make('button', '', item);
       choice.type = 'button';
       choice.dataset.id = project.id;
       const words = make('span', '', choice);
@@ -118,6 +119,22 @@ export function createStart({ $, make, session, body, before }) {
       make('small', project.chip, words);
       choice.addEventListener('click', () => choose(project));
       cards.set(project, choice);
+      if (project.variants) variants(project, item);
+    }
+  }
+  function variants(project, item) {
+    const bar = make('div', '', item);
+    bar.className = 'variants';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', `Variants of ${project.name}`);
+    make('small', 'Variants', bar);
+    for (const variant of project.variants) {
+      const button = make('button', variant.name, bar);
+      button.type = 'button';
+      button.className = 'b';
+      button.title = variant.what;
+      button.dataset.variant = `${project.id}:${variant.id}`;
+      button.addEventListener('click', () => choose(withVariant(project, variant)));
     }
   }
   // Drawn from the examples themselves, the first time the menu opens.

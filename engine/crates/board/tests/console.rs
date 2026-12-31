@@ -15,7 +15,7 @@ use shared::Shared;
 use silicon::chip::Chip;
 use silicon::debug::Debug;
 
-const BOARDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/console");
+const BOARDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../studio/projects/console");
 
 fn programs() -> Option<String> {
     let folder = std::env::var("CONSOLE").ok().filter(|folder| !folder.is_empty());
@@ -138,7 +138,7 @@ fn the_script_plays_pong() {
     let (mut session, _) = empty_console("console", 0.8);
     act(&mut session, "SW9", "release", Value::Null);
     load(&mut session, &folder, "pong");
-    let script = serde_json::from_str(include_str!("../fixtures/console/test.json")).unwrap();
+    let script = serde_json::from_str(include_str!("../../../../studio/projects/console/test-designed.json")).unwrap();
     let result = board::script::run(&mut session, &script).unwrap();
     assert_eq!(result["passed"], true, "{result:#}");
 }
@@ -332,4 +332,16 @@ fn memory_is_the_same_game_every_time() {
     );
     let new = games("fixed/memory_fixed");
     assert!(new[0] != new[1] || new[1] != new[2], "{new:?}");
+}
+
+/// The run-through of the example on the page, which has the corrected board.
+#[test]
+fn the_example_script_passes() {
+    let Some(folder) = programs() else { return };
+    let (mut session, _) = empty_console("console-fixed", 0.8);
+    act(&mut session, "SW9", "release", Value::Null);
+    load(&mut session, &folder, "pong");
+    let script = serde_json::from_str(include_str!("../../../../studio/projects/console/test.json")).unwrap();
+    let result = board::script::run(&mut session, &script).unwrap();
+    assert_eq!(result["passed"], true, "{result:#}");
 }

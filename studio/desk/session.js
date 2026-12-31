@@ -6,6 +6,7 @@ import { pythonFiles, withMain, withPython } from './python.js';
 import { withKnown, withType } from './missing.js';
 import { withBoardValue, withDiagramValue } from './findings.js';
 import { missing } from '../projects.js';
+import { lacksProgram, variantFiles, withProgram } from '../variants.js';
 import { supplyOf, withSupply } from '../pcb.js';
 import { applySnapshot, createView } from '../view.js';
 import { boardsOf, cardFiles, clockStarts, needsRom, pickBoard, pickFiles, programStem, programs as programsOf, scriptFiles } from '../wokwi.js';
@@ -101,7 +102,14 @@ export function createSession(worker, on, fetchFile = load) {
       let files = project.given ?? await Promise.all(project.files.map(fetchFile));
       // Another project may have been chosen while the files were on their way.
       if (now.project !== project) return;
+      // Files that were given have the changes of a variant in them already.
+      if (!project.given) files = variantFiles(project, files);
       whole = files;
+      // The example stays open and waits for the program, which the person adds.
+      if (lacksProgram(project, files)) {
+        now.given = files;
+        return stop(`Missing file: ${project.needsProgram.name}`);
+      }
       if (project.wokwi) {
         const own = asDiagram(files);
         files = withPython(own.files, now.python, project.needsRom);
@@ -135,6 +143,12 @@ export function createSession(worker, on, fetchFile = load) {
   /** Opens what was chosen or dropped; files given before stay unless a new circuit came, or these are `all`. */
   function takeFiles(files, all = false) {
     if (!files.length) return;
+    // A program for an example that names one goes into the example.
+    const waiting = !all && now.project?.needsProgram && whole.length ? withProgram(whole, files, now.project.needsProgram.name) : null;
+    if (waiting) {
+      now.given = waiting;
+      return choose({ ...now.project, given: waiting });
+    }
     let project = null;
     try { project = unbundle(files); } catch (error) {
       now.project = { id: 'own', name: 'Import', given: [] };
