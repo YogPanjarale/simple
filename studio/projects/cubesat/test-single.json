@@ -1,0 +1,9 @@
+{
+  "name": "one bit of the only copy flips: the beacon moves to 864.004 MHz, unnoticed",
+  "steps": [
+    { "expect": { "within": "1s", "serial": { "J4": "beacon: start 1" }, "state": { "U7": { "hz": [868090000, 868110000] } } } },
+    { "do": { "part": "U6", "do": "flip", "value": { "address": 9, "bit": 4 } } },
+    { "wait": "4300ms" },
+    { "expect": { "state": { "U7": { "sent": [3, 3], "hz": [864000000, 864010000] }, "U6": { "flips": 1 } }, "findings": "none" } }
+  ]
+}

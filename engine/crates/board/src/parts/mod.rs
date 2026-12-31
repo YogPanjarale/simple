@@ -28,6 +28,7 @@ mod encoder;
 mod expander;
 mod fan;
 mod fat;
+mod fram;
 mod hbridge;
 mod hc165;
 mod heat;
@@ -41,7 +42,9 @@ mod infrared;
 mod inmp441;
 mod keypad;
 mod lcd;
+mod lis3mdl;
 mod logic;
+mod max6373;
 mod max7219;
 mod mcp2515;
 mod mcp3x0x;
@@ -56,6 +59,7 @@ mod pca9685;
 mod pcd8544;
 mod pcm5102;
 mod power;
+mod radio;
 mod rail;
 mod rgb;
 mod rtc;
@@ -63,6 +67,7 @@ mod sd;
 mod sensor;
 mod servo;
 mod shunt;
+mod solar;
 mod sonar;
 pub mod sound;
 mod spi;
@@ -325,11 +330,19 @@ pub enum Made {
     Device(Box<dyn Device>),
     Chip(String),
     Open,
+    /// The part is known, but the project does not give what its model needs.
+    Missing(&'static str, String),
 }
 
 pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
     if spec.kind == "open" {
         return Ok(Made::Open);
+    }
+    if spec.kind == "solar" {
+        return Ok(match solar::make(spec, part) {
+            Ok(device) => Made::Device(device),
+            Err(why) => Made::Missing("solar-ratings", why),
+        });
     }
     if spec.kind == "mcu" {
         return Ok(Made::Chip(spec.text("chip", &part.value).into()));
@@ -411,6 +424,10 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| tlc5947::make(spec, part))
         .or_else(|| cable::make(spec, part))
         .or_else(|| car::make(spec, part))
+        .or_else(|| lis3mdl::make(spec, part))
+        .or_else(|| fram::make(spec, part))
+        .or_else(|| radio::make(spec, part))
+        .or_else(|| max6373::make(spec, part))
         .ok_or_else(|| format!("no model called {:?}", spec.kind))?
         .map(Made::Device)
 }

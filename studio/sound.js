@@ -1,8 +1,9 @@
 // Buzzers and speakers in the ears. A speaker plays the samples that the board
 // has worked out, as long as the board keeps up with real time. A slower board
-// would give them with holes in them, or lower and stretched; then, as for a
-// buzzer always, one tone is heard with the pitch and the strength of the
-// moment. The pitch is that of the simulated time, so it stays right.
+// would give them with holes in them, or lower and stretched; then they are
+// collected, from the first sound to the next silence, and each piece is played
+// at its true speed when it is complete. A buzzer is one tone with the pitch and
+// the strength of the moment.
 
 /** The tones of this moment: pitch in hertz, strength from 0 to 1, and the shape of the wave. */
 export function tones(parts) {
@@ -27,12 +28,52 @@ const LEAD = 0.1, MOST = 0.3, EDGE = 0.003;
 // keep up for HOLD seconds, so that the two do not take turns.
 const GOOD = 0.97, BAD = 0.9, GAPS = 2, WITHIN = 6, HOLD = 3;
 
+// A piece from a slow board: sound pressure (Pa) that counts as sound, seconds of
+// silence that end it, its longest length, and what is kept from before it.
+const HEARD = 0.002, REST = 0.15, LONGEST = 5, BEFORE = 0.01;
+
+/** Collects the samples of a slow board: `add` answers a complete piece or null, `end` what there is. */
+export function createPieces() {
+  let parts = [], length = 0, still = 0, open = false;
+  const end = () => {
+    if (!open) return null;
+    const whole = new Float32Array(length);
+    let at = 0;
+    for (const part of parts) { whole.set(part, at); at += part.length; }
+    parts = [];
+    length = still = 0;
+    open = false;
+    return whole;
+  };
+  return {
+    end,
+    add({ rate, samples }) {
+      const heard = i => Math.abs(samples[i]) >= HEARD;
+      if (!open) {
+        let first = 0;
+        while (first < samples.length && !heard(first)) first++;
+        if (first === samples.length) return null;
+        open = true;
+        samples = samples.slice(Math.max(0, first - Math.round(BEFORE * rate)));
+      }
+      let quiet = 0;
+      while (quiet < samples.length && !heard(samples.length - 1 - quiet)) quiet++;
+      parts.push(samples);
+      length += samples.length;
+      still = quiet === samples.length ? still + quiet : quiet;
+      return still >= REST * rate || length >= LONGEST * rate ? end() : null;
+    },
+  };
+}
+
 /** `makeContext()` gives an AudioContext; browsers allow that only after a click. */
 export function createSound(makeContext) {
   let context = null, muted = false;
   const voices = new Map();
   /** For each speaker that plays samples: what is waiting to be heard. */
   const lines = new Map();
+  /** For each speaker of a slow board: its piece in the making, and until when the last ones play. */
+  const late = new Map();
   let real = false, fallen = false, goodSince = null, gaps = [];
 
   function judge(factor) {
@@ -98,6 +139,40 @@ export function createSound(makeContext) {
     line.next += samples.length;
   }
 
+  /** Plays a complete piece behind the ones before it. */
+  function playPiece(slot, rate, samples) {
+    if (!samples?.length) return;
+    const buffer = context.createBuffer(1, samples.length, rate), data = buffer.getChannelData(0);
+    const edge = Math.min(EDGE * rate, samples.length / 2);
+    for (let i = 0; i < samples.length; i++) {
+      const fade = Math.min(1, i / edge, (samples.length - 1 - i) / edge);
+      data[i] = Math.max(-LOUDEST, Math.min(LOUDEST, samples[i] * PER_PASCAL)) * fade;
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.onended = () => slot.sources.delete(source);
+    slot.sources.add(source);
+    const start = Math.max(context.currentTime + EDGE, slot.until);
+    source.start(start);
+    slot.until = start + samples.length / rate;
+  }
+
+  function collect(id, sound) {
+    let slot = late.get(id);
+    if (!slot) late.set(id, slot = { pieces: createPieces(), sources: new Set(), until: 0, rate: sound.rate });
+    slot.rate = sound.rate;
+    playPiece(slot, sound.rate, slot.pieces.add(sound));
+  }
+
+  /** Whether collected sound of this speaker is still to be heard. */
+  const behind = id => (late.get(id)?.until ?? 0) > context.currentTime;
+
+  function dropLate() {
+    for (const { sources } of late.values()) for (const source of sources) source.stop();
+    late.clear();
+  }
+
   /** Ends the samples of one speaker now, also those still waiting. */
   function cut(id) {
     const line = lines.get(id);
@@ -130,7 +205,7 @@ export function createSound(makeContext) {
     },
     mute(now) {
       muted = now;
-      if (muted) silence();
+      if (muted) { silence(); dropLate(); }
     },
     /** `sounds` are the new samples of each speaker, `factor` the speed against real time. */
     update(parts, sounds = {}, factor) {
@@ -138,12 +213,24 @@ export function createSound(makeContext) {
       judge(factor);
       for (const { id, hz, gain, wave } of tones(parts)) {
         let voice = voices.get(id);
-        if (real && sounds[id] && context.state === 'running') {
+        if (sounds[id] && context.state === 'running') {
           if (voice) set(voice, 0, 0);
-          play(id, sounds[id]);
+          if (real && !behind(id)) {
+            const slot = late.get(id);
+            // What was collected so far comes first; the live sound follows it.
+            if (slot) playPiece(slot, slot.rate, slot.pieces.end());
+            if (!behind(id)) { play(id, sounds[id]); continue; }
+          }
+          cut(id);
+          collect(id, sounds[id]);
           continue;
         }
         cut(id);
+        // A speaker without new samples is not a tone: its samples come in pieces.
+        if (wave !== 'square' && context.state === 'running') {
+          if (voice) set(voice, 0, 0);
+          continue;
+        }
         if (!voice) {
           if (!gain) continue;
           voice = { oscillator: context.createOscillator(), volume: context.createGain() };
@@ -157,15 +244,17 @@ export function createSound(makeContext) {
         set(voice, hz, gain);
       }
     },
-    /** The board stands still. */
+    /** The board stands still: what a slow one has said until now is still played. */
     quiet() {
       silence();
+      for (const slot of late.values()) if (context && !muted) playPiece(slot, slot.rate, slot.pieces.end());
     },
     /** Another board comes. */
     clear() {
       for (const { oscillator } of voices.values()) oscillator.stop();
       voices.clear();
       for (const id of lines.keys()) cut(id);
+      dropLate();
       real = fallen = false;
       goodSince = null;
       gaps = [];

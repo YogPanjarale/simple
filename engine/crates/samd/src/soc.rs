@@ -1,6 +1,7 @@
 //! Everything but the core: the address map, deadlines, interrupt lines, findings.
 
 use crate::adc::{Adc, Dac};
+use crate::bod::Bod;
 use crate::clocks::{Clocks, Rate};
 use crate::dma::Dma;
 use crate::eic::Eic;
@@ -27,6 +28,7 @@ const AUX_SIZE: u32 = 0x1_0000;
 
 /// Interrupt numbers, DS table 11-3.
 pub mod irq {
+    pub const SYSCTRL: usize = 1;
     pub const WDT: usize = 2;
     pub const RTC: usize = 3;
     pub const EIC: usize = 4;
@@ -58,6 +60,7 @@ pub mod due {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cause {
     Power = 0x01,
+    Brownout = 0x04,
     Pin = 0x10,
     Watchdog = 0x20,
     Software = 0x40,
@@ -107,6 +110,9 @@ pub struct Soc {
     pub reset: Option<Cause>,
     pub cause: Cause,
     pub volts: f64,
+    pub bod: Bod,
+    /// The brown-out detector asks for a reset: it lasts until the supply is above this.
+    pub brownout: Option<f64>,
     /// Kept for blocks that only remember what is written.
     pub kept: Vec<u32>,
     pub sleep: u32,
@@ -198,6 +204,8 @@ impl Soc {
             reset: None,
             cause: Cause::Power,
             volts: 3.3,
+            bod: Bod::default(),
+            brownout: None,
             kept: vec![],
             sleep: 0,
             selects: 0,
@@ -266,8 +274,12 @@ impl Soc {
         self.eic = Eic::default();
         self.events = Events::default();
         self.nvm = Nvm::default();
-        self.clocks_reset(cause == Cause::Power);
-        if cause == Cause::Power {
+        // A brown-out is a reset of the power supply, as far as the clocks see it: DS table 16-1.
+        let power = matches!(cause, Cause::Power | Cause::Brownout);
+        self.brownout = None;
+        self.bod_reset();
+        self.clocks_reset(power);
+        if power {
             self.rtc = Rtc::default();
         }
         self.port_reset();

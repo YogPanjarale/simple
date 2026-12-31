@@ -1,0 +1,18 @@
+{
+  "name": "two orbits: charge in sunlight, beacon every 2 s, eclipse survived",
+  "steps": [
+    { "expect": { "within": "1s", "serial": { "J4": "obc: start 1, cause power on" } } },
+    { "expect": { "within": "1s", "serial": { "J4": "beacon: start 1" }, "volts": { "+3V3": [3.25, 3.35] } } },
+    { "wait": "3s" },
+    { "expect": { "state": { "J1": { "eclipse": false }, "U2": { "phase": "charging" }, "J2": { "amps": [-0.182, -0.15] } } } },
+    { "wait": "6s" },
+    { "expect": { "state": { "J1": { "eclipse": true }, "U2": { "phase": "off" }, "J2": { "amps": [0, 0.03] } } } },
+    { "wait": "6s" },
+    { "expect": { "state": { "J1": { "eclipse": false }, "U2": { "phase": "charging" } } } },
+    { "wait": "8s" },
+    { "expect": {
+      "state": { "J1": { "eclipse": true }, "J2": { "soc": [0.69, 0.73] }, "U7": { "sent": [11, 13], "hz": [868090000, 868110000] } },
+      "volts": { "+3V3": [3.25, 3.35] },
+      "findings": "none" } }
+  ]
+}

@@ -326,6 +326,7 @@ impl Board {
         let mut devices = Vec::new();
         let mut chips = Vec::new();
         let mut placed = Vec::new();
+        let mut missing = Vec::new();
         let mut initial_timers = Vec::new();
         let mut device_inputs: Vec<HashSet<NodeId>> = Vec::new();
         let mut i2c_devices: Vec<(usize, I2cAddress)> = Vec::new();
@@ -426,6 +427,14 @@ impl Board {
                     status: Status::Open,
                     at: None,
                 }),
+                parts::Made::Missing(code, why) => {
+                    missing.push(Finding::new(0, Severity::Warning, code, why.clone()).of(&id));
+                    placed.push(Placed {
+                        spec: Some(spec),
+                        status: Status::Missing(why),
+                        at: None,
+                    });
+                }
                 parts::Made::Device(mut device) => {
                     let device_index = devices.len();
                     let element_start = elements.len();
@@ -759,7 +768,7 @@ impl Board {
             elements,
             ground,
             t: 0,
-            findings: Vec::new(),
+            findings: missing,
             console: Vec::new(),
             notes,
             plan: faults::plan(&faults),
@@ -1274,6 +1283,9 @@ impl Board {
                     let part = self.devices[device].part;
                     self.findings.push(finding.of(&self.design.parts[part].id));
                 }
+                Action::Tell { part, name, value } if part.starts_with('~') => {
+                    self.broadcast(device, &part, name, &value);
+                }
                 Action::Tell { part, name, value } => {
                     if let Err(error) = self.tell(&part, name, &value) {
                         let note = format!(
@@ -1288,6 +1300,27 @@ impl Board {
             }
         }
         self.spare = actions;
+    }
+
+    /// Hands a message to every other part that listens on a medium, such as radios on the air.
+    fn broadcast(&mut self, from: usize, medium: &str, name: &str, value: &Value) {
+        for device in 0..self.devices.len() {
+            let slot = &self.devices[device];
+            if device == from || slot.silent || slot.device.medium() != Some(medium) {
+                continue;
+            }
+            let mut actions = Vec::new();
+            let mut context = Context {
+                t: self.t,
+                volts: &self.volts,
+                amps: &self.amps,
+                actions: &mut actions,
+            };
+            // A listener takes what it can use: nothing to report back to the sender.
+            if self.devices[device].device.command(&mut context, name, value).is_ok() {
+                self.apply_device_actions(device, actions);
+            }
+        }
     }
 
     /// Hands a command to a part; the circuit is solved later.

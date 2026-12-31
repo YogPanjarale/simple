@@ -43,9 +43,17 @@ converter | MT3608* | type=boost v=0.6 vmax=28 uvlo=1.98 hys=0.1 max=24 ilim=4 e
 converter | TPS63020* | type=buckboost v=0.5 vmax=5.5 uvlo=1.8 hys=0.3 max=5.5 ilim=4 eff=0.9 iq=25u off=0.1u ss=1m en=1.2 enoff=0.4 | 1=VINA 2=GND 3=FB 4=VOUT 5=VOUT 6=L2 7=L2 8=L1 9=L1 10=VIN 11=VIN 12=EN 13=PS 14=PG 15=PGND | TPS63020 datasheet SLVS916
 converter | TPS63021* | type=buckboost v=3.3 vmax=5.5 uvlo=1.8 hys=0.3 max=5.5 ilim=4 eff=0.9 iq=25u off=0.1u ss=1m en=1.2 enoff=0.4 | 1=VINA 2=GND 3=FB 4=VOUT 5=VOUT 6=L2 7=L2 8=L1 9=L1 10=VIN 11=VIN 12=EN 13=PS 14=PG 15=PGND | TPS63020 datasheet SLVS916
 charger | TP4056* TC4056* | v=4.2 i=1 min=3.8 max=8 rth=60 | 1=TEMP 2=PROG 3=GND 4=VCC 5=BAT 6=STDBY 7=CHRG 8=CE 9=GND | TP4056 datasheet
+charger | CN3065* | v=4.2 i=1 min=4.4 uvlo=3.9 max=6 prog=2 gain=1800 floor=4.35 precharge=3.0 pre_hyst=100m recharge=4.1 sleep=40m wake=90m thermal=115 run_iq=650u off_iq=400u out=30 temp=0.46 temp_delay=150m | 1=TEMP 2=ISET 3=GND 4=VIN 5=BAT 6=DONE 7=CHRG 8=FB 9=GND | CN3065 Rev 1.0, pages 4 to 9
 protect | DW01* | ovp=4.3 ovr=4.1 uvp=2.4 uvr=3.0 oc=150m sc=1.35 max=10 | 1=OD 2=CS 3=OC 4=TD 5=VCC 6=GND | DW01A datasheet
 mos2 | FS8205*&f:*SOT* 8205*&f:*SOT* | rds=25m@4.5 vt=0.7 i=6 | 1=S1 2=D 3=S2 4=G2 5=D 6=G1 | FS8205A datasheet
 mos2 | FS8205* 8205* | rds=25m@4.5 vt=0.7 i=6 | 1=D 2=S1 3=S1 4=G1 5=G2 6=S2 7=S2 8=D | FS8205A datasheet
+# Satellite parts. A panel has no ratings of its own: the project gives Voc, Isc, Vmp and Imp.
+solar | s:Device:Solar_Cell* *SolarPanel*&!s:Connector* | | 1=+ 2=- | project-supplied panel Voc, Isc, Vmp and Imp; one-diode equation, no numerical defaults
+lis3mdl | *LIS3MDL* | | | ST DS9463 Rev 7, pages 4 to 7 and 18 to 25
+fram | *FM24CL64* | min=2.7 max=3.65 amps=100u | 1=A0 2=A1 3=A2 4=GND 5=SDA 6=SCL 7=WP 8=VCC | Cypress 001-84458 Rev *K, pages 3 to 12
+sx1276 | RFM95W* SX1276* | min=1.8 max=3.7 | | Semtech SX1276/77/78/79 Rev. 7, pages 14, 18-22, 27, 31, 36, 45-46, 84-87, 90-115
+max6373 | *MAX6373* | | 1=WDI 2=GND 3=NC 4=SET0 5=SET1 6=SET2 7=WDO 8=VCC | Maxim MAX6369-MAX6374 data sheet 19-1676 Rev 4 (6/10)
+max6374 | *MAX6374* | | 1=WDI 2=GND 3=NC 4=SET0 5=SET1 6=SET2 7=WDO 8=VCC | Maxim MAX6369-MAX6374 data sheet 19-1676 Rev 4 (6/10)
 # Before the battery, because a button can be called BT1.
 button | *Push_Button* f:*Push_Button* | | | datasheet of the switch
 battery | s:Device:Battery* f:Battery:* r:BT | | 1=+ 2=- | user

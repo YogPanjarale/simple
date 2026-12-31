@@ -1,0 +1,9 @@
+{
+  "name": "aged cell in eclipse: each beacon ends in a brown-out reset",
+  "steps": [
+    { "expect": { "within": "1s", "serial": { "J4": "obc: start 2, cause brown-out" }, "state": { "J1": { "eclipse": true } } } },
+    { "expect": { "within": "4s", "serial": { "J4": "obc: start 9, cause brown-out" } } },
+    { "wait": "4s" },
+    { "expect": { "state": { "J1": { "eclipse": false }, "U2": { "phase": "charging" }, "U7": { "sent": [10, 13] } }, "findings": ["no-headroom"] } }
+  ]
+}

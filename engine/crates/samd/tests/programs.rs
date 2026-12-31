@@ -223,3 +223,27 @@ fn usb() {
     let bad: Vec<_> = found.iter().filter(|f| f.severity != Severity::Note).collect();
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// BOD33 as delivered: the user row enables it with a reset at level 7, 1.77 V (DS table 10-4).
+#[test]
+fn brown_out_holds_the_chip_in_reset() {
+    let mut chip = Samd21::new();
+    // PM.RCAUSE, SYSCTRL.PCLKSR, BOD33.
+    let (cause, status, bod) = (0x4000_0438, 0x4000_080c, 0x4000_0834);
+    assert_eq!(chip.read(bod, 4), Some(7 << 16 | 1 << 3 | 1 << 1));
+    assert_eq!(chip.read(cause, 1), Some(1));
+    chip.set_supply(MS, 0, 1.70);
+    assert_eq!(chip.read(cause, 1), Some(4), "RCAUSE.BOD33");
+    assert_eq!(chip.wake(), Ps::MAX, "it stands in reset");
+    chip.set_supply(2 * MS, 0, 1.80);
+    assert_eq!(
+        chip.read(status, 4).map(|v| v >> 9 & 7),
+        Some(0b101),
+        "ready, nothing detected"
+    );
+    // From power-on with a supply between the power-on and the BOD33 level, the cause stays.
+    chip.set_supply(3 * MS, 0, 0.0);
+    chip.set_supply(4 * MS, 0, 1.6);
+    chip.set_supply(5 * MS, 0, 3.3);
+    assert_eq!(chip.read(cause, 1), Some(1));
+}

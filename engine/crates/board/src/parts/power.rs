@@ -35,6 +35,7 @@ pub(super) fn make(spec: &Spec, _part: &Part) -> Option<Result<Box<dyn Device>, 
             short: 0,
             short_from: 0.0,
             last_input: 0.0,
+            last_output: 0.0,
             falling: false,
             adjust: None,
             adjust_current: 0,
@@ -90,6 +91,8 @@ struct Regulator {
     short_from: f64,
     /// Input at the last look, and whether it fell at every one of them.
     last_input: f64,
+    /// The output at the last look, while the regulator may be blocked.
+    last_output: f64,
     falling: bool,
     /// The ADJ pin of an adjustable one, with what flows out of it and what flows from the
     /// input to the output whatever the load.
@@ -242,6 +245,12 @@ impl Regulator {
         let input = context.volts(self.input) - ground;
         let output = context.volts(self.output) - ground;
         let (state, ohms) = self.fitting(context.volts(self.source) - ground, input, output);
+        // Blocked by a capacitor that its load empties: nothing else would tell when the
+        // regulator has to give again.
+        if state == State::Blocked && self.on && output < self.last_output - 1e-4 {
+            context.timer(AGAIN, SOON);
+        }
+        self.last_output = output;
         // Nor when its falling input is about to cut it off.
         if state == State::Dropout && input - self.dropout.0 < NEAR && self.near <= context.t {
             self.near = context.t + SOON;

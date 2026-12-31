@@ -18,6 +18,8 @@
 | `crates/samd/src/`, `crates/samd/programs/`, `crates/samd/fixtures/*.elf` | Our own code and programs; registers written from the datasheet DS40001882, no vendor code | as this project |
 | `../studio/projects/xiaolight/xiaolight.elf` | Our own program, the adjacent `main.c` with `crates/arm/programs/`, no library; built by `scripts/arm-projects.sh` | as this project |
 | `studio/projects/console/*.kicad_pcb` | Our own boards; the footprints in them come from KiCad's libraries | as this project; footprints CC BY-SA 4.0 with KiCad's exception for designs |
+| `studio/projects/cubesat/cubesat.kicad_pcb` | Our own board; the footprints in it come from KiCad's libraries | as this project; footprints CC BY-SA 4.0 with KiCad's exception for designs |
+| `../studio/projects/cubesat/obc.elf`, `obc-first.elf` | Our own program, the adjacent `source/main.c` with `crates/arm/programs/`, no library; built by `scripts/arm-projects.sh` | as this project |
 | `studio/projects/musickit/music-kit.kicad_pcb` | The board of the Touch Music Kit, without its random IDs (but one, which a test looks for) and with copper areas rounded to 0.001 mm; footprints as above | MIT, `studio/projects/musickit/LICENSE` |
 | `../studio/projects/*/*.bin`, `*.elf` except those with a row of their own | Copies of `hello-c3.bin`, `hello-esp32.bin`, `hello-s3.bin`, `fade-c3.bin`, `adc-c3.bin`, `hello_gpio_irq.elf` and `handheld.elf` in the rows here | as there |
 | `../studio/desk/fonts/*.ttf` | Atkinson Hyperlegible Next, github.com/googlefonts/atkinson-hyperlegible-next, unchanged | SIL Open Font License 1.1, `../studio/desk/fonts/OFL.txt` |

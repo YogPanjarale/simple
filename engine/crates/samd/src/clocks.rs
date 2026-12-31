@@ -296,11 +296,14 @@ impl Soc {
         let clocks = &self.clocks;
         match o {
             // Ready bits: DS 17.8.4. An oscillator is ready as soon as it is on.
+            0x00 | 0x04 | 0x34 => self.bod_read(o),
+            // The brown-out detector has its flags and status beside the ready bits.
             0x08 | 0x0c => {
                 let sys = &clocks.sys;
                 let dfll = sys[9] & ENABLE != 0;
                 let locked = dfll && sys[9] & CLOSED != 0;
-                clocks.crystal().on() as u32
+                self.bod_read(o)
+                    | clocks.crystal().on() as u32
                     | (clocks.crystal32().on() as u32) << 1
                     | (clocks.osc32(6).on() as u32) << 2
                     | ((sys[8] & ENABLE != 0) as u32 * 8)
@@ -315,16 +318,16 @@ impl Soc {
     }
 
     pub fn sysctrl_write(&mut self, o: u32, w: Lanes) {
+        if o <= 0x0c || o == 0x34 {
+            // Interrupts of the oscillators are not modelled; status cannot be written.
+            if o == 0x04 && w.v & !crate::bod::BITS != 0 {
+                self.unmodelled(0x4000_0804, "interrupts of the oscillators");
+            }
+            return self.bod_write(o, w);
+        }
         let Some(word) = self.clocks.sys.get_mut(o as usize / 4) else {
             return;
         };
-        if o <= 0x0c {
-            // Interrupts of the oscillators are not modelled; status cannot be written.
-            if o == 0x04 && w.v != 0 {
-                self.unmodelled(0x4000_0804, "interrupts of the oscillators");
-            }
-            return;
-        }
         *word = w.over(*word);
         self.clocks_changed();
         let missing = match o {

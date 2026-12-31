@@ -25,6 +25,8 @@ pub struct Samd21 {
     image: Image,
     powered: bool,
     held: bool,
+    /// In reset by the brown-out detector: the voltage that releases it, and what RCAUSE then says.
+    browned: Option<(f64, Cause)>,
     /// The core sleeps.
     waiting: bool,
     locked: bool,
@@ -64,6 +66,7 @@ impl Samd21 {
             image: Image::default(),
             powered: true,
             held: false,
+            browned: None,
             waiting: false,
             locked: false,
             no_code: true,
@@ -111,7 +114,7 @@ impl Samd21 {
     }
 
     pub(crate) fn runs(&self) -> bool {
-        self.powered && !self.held && !self.waiting && !self.locked && !self.no_code
+        self.powered && !self.in_reset() && !self.waiting && !self.locked && !self.no_code
     }
 
     /// Starts from a reset.
@@ -132,6 +135,24 @@ impl Samd21 {
             START_TIME
         };
         self.cpu.skip_to(self.soc.cycles.next(self.soc.now + wait));
+        self.soc.bod_look();
+        self.brown_out(cause);
+    }
+
+    /// Holds the chip in reset if the brown-out detector asks for it. `cause` is what RCAUSE
+    /// shows afterwards: a supply that was still rising from power-on stays a power-on reset.
+    fn brown_out(&mut self, cause: Cause) {
+        let Some(release) = self.soc.brownout.take() else {
+            return;
+        };
+        let cause = if cause == Cause::Power { cause } else { Cause::Brownout };
+        self.browned = Some((release, cause));
+        self.quiet(Cause::Brownout);
+    }
+
+    /// Held by the RESETN pin or by the brown-out detector.
+    fn in_reset(&self) -> bool {
+        self.held || self.browned.is_some()
     }
 
     fn step_core(&mut self) {
@@ -172,6 +193,7 @@ impl Samd21 {
         if let Some(cause) = self.soc.reset.take() {
             self.begin(cause);
         }
+        self.brown_out(Cause::Brownout);
         if std::mem::take(&mut self.soc.eic.nmi_pending) {
             self.cpu.pend(number::NMI);
             self.waiting = false;
@@ -245,7 +267,7 @@ impl Samd21 {
     }
 
     fn standby_end(&mut self) {
-        if self.standby.is_none() || !self.powered || self.held {
+        if self.standby.is_none() || !self.powered || self.in_reset() {
             return;
         }
         self.settle();
@@ -323,6 +345,8 @@ impl Samd21 {
         self.mark = (self.busy, self.time);
         let amps = if !self.powered {
             0.0
+        } else if self.browned.is_some() {
+            BASE_AMPS
         } else if self.standby.is_some() {
             STANDBY_AMPS
         } else {
@@ -341,7 +365,7 @@ impl Samd21 {
     fn react(&mut self) {
         if self.standby.is_some() {
             self.standby_end();
-        } else if self.powered && !self.held {
+        } else if self.powered && !self.in_reset() {
             self.settle();
             if !self.waiting {
                 self.cpu.skip_to(self.soc.cycles.next(self.time));
@@ -365,7 +389,7 @@ const IDLE_AMPS_PER_MHZ: [f64; 4] = [0.0404e-3, 0.0283e-3, 0.0223e-3, 0.0223e-3]
 
 impl Chip for Samd21 {
     fn run(&mut self, until: Ps) -> Run {
-        if !self.powered || self.held || until <= self.time {
+        if !self.powered || self.in_reset() || until <= self.time {
             self.time = self.time.max(until);
             self.meter();
             let stop = if self.powered { RunStop::Until } else { RunStop::Waiting };
@@ -392,7 +416,7 @@ impl Chip for Samd21 {
     }
 
     fn wake(&self) -> Ps {
-        if !self.powered || self.held {
+        if !self.powered || self.in_reset() {
             return NEVER;
         }
         if self.standby.is_some() {
@@ -458,12 +482,23 @@ impl Chip for Samd21 {
         let enough = volts >= if self.powered { FALLING } else { RISING };
         if self.powered && !enough {
             self.powered = false;
+            self.browned = None;
             self.quiet(Cause::Power);
         } else if !self.powered && enough {
             self.powered = true;
             if !self.held {
                 self.begin(Cause::Power);
             }
+        } else if let Some((release, cause)) = self.browned {
+            if volts >= release {
+                self.browned = None;
+                if !self.held {
+                    self.begin(cause);
+                }
+            }
+        } else if self.powered && !self.held {
+            self.soc.bod_look();
+            self.brown_out(Cause::Brownout);
         }
         for pin in 0..PINS as u8 {
             self.soc.refresh(pin);
@@ -498,7 +533,7 @@ impl Chip for Samd21 {
             self.quiet(Cause::Pin);
         } else if !asserted && self.held {
             self.held = false;
-            if self.powered {
+            if self.powered && self.browned.is_none() {
                 self.begin(Cause::Pin);
             }
         }
@@ -506,7 +541,7 @@ impl Chip for Samd21 {
 
     fn load(&mut self, image: &Image) -> Result<(), String> {
         self.put_program(image, false)?;
-        if self.powered && !self.held {
+        if self.powered && !self.in_reset() {
             self.begin(Cause::Power);
         }
         Ok(())
