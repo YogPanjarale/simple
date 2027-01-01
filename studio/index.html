@@ -63,6 +63,7 @@
     <button class="head" type="button" aria-haspopup="menu" aria-expanded="false">Tools</button>
     <div class="menu" role="menu" aria-label="Tools" hidden>
       <button type="button" role="menuitem" data-tool="serial">Console</button>
+      <button type="button" role="menuitem" data-tool="play">Script</button>
       <button type="button" role="menuitem" data-tool="measure" data-kit="scope">Oscilloscope</button>
       <button type="button" role="menuitem" data-tool="measure" data-kit="logic">Logic analyzer</button>
       <button type="button" role="menuitem" data-tool="measure" data-kit="bus">Protocol analyzer</button>
@@ -200,7 +201,7 @@
     <button type="button" role="tab" id="t-serial" data-tab="serial">Console</button>
     <button type="button" role="tab" id="t-measure" data-tab="measure">Waveforms</button>
     <button type="button" role="tab" id="t-program" data-tab="program" hidden>Python</button>
-    <button type="button" role="tab" id="t-play" data-tab="play">Test script</button>
+    <button type="button" role="tab" id="t-play" data-tab="play">Script</button>
     <button type="button" role="tab" id="t-notes" data-tab="notes">Log</button>
   </div>
   <div id="side">
@@ -277,20 +278,50 @@
         </div>
       </div>
     </section>
-    <section id="p-play" class="pane" data-tab="play" aria-labelledby="t-play">
-      <p id="no-play" class="soft">No test script. Add <code>test.json</code> with stimuli and expected values, or add a press.</p>
-      <div id="play-run" hidden>
-        <div class="row"><button id="play" class="b" type="button">Run test</button> <b id="script-name"></b> <span id="play-text" role="status"></span></div>
+    <section id="p-play" class="pane" data-tab="play" aria-labelledby="h-play">
+      <h2 id="h-play" tabindex="-1">Script<button class="x" type="button" data-shut="play" aria-label="Close script">✕</button></h2>
+      <div class="sc-bar">
+        <div id="sc-tabs" role="tablist" aria-label="Script view"><button type="button" role="tab" data-view="time" aria-selected="true">Timeline</button><button type="button" role="tab" data-view="text" aria-selected="false">Text</button></div>
+        <button id="play" class="b go" type="button" disabled>Run script</button>
+        <span id="sc-adds" class="sc-group">
+          <select id="press-what" aria-label="Button"></select><button id="press-add" class="b" type="button" title="Add a press at the playhead">Add press</button>
+          <select id="sc-supply" aria-label="Supply" hidden></select><button id="ramp-add" class="b" type="button" title="Add a supply ramp at the playhead">Add ramp</button><button id="dip-add" class="b" type="button" title="Add a supply dip at the playhead">Add dip</button>
+          <button id="check-add" class="b" type="button" title="Add a check at the playhead">Add check</button>
+          <button id="sc-record" class="b" type="button" aria-pressed="false" title="Restart the circuit and record what is pressed">Record</button>
+          <button id="press-gone" class="b" type="button" disabled>Delete</button>
+        </span>
+        <button id="sc-undo" class="b" type="button" title="Ctrl+Z" disabled>Undo</button>
+        <span id="sc-zoom" class="sc-group"><button id="sc-out" class="b" type="button" aria-label="Zoom out the timeline">−</button><button id="sc-in" class="b" type="button" aria-label="Zoom in the timeline">+</button><button id="sc-fit" class="b" type="button" title="Fit the timeline">Fit</button></span>
+        <label><input id="sc-goon" type="checkbox"> Continue after fail</label>
+        <span class="sc-said"><b id="script-name"></b> <span id="play-text" role="status"></span></span>
       </div>
-      <div id="press-tools" class="row" hidden><div class="kinds" role="group" aria-label="Buttons as"><button type="button" class="b" data-inputs="blocks" title="Button presses as blocks">Blocks</button><button type="button" class="b" data-inputs="lines" title="Button presses as lines">Lines</button></div><label>Button <select id="press-what"></select></label><button id="press-add" class="b" type="button">Add press</button><button id="press-gone" class="b" type="button" disabled>Delete press</button></div>
-      <svg id="times" role="group" aria-label="Test script vs. time"></svg>
-      <div id="play-box" hidden>
-        <ol id="steps"></ol>
-        <details id="coverage" hidden>
-          <summary id="coverage-summary"></summary>
-          <ul id="coverage-lines"></ul>
-          <p class="soft">Parts not listed are covered only indirectly. Limit checks do not verify function.</p>
-        </details>
+      <div class="sc-body">
+        <div class="sc-main">
+          <div id="sc-time">
+            <svg id="sc-labels" aria-hidden="true"></svg>
+            <div id="sc-scroll"><svg id="times" role="group" aria-label="Script vs. time. Arrow keys move the chosen block."></svg></div>
+          </div>
+          <div id="sc-text" hidden>
+            <textarea id="sc-area" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Script as text"></textarea>
+            <p id="sc-error" role="status"></p>
+          </div>
+        </div>
+        <div class="sc-side">
+          <h3>Steps</h3>
+          <div id="play-box">
+            <p id="no-play" class="soft">No script. Add a press, a ramp or a check, or write <code>test.json</code> under Text.</p>
+            <ol id="steps"></ol>
+            <details id="coverage" hidden>
+              <summary id="coverage-summary"></summary>
+              <ul id="coverage-lines"></ul>
+              <p class="soft">Parts not listed are covered only indirectly. Limit checks do not verify function.</p>
+            </details>
+          </div>
+          <section id="sc-inspect" aria-label="Inspector" hidden>
+            <h3>Inspector <span id="sc-kind"></span></h3>
+            <div id="sc-fields"></div>
+          </section>
+        </div>
       </div>
     </section>
     <section id="p-notes" class="pane" data-tab="notes" aria-labelledby="t-notes">
@@ -304,6 +335,7 @@
     <button id="open-report" class="b" type="button" hidden>Report</button>
     <button id="open-sensors" class="b" type="button" aria-expanded="false" aria-controls="p-sensors" hidden><span class="wide">Stimuli</span><span class="short">Stim</span></button>
     <button id="open-power" class="b" type="button" aria-expanded="false" aria-controls="p-power" hidden>Power</button>
+    <button id="open-script" class="b" type="button" aria-expanded="false" aria-controls="p-play" hidden>Script</button>
     <button id="open-measure" class="b" type="button" aria-expanded="false" aria-controls="p-measure">Waveforms</button>
     <button id="open-serial" class="b" type="button" aria-expanded="false" aria-controls="p-serial">Console</button>
   </div>

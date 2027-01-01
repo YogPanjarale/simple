@@ -372,9 +372,14 @@ with `mah` and `soc`. In a `diagram.json` the controller board has the attribute
 without them it hangs on a laptop. The regulator on such a board draws its current from there. At its limit a supply gives
 way with its voltage, within about 0.1 ms. The Power panel (`desk/power.js`) shows the readings and their curves.
 
-The presses in `test.json` are shown over time (`desk/timeline.js`): press, release, tap and touch become blocks that can be
-moved, every other step a mark. A change writes the waits anew and leaves the other steps as they are. `Session` is not
-involved; the page keeps the file with the project (`setScript`) and the next run plays it.
+The page shows `test.json` over time in the panel "Script": press, release, tap and touch are blocks, `ramp` and `do volts`
+are ramps of a supply, `expect` is a check, every other step a plain block. `desk/timeline.js` reads and writes the script
+as plain data without a page (also its text, and the record of the values of a run); `desk/timeview.js` draws it. A change
+writes the waits anew and leaves the other steps as they are; a check that is placed or moved gets `"at"`. `Session` is not
+involved; the page keeps the file with the project (`setScript`) and the next run plays it, as the command line does.
+`expect` with `at` runs beside the steps, and `{"ramp": {"part": "uno:supply", "do": "volts", "to": 2, "over": "300ms"}}`
+moves a supply while the steps go on; both are described at the top of `script.rs`. A result has `have` for each
+expectation about a state or a voltage: what the board had.
 
 `keys.json` gives keys to the controls: a list of `{ "keys": ["ArrowUp", "W"], "part": "SW4", "do": "press", "label": "up",
 "group": "buttons" }`. `do` is `press`, `toggle` (a switch), `turn` (`value` steps of an encoder, or `step` for the share of

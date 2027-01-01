@@ -71,7 +71,7 @@ impl Names {
                             }
                         }
                     }
-                    "do" | "fault" => {
+                    "do" | "fault" | "ramp" => {
                         let list = match argument {
                             Value::Array(list) => list.iter_mut().collect(),
                             one => vec![one],
@@ -123,7 +123,16 @@ impl Names {
             .flatten()
             .zip(steps.as_array().into_iter().flatten())
         {
+            if step.is_null() {
+                continue;
+            }
             step["step"] = written.clone();
+            if let Some(states) = step.pointer_mut("/have/state").and_then(Value::as_object_mut) {
+                *states = std::mem::take(states)
+                    .into_iter()
+                    .map(|(part, values)| (self.to_diagram.get(&part).cloned().unwrap_or(part), values))
+                    .collect();
+            }
             // Each reason begins with what it is about.
             for why in step["why"].as_array_mut().into_iter().flatten() {
                 let text = why.as_str().unwrap_or_default();

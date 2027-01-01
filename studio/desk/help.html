@@ -13,7 +13,7 @@
 <main>
   <h2 class="first">Manual</h2>
   <p>SIMPLE executes compiled firmware on a simulated microcontroller and solves the circuit around it. Limit violations are reported while it runs. Everything is computed in the browser; no file is uploaded.</p>
-  <nav aria-label="Contents"><a href="#tour">Guided tour</a> <a href="#project">Projects</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#boards">Several boards</a> <a href="#nomcu">No microcontroller</a> <a href="#spice">SPICE models</a> <a href="#code">Circuit code</a> <a href="#schematic">Schematic</a> <a href="#export">Export</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
+  <nav aria-label="Contents"><a href="#tour">Guided tour</a> <a href="#project">Projects</a> <a href="#script">Script</a> <a href="#sim">Simulation</a> <a href="#edit">Circuit editor</a> <a href="#boards">Several boards</a> <a href="#nomcu">No microcontroller</a> <a href="#spice">SPICE models</a> <a href="#code">Circuit code</a> <a href="#schematic">Schematic</a> <a href="#export">Export</a> <a href="#viol">Violations</a> <a href="#wave">Waveforms</a> <a href="#pico">RP2040</a> <a href="#stm32">STM32</a> <a href="#samd21">SAMD21</a> <a href="#keys">Keys</a> <a href="#limits">Limits</a></nav>
 
   <h2 id="tour">Guided tour</h2>
   <p>Help, <b class="ui">Guided tour</b>, or the button on the start page. Seven steps: run a simulation, operate a part, open Waveforms, probe a net, open Violations, edit a circuit and export the project. A step is ticked when you have done it. Close the tour at any time; it never opens by itself.</p>
@@ -35,12 +35,26 @@
 
   <p>The start page group <b>Full projects</b> holds whole products; <b>Variants</b> under one opens it with a typical failure. Their programs are included; <code>PROGRAMS.md</code> in the example's folder names sources, versions and licences. The printer also needs the RP2040 boot ROM.</p>
 
+  <h2 id="script">Script</h2>
+  <p>The panel <b class="ui">Script</b> (tab in Advanced, button at the bottom right in Simple) holds the project's <code>test.json</code>: stimuli and checks against the circuit. It can be made for any project, is saved with <b class="ui">Export project...</b> and read again on import.</p>
+  <ul>
+    <li><b class="ui">Run script</b> restarts the simulation and plays it. Checks turn green (passed) or red (failed); grey ones were not reached. The list beside the lanes gives expected and actual values and the reason of a failure.</li>
+    <li>Lanes: buttons and switches as press blocks, supplies as a voltage line, LEDs and checked signals as the run gave them, then the checks. Nothing is drawn past the time simulated so far.</li>
+    <li>The playhead shows recorded values at an earlier time, marked <b>Recorded</b>. The simulation cannot run backwards; the circuit keeps showing the present.</li>
+    <li><b class="ui">Add press</b>, <b class="ui">Add ramp</b>, <b class="ui">Add dip</b> and <b class="ui">Add check</b> add at the playhead, or after the last item. Drag a block to move it, its right end for its length. Arrow keys move the chosen block by 10 ms, with Ctrl by 100 ms, with Shift only its end. <b class="ui">Delete</b> or the Delete key removes it; <b class="ui">Undo</b> or Ctrl+Z takes a change back. The inspector takes exact numbers.</li>
+    <li><b class="ui">Record</b> restarts the circuit; what is pressed on the canvas becomes press blocks, until the button is used again.</li>
+    <li><b class="ui">Text</b> is the same script as text; changes there show in the timeline, and an error names its line. Steps that have no block of their own (serial, send, set, fault, voltage checks) stay as written.</li>
+    <li>A script is a list of steps: <code>wait</code>, <code>press</code>, <code>release</code>, <code>tap</code>, <code>do</code>, <code>set</code>, <code>send</code>, <code>fault</code>, <code>ramp</code> and <code>expect</code>. The command line plays the same file.</li>
+    <li><code>{"expect": {"at": "3s", "within": "200ms", "state": {"red": {"light": [0.1, 1]}}}}</code> checks from 3 s of the script on, beside the other steps, which do not wait for it. Without <code>at</code> a check holds up the script until it is met or <code>within</code> has passed. Checks placed or moved in the timeline use <code>at</code>.</li>
+    <li><code>{"ramp": {"part": "uno:supply", "do": "volts", "to": 2, "over": "300ms"}}</code> moves a supply's voltage (0 to 60 V) while the following steps go on. A supply of a controller board is named <code>board:supply</code>.</li>
+  </ul>
+
   <h2 id="sim">Simulation</h2>
   <ul>
     <li><b class="ui">Run</b> starts or pauses, <b class="ui">Reset</b> returns to t = 0.</li>
     <li>Operate buttons and potentiometers on the canvas. <b class="ui">Stimuli</b> sets sensor values.</li>
     <li>Waveforms show button presses below the signals, as <b class="ui">Blocks</b> or <b class="ui">Lines</b>.</li>
-    <li>In <b class="ui">Test script</b>, drag a block to change when a button is pressed, or its right end for how long. <b class="ui">Add press</b> and <b class="ui">Delete press</b> change the script; checks can be dragged too. Arrow keys move the chosen block by 10 ms, with Ctrl by 100 ms, with Shift only its end. A check takes as long as it needs, so later times are at least those shown.</li>
+    <li><b class="ui">Script</b> shows the test script over time, see <a href="#script">Script</a>.</li>
     <li>Pointing at a control shows what it does and its keys. The keys of the project are listed at the bottom right of the canvas; Simulate, <b class="ui">Keys...</b> assigns them.</li>
     <li>A speaker is heard in whole pieces when the simulation is slower than real time: the sound is right, but late.</li>
     <li><b class="ui">Console</b> shows UART and USB output and sends lines to the firmware.</li>

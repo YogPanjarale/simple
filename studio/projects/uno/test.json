@@ -1,0 +1,12 @@
+{
+  "name": "press, red, green again",
+  "steps": [
+    {"expect": {"at": "500ms", "state": {"green": {"light": [0.1, 1]}, "red": {"light": [0, 0.02]}}}},
+    {"wait": "3500ms"},
+    {"tap": "btn"},
+    {"expect": {"at": "3600ms", "within": "400ms", "state": {"yellow": {"light": [0.1, 1]}, "green": {"light": [0, 0.02]}}}},
+    {"expect": {"at": "4600ms", "within": "400ms", "state": {"red": {"light": [0.1, 1]}, "yellow": {"light": [0, 0.02]}}}},
+    {"expect": {"at": "7600ms", "within": "400ms", "state": {"red": {"light": [0.1, 1]}, "yellow": {"light": [0.1, 1]}}}},
+    {"expect": {"at": "8600ms", "within": "500ms", "state": {"green": {"light": [0.1, 1]}, "red": {"light": [0, 0.02]}}}}
+  ]
+}
