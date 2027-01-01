@@ -22,7 +22,7 @@ node simple.js break FOLDER [--kind missing|opens|shorts] [--most 50] [--workers
 FOLDER may also be one or more files: a circuit (.simple, diagram.json, .kicad_pcb) and its program.
 --rom FILE   the boot ROM of a Pico      --json   the answer for programs
 --firmware FILE [--controller ID]   update firmware first: this program in place of the project's
-             (.bin, .elf, .uf2, or an ESP build folder with flasher_args.json)
+             (.bin, .elf, .uf2, .hex for the ATmega328P, or an ESP build folder with flasher_args.json)
 It ends with 0 if all is well, 1 if something is wrong, and 2 if it could not run.`;
 const KINDS = ['missing', 'opens', 'shorts'];
 /** A test may wait for something that never comes. */

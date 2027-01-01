@@ -185,6 +185,42 @@ test('the XIAO SAMD21 measures the light', async () => {
   assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
 });
 
+test('the Arduino Zero lights as many LEDs as its potentiometer says', async () => {
+  const { run, act, findings, text } = await start('zero');
+  const lit = states => ['led1', 'led2', 'led3', 'led4'].filter(led => states[led].amps > 0.5e-3).length;
+  assert.equal(lit(run(0.2)), 2);
+  act('pot', 'turn', 1);
+  assert.equal(lit(run(0.1)), 4);
+  act('pot', 'turn', 0);
+  assert.equal(lit(run(0.1)), 0);
+  assert.match(text(), /Zero is running\r?\nlevel 2\r?\nlevel 4\r?\nlevel 0/);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
+test('the traffic light of the Arduino Uno shows red after the button', async () => {
+  const { run, act, findings, text } = await start('uno');
+  const lit = states => ['red', 'yellow', 'green'].filter(led => states[led].amps > 5e-3);
+  assert.deepEqual(lit(run(4)), ['green']);
+  act('btn', 'press');
+  run(0.1);
+  act('btn', 'release');
+  assert.deepEqual(lit(run(0.4)), ['yellow']);
+  assert.deepEqual(lit(run(1)), ['red']);
+  assert.deepEqual(lit(run(3)), ['red', 'yellow']);
+  assert.deepEqual(lit(run(1)), ['green']);
+  assert.match(text(), /green\r?\nyellow\r?\nred\r?\nred yellow\r?\ngreen/);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
+test('the servo of the Arduino Nano follows its potentiometer', async () => {
+  const { run, act, findings, text } = await start('nano');
+  assert.ok(Math.abs(run(1).servo.angle - 90) < 2);
+  act('pot', 'turn', 1);
+  assert.ok(Math.abs(run(1).servo.angle - 180) < 2);
+  assert.match(text(), /Nano is running\r?\nangle 90\r?\nangle 180/);
+  assert.deepEqual(findings.filter(finding => finding.severity !== 'note'), []);
+});
+
 test('the circuit of the manual, written as text, runs without a microcontroller', async () => {
   const help = fs.readFileSync(new URL('../desk/help.html', import.meta.url), 'utf8');
   const text = help.match(/<pre>(circuit Voltage above[^<]*)<\/pre>/)[1];

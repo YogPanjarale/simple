@@ -1,0 +1,23 @@
+{
+  "name": "start, emergency stop, start again",
+  "steps": [
+    { "wait": "100ms" },
+    { "expect": { "within": "50ms", "state": { "J4": { "amps": [null, 0.001] } }, "serial": { "J5": "chip A up", "J6": "chip B up" } } },
+    { "do": { "part": "SW3", "do": "press" } },
+    { "wait": "50ms" },
+    { "do": { "part": "SW3", "do": "release" } },
+    { "expect": { "within": "100ms", "state": { "J4": { "amps": [0.19, 0.21] } }, "serial": { "J5": "run", "J6": "run" }, "findings": "none" } },
+    { "wait": "500ms" },
+    { "do": { "part": "J2", "do": "open" } },
+    { "wait": "16ms" },
+    { "expect": { "within": "1ms", "state": { "J4": { "amps": [null, 0.001] } }, "serial": { "J5": "stop", "J6": "stop" } } },
+    { "wait": "200ms" },
+    { "do": { "part": "J2", "do": "close" } },
+    { "wait": "100ms" },
+    { "expect": { "within": "1ms", "state": { "J4": { "amps": [null, 0.001] } } } },
+    { "do": { "part": "SW3", "do": "press" } },
+    { "wait": "50ms" },
+    { "do": { "part": "SW3", "do": "release" } },
+    { "expect": { "within": "100ms", "state": { "J4": { "amps": [0.19, 0.21] } }, "findings": "none" } }
+  ]
+}

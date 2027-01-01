@@ -335,7 +335,7 @@ function build(snapshot) {
   if (describe.pcb) {
     showPcb();
     const { settings, chips, cut_off_at: line } = describe.pcb;
-    if (chips.length && !settings?.firmware) addFinding('program', { severity: 'Note', text: `${chips.join(', ')} has no program yet. Add the compiled .bin, .elf or .uf2 file.`, where: '' });
+    if (chips.length && !settings?.firmware) addFinding('program', { severity: 'Note', text: `${chips.join(', ')} has no program yet. Add the compiled .bin, .elf or .uf2 file, or .hex for the ATmega328P.`, where: '' });
     if (line) addFinding('cut', { severity: 'Warning', text: `The board file ends early: from line ${line} on it was not read.`, where: '' });
     for (const words of gaps(describe)) addFinding(words, { severity: 'Note', text: words, where: '' }, 'notes');
     return;

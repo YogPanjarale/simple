@@ -382,10 +382,10 @@ fn unknown_parts_are_named_and_the_rest_works() {
 fn what_cannot_run_is_an_error_with_every_reason() {
     let errors = |parts: &str, wires: &str| import(parts, wires).unwrap_err();
     assert_eq!(
-        errors(r#"{"id":"uno","type":"wokwi-arduino-uno"}"#, ""),
+        errors(r#"{"id":"uno","type":"wokwi-arduino-mega"}"#, ""),
         [
             "the diagram has no controller board that can be simulated",
-            "not known: uno (wokwi-arduino-uno)"
+            "not known: uno (wokwi-arduino-mega)"
         ]
     );
     let led = format!(r#"{ESP},{{"id":"led1","type":"wokwi-led"}}"#);

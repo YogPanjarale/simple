@@ -106,6 +106,46 @@ const BLUE_PILL: Controller = Controller {
     names: &[],
 };
 
+// The LED L at pin 13 is drawn with its resistor alone; the amplifier in front of it on the sold
+// boards is not simulated.
+const ARDUINO_UNO: Controller = Controller {
+    value: "ATmega328P",
+    chip: "atmega328p",
+    supplies: &["VCC"],
+    reset: "RESET",
+    serial: (17, 16),
+    boot: None,
+    lamp: Some((5, "yellow", "1k")),
+    lamp_low: false,
+    note: None,
+    idle: &[],
+    last: 0,
+    gaps: &[0],
+    names: &[
+        ("0", 16),
+        ("1", 17),
+        ("2", 18),
+        ("3", 19),
+        ("4", 20),
+        ("5", 21),
+        ("6", 22),
+        ("7", 23),
+        ("8", 0),
+        ("9", 1),
+        ("10", 2),
+        ("11", 3),
+        ("12", 4),
+        ("13", 5),
+        ("A0", 8),
+        ("A1", 9),
+        ("A2", 10),
+        ("A3", 11),
+        ("A4", 12),
+        ("A5", 13),
+        ("AREF", 26),
+    ],
+};
+
 pub(crate) fn find(kind: &str) -> Option<Controller> {
     Some(match kind {
         "wokwi-pi-pico" => PICO,
@@ -231,6 +271,86 @@ pub(crate) fn find(kind: &str) -> Option<Controller> {
                 ("RX", 41),
             ],
         },
+        // Pins and LED from the variant.cpp of Arduino's SAMD core for the Zero; the resistor at the
+        // LED is a usual value. "0" to "13" are the Arduino numbers, not GPIO numbers. The serial
+        // port is the one of pins 0 and 1. VIN counts as the 5 V of the board: its regulator for a
+        // higher voltage is not simulated.
+        "board-arduino-zero" => Controller {
+            value: "ATSAMD21G18A",
+            chip: "samd21",
+            supplies: &["VDDIO", "VDDIN", "VDDANA"],
+            reset: "RESET",
+            serial: (10, 11),
+            boot: None,
+            lamp: Some((17, "yellow", "1k")),
+            lamp_low: false,
+            note: None,
+            // The converter's external reference is not simulated.
+            idle: &["AREF"],
+            last: 0,
+            gaps: &[0],
+            names: &[
+                ("0", 11),
+                ("1", 10),
+                ("2", 14),
+                ("3", 9),
+                ("4", 8),
+                ("5", 15),
+                ("6", 20),
+                ("7", 21),
+                ("8", 6),
+                ("9", 7),
+                ("10", 18),
+                ("11", 16),
+                ("12", 19),
+                ("13", 17),
+                ("A0", 2),
+                ("A1", 40),
+                ("A2", 41),
+                ("A3", 4),
+                ("A4", 5),
+                ("A5", 34),
+                ("SDA", 22),
+                ("SCL", 23),
+                ("MISO", 12),
+                ("MOSI", 42),
+                ("SCK", 43),
+            ],
+        },
+        // Pin names as in Wokwi's diagrams, the map from the Arduino core's pins_arduino.h for these
+        // boards. The logic runs at 5 V; the 3.3 V pin is an output of its own regulator. VIN counts
+        // as the 5 V of the board: its regulator for a higher voltage is not simulated. The serial
+        // port is the one of pins 0 and 1. The SDA and SCL holes of the Uno are "A4.2" and "A5.2".
+        "wokwi-arduino-uno" => ARDUINO_UNO,
+        "wokwi-arduino-nano" => Controller {
+            names: &[
+                ("0", 16),
+                ("1", 17),
+                ("2", 18),
+                ("3", 19),
+                ("4", 20),
+                ("5", 21),
+                ("6", 22),
+                ("7", 23),
+                ("8", 0),
+                ("9", 1),
+                ("10", 2),
+                ("11", 3),
+                ("12", 4),
+                ("13", 5),
+                ("A0", 8),
+                ("A1", 9),
+                ("A2", 10),
+                ("A3", 11),
+                ("A4", 12),
+                ("A5", 13),
+                // Two inputs of the converter alone, on the smaller package only.
+                ("A6", 24),
+                ("A7", 25),
+                ("AREF", 26),
+            ],
+            ..ARDUINO_UNO
+        },
         "board-xiao-esp32-c6" => Controller {
             value: "ESP32-C6",
             chip: "esp32c6",
@@ -290,15 +410,29 @@ impl Controller {
         matches!(self.chip, "esp32c3" | "esp32c6" | "esp32s3")
     }
 
+    /// The supply that the chip and its pins work from: the board's 3.3 V, or 5 V on the AVR boards.
+    pub fn logic(&self) -> &'static str {
+        if self.chip == "atmega328p" { "5V" } else { "3V3" }
+    }
+
     /// Has a USB converter at its first serial port.
     pub fn converter(&self) -> bool {
         self.chip.starts_with("esp32")
     }
 
-    /// Name of a GPIO at the chip: the STM32 counts sixteen to a port, the SAMD21 thirty-two.
+    /// Name of a GPIO at the chip: the STM32 counts sixteen to a port, the SAMD21 thirty-two, the
+    /// ATmega328P eight to its ports B, C and D, with three pins of the converter behind them.
     pub fn pad(&self, number: u8) -> String {
         if self.chip.starts_with("stm32") {
             format!("P{}{}", (b'A' + number / 16) as char, number % 16)
+        } else if self.chip == "atmega328p" {
+            match number {
+                0..=7 => format!("PB{number}"),
+                8..=14 => format!("PC{}", number - 8),
+                16..=23 => format!("PD{}", number - 16),
+                24 | 25 => format!("ADC{}", number - 18),
+                _ => "AREF".to_owned(),
+            }
         } else if self.chip == "samd21" {
             format!("P{}{:02}", (b'A' + number / 32) as char, number % 32)
         } else {
@@ -317,6 +451,10 @@ impl Controller {
 
     /// `GND.2` and `GND` are two holes of one connection; the part after the dot only counts them.
     pub fn role(&self, pin: &str) -> Option<Role> {
+        // The one supply name with a dot of its own.
+        if pin == "3.3V" || pin.starts_with("3.3V.") {
+            return Some(Role::Volts3);
+        }
         let name = pin.split('.').next().unwrap_or(pin);
         if self.idle.contains(&name) {
             return Some(Role::Unused);
@@ -324,8 +462,11 @@ impl Controller {
         match name {
             "GND" | "AGND" => return Some(Role::Ground),
             "3V3" => return Some(Role::Volts3),
+            // The supply of the pins, which a shield reads.
+            "IOREF" if self.logic() == "5V" => return Some(Role::Volts5),
+            "IOREF" => return Some(Role::Volts3),
             "5V" | "VIN" | "VBUS" | "VSYS" => return Some(Role::Volts5),
-            "EN" | "RST" | "RUN" | "NRST" => return Some(Role::Reset),
+            "EN" | "RST" | "RUN" | "NRST" | "RESET" => return Some(Role::Reset),
             "NC" | "3V3_EN" | "ADC_VREF" => return Some(Role::Unused),
             _ => {}
         }

@@ -212,6 +212,9 @@ pub trait Chip: Send {
     /// The pairs of pads on which the chip may hand over rows of bits instead of single edges. It
     /// need not do so.
     fn pass_bits(&mut self, _wires: &[BitWires]) {}
+    /// The crystal runs at `factor` times its frequency from now on. A chip model without a
+    /// clock that can be set ignores it.
+    fn set_clock(&mut self, _t: Ps, _factor: f64) {}
     /// Removes and returns the rows of bits since the last call, in time order.
     fn drain_bits(&mut self) -> Vec<BitRow> {
         Vec::new()

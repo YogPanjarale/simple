@@ -10,9 +10,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "avr"
+version = "0.1.0"
+dependencies = [
+ "silicon",
+]
+
+[[package]]
 name = "board"
 version = "0.1.0"
 dependencies = [
+ "avr",
  "copper",
  "esp",
  "rp2",
@@ -158,6 +166,7 @@ dependencies = [
 name = "studio"
 version = "0.1.0"
 dependencies = [
+ "avr",
  "board",
  "copper",
  "diagram",

@@ -20,6 +20,7 @@ pub fn chip(name: &str, rom: &[u8]) -> Result<Option<Box<dyn Chip>>, String> {
         "esp32s3" => Box::new(esp::Esp32S3::new(parts)?),
         "esp32c3" => Box::new(esp::Esp::new(esp::Model::C3, parts)?),
         "esp32c6" => Box::new(esp::Esp::new(esp::Model::C6, parts)?),
+        "atmega328p" => Box::new(avr::Atmega328p::new()),
         "samd21" => Box::new(samd::Samd21::new()),
         "stm32f103" => Box::new(stm32::Stm32::new(&stm32::part::F103C8)),
         "stm32f411" => Box::new(stm32::Stm32::new(&stm32::part::F411CE)),
@@ -57,7 +58,7 @@ pub fn python(files: &mut Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
     });
     let Some(main) = main else { return Vec::new() };
     let ends = |name: &str| {
-        [".bin", ".elf", ".uf2"]
+        [".bin", ".elf", ".uf2", ".hex"]
             .iter()
             .any(|end| name.to_lowercase().ends_with(end))
     };

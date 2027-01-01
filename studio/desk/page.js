@@ -201,7 +201,7 @@ function opened() {
       $('board-bar').hidden = false;
       supplyForm();
       const idle = all.flatMap(({ chips }) => chips).filter(chip => (describe.boards ? !settings?.firmware?.[chip] : !settings?.firmware));
-      if (idle.length) add({ key: 'program', severity: 'Warning', title: `${idle.join(', ')} has no firmware`, text: 'Outputs stay inactive.', advice: 'Drop the compiled .bin, .elf or .uf2 file on this page.' });
+      if (idle.length) add({ key: 'program', severity: 'Warning', title: `${idle.join(', ')} has no firmware`, text: 'Outputs stay inactive.', advice: 'Drop the compiled .bin, .elf or .uf2 file on this page, or .hex for the ATmega328P.' });
       const line = all.find(pcb => pcb.cut_off_at)?.cut_off_at;
       if (line) add({ key: 'cut', severity: 'Warning', title: 'Board file is truncated', text: `Not read from line ${line} on.`, advice: 'Save the board again in KiCad and reopen it.' });
     } else {

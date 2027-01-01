@@ -23,6 +23,7 @@ pub(super) fn make(spec: &Spec, part: &Part) -> Option<Result<Box<dyn Device>, S
             let last = name.contains("bridged123") || name.contains("bridged23");
             boxed(Selector::new([closed && !name.contains("bridged23"), last]))
         }
+        "estop" => boxed(Estop::default()),
         "touchpads" => boxed(TouchPads {
             farads: spec.num("finger", 40e-12),
             pads: Vec::new(),
@@ -95,6 +96,39 @@ impl Device for Selector {
             [false, false] => "",
         };
         json!({ "kind": "switch", "closed": self.closed[0], "at": at })
+    }
+}
+
+/// An emergency stop: one red button with two break contacts, on pins 1 and 2 and pins 3 and 4.
+/// Closed until the button is pushed; `open` pushes it, `close` pulls it out again.
+#[derive(Default)]
+struct Estop {
+    open: bool,
+    elements: [ElId; 2],
+}
+
+impl Device for Estop {
+    fn build(&mut self, build: &mut Build) {
+        for (element, ends) in self.elements.iter_mut().zip([["1", "2"], ["3", "4"]]) {
+            let [a, b] = ends.map(|name| build.pin(name));
+            *element = build.add(ElementDef::Resistor { a, b, ohms: ohms(true) });
+        }
+    }
+
+    fn command(&mut self, context: &mut Context, name: &str, _value: &Value) -> Result<(), String> {
+        self.open = match name {
+            "open" | "release" => true,
+            "close" | "press" => false,
+            _ => return Err(format!("understands open and close, not {name:?}")),
+        };
+        for element in self.elements {
+            context.resistance(element, ohms(!self.open));
+        }
+        Ok(())
+    }
+
+    fn state(&self, _seen: &Seen) -> Value {
+        json!({ "kind": "switch", "closed": !self.open, "estop": true })
     }
 }
 

@@ -694,7 +694,7 @@ impl Translation<'_> {
                 let pins = names.map(|pin| (pin, self.net(part, pin)));
                 self.write(&name, "KS2E-M-DC5", "Relay:DPDT", &pins, json!({"kind": "dpdt"}));
             }
-            // Logic works from the 3.3 V of the controller.
+            // Logic works from the supply of the controller's pins.
             "wokwi-gate-not"
             | "wokwi-gate-and-2"
             | "wokwi-gate-or-2"
@@ -706,7 +706,7 @@ impl Translation<'_> {
             | "wokwi-flip-flop-d"
             | "wokwi-flip-flop-dr"
             | "wokwi-flip-flop-dsr" => {
-                let mut pins = vec![("VCC", self.rail("3V3")), ("GND", self.rail("GND"))];
+                let mut pins = vec![("VCC", self.rail(self.logic)), ("GND", self.rail("GND"))];
                 for group in self::pins(&part.kind).expect("listed above") {
                     let net = self.net(part, group[0]);
                     // An input without a wire is left out and reads low.
@@ -745,7 +745,7 @@ impl Translation<'_> {
                     self.note(part, "a clock above 100 kHz makes the simulation slow");
                 }
                 let pins = [
-                    ("VCC", self.rail("3V3")),
+                    ("VCC", self.rail(self.logic)),
                     ("GND", self.rail("GND")),
                     ("CLK", self.net(part, "CLK")),
                 ];

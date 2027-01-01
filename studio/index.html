@@ -341,14 +341,14 @@
       <div class="drop">
         <h2 id="h-library" tabindex="-1">Open project</h2>
         <p>KiCad or Wokwi project with compiled firmware. Drop the folder on this page, or:</p>
-        <p class="row"><label class="b file go">Open folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Open files<input id="own" type="file" multiple accept=".simple,.lib,.mod,.sub,.spice,.py,.kicad_pcb,.json,.toml,.bin,.elf,.uf2,.ino,.cpp,.c,.py,.zip"></label></p>
+        <p class="row"><label class="b file go">Open folder<input id="own-folder" type="file" webkitdirectory></label> <label class="b file">Open files<input id="own" type="file" multiple accept=".simple,.lib,.mod,.sub,.spice,.py,.kicad_pcb,.json,.toml,.bin,.elf,.uf2,.hex,.ino,.cpp,.c,.py,.zip"></label></p>
         <p class="row"><button id="blank" class="b" type="button">New circuit</button> <button id="tour-start" class="b" type="button">Guided tour</button></p>
         <p class="soft">Files are processed locally.</p>
         <p id="own-files" class="soft"></p>
         <details>
           <summary>Supported files</summary>
           <p>Circuit: <code>.kicad_pcb</code> (KiCad) or <code>diagram.json</code> (Wokwi).</p>
-          <p>Firmware: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>.</p>
+          <p>Firmware: <code>.bin</code>, <code>.elf</code> or <code>.uf2</code>; ATmega328P also <code>.hex</code>.</p>
           <p>Optional: <code>test.json</code>, a test script.</p>
           <p>SPICE models: <code>.lib</code>, <code>.mod</code>, <code>.sub</code>, <code>.spice</code>.</p>
           <p>Exported project: <code>.project.json</code>, all in one file.</p>

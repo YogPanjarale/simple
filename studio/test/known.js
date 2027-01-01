@@ -8,7 +8,7 @@ export const LIST = at('desk/known.json');
 const KINDS = {
   mcu: 'microcontroller', ldo: 'voltage regulator', converter: 'voltage converter', charger: 'battery charger', protect: 'battery protection',
   mos: 'MOSFET', mos2: 'dual MOSFET', bjt: 'bipolar transistor', diode: 'diode', led: 'LED', resistor: 'resistor', capacitor: 'capacitor', inductor: 'inductor',
-  button: 'push button', switch: 'switch', selector: 'SPDT switch', jumper: 'jumper', relay: 'relay', pot: 'potentiometer', encoder: 'rotary encoder', keypad: 'keypad',
+  button: 'push button', switch: 'switch', selector: 'SPDT switch', jumper: 'jumper', relay: 'relay', dpdt: 'relay', pot: 'potentiometer', encoder: 'rotary encoder', keypad: 'keypad',
   battery: 'battery', source: 'voltage source', heater: 'heater', fan: 'fan', dcmotor: 'DC motor', steppermotor: 'stepper motor', servo: 'servo',
   tmc2209: 'stepper driver', drv8833: 'motor driver', tb6612: 'motor driver', l298: 'motor driver', uln2003: 'motor driver', a4988: 'stepper driver',
   ws2812: 'addressable RGB LED', apa102: 'addressable RGB LED', tlc5947: 'LED driver', pca9685: 'PWM driver', ht16k33: 'display driver',

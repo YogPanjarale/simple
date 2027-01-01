@@ -712,6 +712,12 @@ impl Chip for Stm32 {
         }
     }
 
+    fn set_clock(&mut self, t: Ps, factor: f64) {
+        self.meet(t);
+        let nominal = if self.bus.part.f4() { 25e6 } else { 8e6 };
+        self.set_crystal(0, Some((nominal * factor) as u32));
+    }
+
     fn serial_read(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.bus.host.text)
     }

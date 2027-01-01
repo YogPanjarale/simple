@@ -2,7 +2,8 @@
 //
 // A project may name `needsProgram: { name, from }`, a program that its visitor adds, and a list
 // `variants` of `{ id, name, what, finds }` with any of `swap` (other files of the same folder),
-// `parts` (settings merged into project.json), `cut` (ids of copper drawings taken off the board),
+// `parts` (settings merged into project.json), `firmware` (programs by chip, for a project.json
+// that names them), `cut` (ids of copper drawings taken off the board),
 // `faults`, `start` (commands), `script` (the test
 // script: `true` keeps the project's, a file name takes that one) and `needsProgram`.
 import { base, programs } from './wokwi.js';
@@ -41,11 +42,12 @@ export function variantFiles(project, files) {
   return files.map(file => {
     if (typeof edit.script === 'string' && base(file.name) === edit.script) return { ...file, name: inFolder(file.name, 'test.json') };
     if (edit.cut && /\.kicad_pcb$/i.test(file.name)) return { ...file, bytes: cutCopper(file.bytes, edit.cut) };
-    if (base(file.name) !== 'project.json' || !(edit.parts || edit.faults || edit.start)) return file;
+    if (base(file.name) !== 'project.json' || !(edit.parts || edit.firmware || edit.faults || edit.start)) return file;
     const settings = JSON.parse(new TextDecoder().decode(file.bytes));
     for (const [part, changes] of Object.entries(edit.parts ?? {})) {
       settings.parts = { ...settings.parts, [part]: { ...settings.parts?.[part], ...changes } };
     }
+    if (edit.firmware) settings.firmware = { ...settings.firmware, ...edit.firmware };
     if (edit.faults) settings.faults = [...settings.faults ?? [], ...edit.faults];
     if (edit.start) settings.start = [...settings.start ?? [], ...edit.start];
     return { ...file, bytes: new TextEncoder().encode(JSON.stringify(settings, null, 2)) };

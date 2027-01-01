@@ -10,7 +10,7 @@ const MM = 96 / 25.4;
 
 // ---------------------------------------------------------------- files
 
-const PROGRAM = /\.(bin|elf|uf2)$/i;
+const PROGRAM = /\.(bin|elf|uf2|hex)$/i;
 const SOURCE = /\.(ino|c|cpp|cc|h|hpp|s|py|rs|go|zig)$|platformio\.ini$|CMakeLists\.txt$/i;
 /** Pieces of a flash image that are not the program. */
 const PIECE = /bootloader|partition|boot_app0|ota_data|\/boot\./i;
@@ -95,13 +95,13 @@ export function pickFiles(files) {
 
   if (!found.length) {
     const source = files.find(f => SOURCE.test(f.name));
-    const how = 'Build it with the Arduino IDE (Sketch, Export Compiled Binary), PlatformIO or ESP-IDF and add the .bin, .elf or .uf2 file.';
+    const how = 'Build it with the Arduino IDE (Sketch, Export Compiled Binary), PlatformIO or ESP-IDF and add the .bin, .elf or .uf2 file, or .hex for the ATmega328P.';
     if (source) return give(null, `${base(source.name)} is source code. The Studio runs finished programs and does not compile. ${how}`);
     if (asked) return give(null, `wokwi.toml asks for ${asked}. Add that file too.`);
     return give(null, `The program is missing. ${how}`);
   }
   // One build leaves the same program in several forms: `app.bin`, `app.elf`, `app.merged.bin`.
-  const rank = f => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.elf$/i].findIndex(form => form.test(f.name));
+  const rank = f => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.hex$/i, /\.elf$/i].findIndex(form => form.test(f.name));
   found = [...found].sort((a, b) => rank(a) - rank(b));
   if (boards.length > 1) return shared(found, boards, named, give);
   const stems = [...new Set(found.map(programStem))];
@@ -109,7 +109,7 @@ export function pickFiles(files) {
   return give(found[0]);
 }
 
-export const programStem = f => base(f.name).replace(/(\.merged)?\.(bin|elf|uf2)$/i, '');
+export const programStem = f => base(f.name).replace(/(\.merged)?\.(bin|elf|uf2|hex)$/i, '');
 /** The ids of the controller boards of a diagram. */
 export const boardsOf = diagram => diagram.parts.filter(part => isBoard(part.type)).map(part => part.id);
 
@@ -337,6 +337,32 @@ function scale(type) {
 // XIAO boards are 17.8 by 21 mm with their USB socket above (Seeed's pages). The Rust board has
 // 16 pins at the left and 12 at the right; its size is our own.
 const xiao = look => ({ ...rows(17.8 * MM, 21 * MM, 2.9 * MM, 1.3 * MM, 'D0 D1 D2 D3 D4 D5 D6', '5V GND 3V3 D10 D9 D8 D7'), look });
+// Arduino Zero: the outline and headers of the Uno layout, 2.7 by 2.1 inch with the USB socket at
+// the left. Places in thousandths of an inch from the left edge; the ICSP header is near the right.
+const ZERO = (() => {
+  const mil = 0.096, pins = {};
+  const row = (names, from, y) => names.split(' ').forEach((name, i) => { pins[name] = [from * mil + i * PITCH, y]; });
+  row('SCL SDA AREF GND.1 13 12 11 10 9 8', 740, PITCH);
+  row('7 6 5 4 3 2 1 0', 1800, PITCH);
+  // The first hole of the power header, ATN, is not connected to anything here.
+  row('IOREF RESET 3.3V 5V GND.2 GND.3 VIN', 1200, 201.6 - PITCH);
+  row('A0 A1 A2 A3 A4 A5', 2000, 201.6 - PITCH);
+  for (const [i, pair] of [['MISO', '3.3V.2'], ['SCK', 'MOSI'], ['RESET.2', 'GND.4']].entries()) row(pair.join(' '), 2500, 900 * mil + i * PITCH);
+  return { size: [259.2, 201.6], pins, shape: 'controller', look: 'zero' };
+})();
+// Arduino Uno R3: the same outline and headers without an ICSP header of its own pins; the two holes
+// of the I2C bus are A4 and A5 once more.
+const UNO = (() => {
+  const mil = 0.096, pins = {};
+  const row = (names, from, y) => names.split(' ').forEach((name, i) => { pins[name] = [from * mil + i * PITCH, y]; });
+  row('A5.2 A4.2 AREF GND.1 13 12 11 10 9 8', 740, PITCH);
+  row('7 6 5 4 3 2 1 0', 1800, PITCH);
+  row('IOREF RESET 3.3V 5V GND.2 GND.3 VIN', 1200, 201.6 - PITCH);
+  row('A0 A1 A2 A3 A4 A5', 2000, 201.6 - PITCH);
+  return { size: [259.2, 201.6], pins, shape: 'controller', look: 'uno' };
+})();
+// Arduino Nano: 18 by 45 mm, two rows of fifteen pins 0.6 inch apart, seen with the USB socket above.
+const NANO = { ...rows(18 * MM, 45 * MM, (45 * MM - 14 * PITCH) / 2, (18 * MM - 6 * PITCH) / 2, '13 3.3V AREF A0 A1 A2 A3 A4 A5 A6 A7 5V RESET GND.1 VIN', '12 11 10 9 8 7 6 5 4 3 2 GND.2 RESET.2 0 1'), look: 'nano' };
 const RUST = (() => {
   const size = [23 * MM, 51 * MM], inset = 1.3 * MM, first = 8;
   const column = (names, x, from) => Object.fromEntries(names.split(' ').map((name, i) => [name, [x, from + i * PITCH]]));
@@ -434,6 +460,9 @@ const KINDS = {
   'board-xiao-esp32-c6': xiao('xiaoc6'),
   'board-xiao-samd21': xiao('xiaosamd'),
   'seeed-xiao-samd21': xiao('xiaosamd'),
+  'board-arduino-zero': ZERO,
+  'wokwi-arduino-uno': UNO,
+  'wokwi-arduino-nano': NANO,
   'board-stm32-bluepill': BLUE_PILL,
   'stm32-bluepill': BLUE_PILL,
   'board-stm32-blackpill': pill(20.8, '5V.2 GND.2 3V3.2 B10 B2 B1 B0 A7 A6 A5 A4 A3 A2 A1 A0 R C15 C14 C13 VB', 'blackpill'),

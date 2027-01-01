@@ -487,7 +487,7 @@ fn leave_out(imported: &mut Imported, diagram: &Diagram) -> Vec<String> {
 }
 
 fn is_program(name: &str) -> bool {
-    [".bin", ".elf", ".uf2"]
+    [".bin", ".elf", ".uf2", ".hex"]
         .iter()
         .any(|end| name.to_lowercase().ends_with(end))
 }
@@ -554,7 +554,11 @@ fn programs(files: &Files, boards: &[diagram::Board]) -> Result<Value, String> {
     let mut chosen = serde_json::Map::new();
     for board in boards {
         let id = &board.id;
-        let expected = format!("{id}.bin, {id}.elf or {id}.uf2");
+        let expected = if board.chip == "atmega328p" {
+            format!("{id}.hex, {id}.elf or {id}.bin")
+        } else {
+            format!("{id}.bin, {id}.elf or {id}.uf2")
+        };
         let own: Vec<_> = named
             .iter()
             .copied()
@@ -604,7 +608,7 @@ fn program(files: &Files) -> Result<String, String> {
         .collect();
     match programs[..] {
         [only] => Ok(only.clone()),
-        [] => Err("there is no program: add the compiled .bin, .elf or .uf2 file".into()),
+        [] => Err("there is no program: add the compiled .bin, .elf or .uf2 file, or .hex for the ATmega328P".into()),
         _ => Err(format!("more than one program: {programs:?}")),
     }
 }

@@ -269,9 +269,9 @@ fn an_import_says_what_it_cannot_do() {
         })
     };
     let esp = r#"{"id":"esp","type":"board-esp32-c3-devkitm-1"}"#;
-    let uno = r#"{"parts":[{"id":"uno","type":"wokwi-arduino-uno"}],"connections":[]}"#;
+    let uno = r#"{"parts":[{"id":"uno","type":"wokwi-arduino-mega"}],"connections":[]}"#;
     let error = open(uno, &["a.bin"]).err().unwrap();
-    assert!(error.contains("uno (wokwi-arduino-uno)"), "{error}");
+    assert!(error.contains("uno (wokwi-arduino-mega)"), "{error}");
     let alone = format!(r#"{{"parts":[{esp}],"connections":[]}}"#);
     assert!(open(&alone, &[]).err().unwrap().contains("no program"));
     assert!(open(&alone, &["a.bin", "b.elf"])

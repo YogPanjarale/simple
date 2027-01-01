@@ -106,6 +106,7 @@ pub fn to_board(diagram: &Diagram) -> Result<Imported, Vec<String>> {
             }
         })
         .collect();
+    translation.logic = hosts.first().map_or("3V3", |host| host.controller.logic());
     translation.join_pins(&hosts);
     translation.name_nets(&hosts);
     let monitors = translation.monitor_owner(&hosts);
@@ -198,6 +199,8 @@ pub(crate) struct Translation<'a> {
     settings: Map<String, Value>,
     start: Vec<Value>,
     pub(crate) names: BTreeMap<String, String>,
+    /// The supply that logic parts of the diagram work from: that of the first controller's pins.
+    pub(crate) logic: &'static str,
     missing: Vec<String>,
     notes: Vec<String>,
     problems: Vec<String>,
@@ -255,6 +258,7 @@ impl<'a> Translation<'a> {
             settings: Map::new(),
             start: Vec::new(),
             names: BTreeMap::new(),
+            logic: "3V3",
             missing: Vec::new(),
             notes: Vec::new(),
             problems: Vec::new(),
@@ -501,7 +505,7 @@ impl<'a> Translation<'a> {
     }
 
     /// The regulator of a controller board: what it gives comes out of the 5 V.
-    fn regulator(&mut self, net: &str, feed: &str) {
+    fn regulator(&mut self, net: &str, feed: &str, limit: Option<&str>) {
         if !self.fed.insert(net.to_owned()) {
             return;
         }
@@ -511,7 +515,11 @@ impl<'a> Translation<'a> {
             ("2", "GND".to_owned()),
             ("FEED", feed.to_owned()),
         ];
-        self.write(&name, "3.3V", "Simulation_SPICE:VDC", &pins, json!({"kind": "source"}));
+        let mut settings = json!({"kind": "source"});
+        if let Some(amps) = limit {
+            settings["limit"] = json!(amps);
+        }
+        self.write(&name, "3.3V", "Simulation_SPICE:VDC", &pins, settings);
     }
 
     /// Writes a controller board with what it carries. `wired` are the monitor's pins if its
@@ -520,13 +528,15 @@ impl<'a> Translation<'a> {
         let (part, controller) = (host.part, &host.controller);
         let volts3 = self.rail(&host.net_name("3V3"));
         let volts5 = self.rail(&host.net_name("5V"));
-        self.regulator(&volts3, &volts5);
+        let logic = self.rail(&host.net_name(controller.logic()));
+        // The AVR boards give at most 50 mA at their 3.3 V pin.
+        self.regulator(&volts3, &volts5, (controller.logic() == "5V").then_some("0.05"));
         self.supply(&volts5, "5V", Some(part), "laptop");
 
         let name = self.names[&part.id].clone();
         let mut pins: Vec<(String, String)> = Vec::new();
         for supply in controller.supplies {
-            pins.push(((*supply).to_owned(), volts3.clone()));
+            pins.push(((*supply).to_owned(), logic.clone()));
         }
         pins.push(("GND".to_owned(), "GND".to_owned()));
         pins.push((controller.reset.to_owned(), self.rail(&host.net_name("reset"))));
@@ -542,17 +552,17 @@ impl<'a> Translation<'a> {
 
         // What the board carries besides its chip.
         let reset = self.rail(&host.net_name("reset"));
-        self.resistor(format!("{name}-{}", controller.reset), "10k", volts3.clone(), reset);
+        self.resistor(format!("{name}-{}", controller.reset), "10k", logic.clone(), reset);
         if let Some(number) = controller.boot {
             let net = self.rail(&host.pad(number));
-            self.resistor(format!("{name}-BOOT"), "10k", volts3.clone(), net);
+            self.resistor(format!("{name}-BOOT"), "10k", logic.clone(), net);
         }
         if let Some((number, color, series)) = controller.lamp {
             let net = self.rail(&host.pad(number));
             let middle = self.free(format!("{name}-LAMP"));
             // A lamp that is low to light hangs from the supply instead of going to ground.
             let (from, to) = if controller.lamp_low {
-                (volts3.clone(), net)
+                (logic.clone(), net)
             } else {
                 (net, "GND".to_owned())
             };
@@ -646,7 +656,7 @@ impl<'a> Translation<'a> {
             self.names.insert(format!("{}:monitor", part.id), name.clone());
         }
         let pins = [
-            ("VCC", self.rail(&host.net_name("3V3"))),
+            ("VCC", self.rail(&host.net_name(controller.logic()))),
             ("GND", "GND".to_owned()),
             ("RXD", net),
             ("TXD", input),
@@ -654,6 +664,10 @@ impl<'a> Translation<'a> {
         let mut settings = json!({"kind": "terminal", "iq": 0});
         if controller.converter() {
             settings["pullup"] = json!(MONITOR_PULL);
+        }
+        // Programs for the AVR boards usually send at 9600 baud.
+        if controller.chip == "atmega328p" {
+            settings["baud"] = json!("9600");
         }
         self.write(&name, "monitor", "Wokwi:Monitor", &pins, settings);
         name

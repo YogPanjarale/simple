@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { SLIDERS, cardFiles, clockStarts, hole, holes, keypadKeys, knobAngle, knobPlace, litPath, needsRom, pickFiles, plan, readDiagram, route, tomlFirmware, wanted, pixelPlace, scriptFiles, standsAlone } from '../wokwi.js';
 import { SHAPES, bands, lcdRows } from '../looks.js';
 import { drawBench } from '../bench.js';
+import { pinText } from '../desk/schematic.js';
 import { PROJECTS } from '../projects.js';
 
 const file = (name, content = 'x') => ({ name, bytes: new TextEncoder().encode(content) });
@@ -474,6 +475,38 @@ test('more boards: pins on the board, drawn, and the Pico W needs the boot ROM t
   }
   assert.equal(needsRom({ parts: [{ type: 'board-pi-pico-w' }] }), true);
   assert.equal(needsRom({ parts: [{ type: 'board-xiao-esp32-c3' }] }), false);
+}));
+
+test('the Arduino Zero: the Uno outline, every header on its grid, numbers that are Arduino\'s', () => withDocument(() => {
+  const [part] = lay([{ id: 'z', type: 'board-arduino-zero' }]), g = element('g');
+  assert.deepEqual(part.size, [259.2, 201.6]);
+  SHAPES.controller(part, g)({ onboard: { kind: 'led', color: 'yellow', light: 1, amps: 0.001 } });
+  assert.equal(all(g).filter(e => e.getAttribute('data-mouth')).length, 2);
+  // Ten and eight holes above with 0.16 inch between them; a place for every pin of the map.
+  assert.ok(Math.abs(part.pins['7'][0] - part.pins['8'][0] - 0.16 * 96) < 0.01);
+  for (const name of [...'0123456789', '10', '11', '12', '13', 'A0', 'A5', 'SDA', 'SCL', '3.3V', '5V', 'VIN', 'IOREF', 'AREF', 'RESET', 'GND.1', 'MISO']) assert.ok(part.pins[name], name);
+  const diagram = { parts: [{ id: 'z', type: 'board-arduino-zero', attrs: {} }], wires: [] };
+  assert.equal(pinText(diagram, 'z:13').name, 'z.13');
+}));
+
+test('the Arduino Uno and Nano: one USB socket each, the Nano with rows 0.6 inch apart', () => withDocument(() => {
+  const [uno, nano] = lay([{ id: 'u', type: 'wokwi-arduino-uno' }, { id: 'n', type: 'wokwi-arduino-nano' }]);
+  assert.deepEqual(uno.size, [259.2, 201.6]);
+  for (const part of [uno, nano]) {
+    const g = element('g');
+    SHAPES.controller(part, g)({ onboard: { kind: 'led', color: 'yellow', light: 1, amps: 0.001 } });
+    assert.equal(all(g).filter(e => e.getAttribute('data-mouth')).length, 1, part.type);
+    for (const name of [...'0123456789', '10', '11', '12', '13', 'A0', 'A5', 'AREF', 'RESET', '3.3V', '5V', 'VIN', 'GND.1', 'GND.2']) assert.ok(part.pins[name], `${part.type} ${name}`);
+    for (const [name, [x, y]] of Object.entries(part.pins)) assert.ok(x >= 0 && x <= part.size[0] && y >= 0 && y <= part.size[1], `${part.type} ${name}`);
+  }
+  for (const name of ['IOREF', 'A4.2', 'A5.2']) assert.ok(uno.pins[name], name);
+  // Fifteen pins a side, on the grid of a breadboard.
+  assert.equal(Object.keys(nano.pins).length, 30);
+  assert.ok(Math.abs(nano.pins['1'][0] - nano.pins.VIN[0] - 0.6 * 96) < 0.01);
+  assert.ok(Math.abs(nano.pins.VIN[1] - nano.pins['13'][1] - 14 * 9.6) < 0.01);
+  assert.ok(nano.pins.A6 && nano.pins.A7);
+  for (const type of ['wokwi-arduino-uno', 'wokwi-arduino-nano']) assert.equal(pinText({ parts: [{ id: 'a', type, attrs: {} }], wires: [] }, 'a:13').name, 'a.13');
+  assert.equal(pick('blink.hex').program.name, 'blink.hex');
 }));
 
 test('the boards of our own list: pins inside the outline, sliders, and what they show', () => withDocument(() => {

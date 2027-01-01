@@ -7,7 +7,7 @@
 import { base, programStem, programs } from './wokwi.js';
 
 const LIST = 'flasher_args.json';
-const ENDINGS = /\.(bin|elf|uf2)$/i;
+const ENDINGS = /\.(bin|elf|uf2|hex)$/i;
 /** Left out when a project is opened, whatever its ending: see `programs`. */
 const PIECE = /bootloader|partition|boot_app0|ota_data|(^|\/)boot\./i;
 /** The boot ROM of the RP2040 has a place of its own: it is never the program. */
@@ -39,11 +39,11 @@ export function firmwareFiles(given) {
   const found = programs(given);
   if (!found.length) {
     const source = given.find(file => SOURCE.test(file.name));
-    return { problem: source ? `${base(source.name)} is source code; compile it and give the .bin, .elf or .uf2 file` : 'give a .bin, .elf or .uf2 file' };
+    return { problem: source ? `${base(source.name)} is source code; compile it and give the .bin, .elf or .uf2 file, or .hex for the ATmega328P` : 'give a .bin, .elf or .uf2 file, or .hex for the ATmega328P' };
   }
   const stems = [...new Set(found.map(programStem))];
   if (stems.length > 1) return { problem: `more than one program: ${stems.join(', ')}. Give only one of them` };
-  const rank = file => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.elf$/i].findIndex(form => form.test(file.name));
+  const rank = file => [/\.merged\.bin$/i, /\.uf2$/i, /\.bin$/i, /\.hex$/i, /\.elf$/i].findIndex(form => form.test(file.name));
   return { files: [[...found].sort((a, b) => rank(a) - rank(b))[0]] };
 }
 
