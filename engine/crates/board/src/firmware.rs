@@ -9,7 +9,7 @@ use silicon::elf::{self, Image, Segment};
 /// One program, given as one file or as the files of a build of several parts.
 pub struct Program {
     pub image: Image,
-    /// `elf`, `uf2`, `bin` or `esp-parts`.
+    /// `elf`, `uf2`, `bin`, `hex` or `esp-parts`.
     pub format: &'static str,
     /// The files that are in the image.
     pub names: Vec<String>,
@@ -53,6 +53,67 @@ fn behind_boot_loader(bytes: &[u8]) -> u32 {
     }
 }
 
+/// Intel HEX: lines of `:`, length, address, kind, data and a checksum that makes the sum of
+/// the bytes zero. Kinds 2 and 4 move what follows; 3 and 5 name a start and are left out.
+fn hex(bytes: &[u8]) -> Result<Image, elf::ImageError> {
+    use elf::ImageError::{BadMagic, Invalid, Truncated};
+    let mut segments: Vec<Segment> = Vec::new();
+    let mut base = 0u32;
+    let text = std::str::from_utf8(bytes).map_err(|_| BadMagic)?;
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let digits = line.strip_prefix(':').ok_or(BadMagic)?.as_bytes();
+        let nibble = |digit: u8| (digit as char).to_digit(16).ok_or(Invalid("HEX digit"));
+        let record = digits
+            .chunks(2)
+            .map(|two| match two {
+                &[high, low] => Ok((nibble(high)? * 16 + nibble(low)?) as u8),
+                _ => Err(Truncated),
+            })
+            .collect::<Result<Vec<u8>, _>>()?;
+        if record.len() < 5 || record.len() != record[0] as usize + 5 {
+            return Err(Truncated);
+        }
+        if record.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte)) != 0 {
+            return Err(Invalid("HEX checksum"));
+        }
+        let data = &record[4..record.len() - 1];
+        let shifted = || match data {
+            &[high, low] => Ok(u16::from_be_bytes([high, low]) as u32),
+            _ => Err(Invalid("HEX address")),
+        };
+        match record[3] {
+            0 => {
+                let at = base.wrapping_add(u16::from_be_bytes([record[1], record[2]]) as u32);
+                match segments.last_mut() {
+                    Some(last) if last.load.wrapping_add(last.bytes.len() as u32) == at => {
+                        last.bytes.extend_from_slice(data);
+                        continue;
+                    }
+                    _ => {}
+                }
+                segments.push(Segment {
+                    load: at,
+                    run: at,
+                    bytes: data.to_vec(),
+                    family: None,
+                });
+            }
+            1 => {
+                return Ok(Image {
+                    segments,
+                    ..Image::default()
+                });
+            }
+            2 => base = shifted()? << 4,
+            4 => base = shifted()? << 16,
+            3 | 5 => {}
+            _ => return Err(Invalid("HEX record kind")),
+        }
+    }
+    // Without its last line the file is cut off.
+    Err(Truncated)
+}
+
 /// The content decides, not the name of the file. `start`: where a plain image belongs.
 pub fn image(name: &str, bytes: &[u8], start: u32) -> Result<Image, String> {
     let image = if bytes.starts_with(b"\x7fELF") {
@@ -61,6 +122,8 @@ pub fn image(name: &str, bytes: &[u8], start: u32) -> Result<Image, String> {
         elf::uf2(bytes)
     } else if bytes.is_empty() {
         return Err(format!("{name} is empty"));
+    } else if bytes.starts_with(b":") {
+        hex(bytes)
     } else {
         Ok(elf::raw(bytes, start))
     };
@@ -86,7 +149,7 @@ pub fn read(chip: &str, files: &[(String, Vec<u8>)]) -> Result<Program, String> 
         "ino" | "c" | "cpp" | "cc" | "h" | "hpp" | "s" | "py" | "rs" | "go" | "zig"
     ) {
         return Err(format!(
-            "{name} is source code; compile it and give the .bin, .elf or .uf2 file"
+            "{name} is source code; compile it and give the .bin, .elf, .uf2 or .hex file"
         ));
     }
     let format = if bytes.starts_with(b"\x7fELF") {
@@ -95,8 +158,10 @@ pub fn read(chip: &str, files: &[(String, Vec<u8>)]) -> Result<Program, String> 
         "uf2"
     } else if ending == "bin" {
         "bin"
+    } else if ending == "hex" && chip == "atmega328p" {
+        "hex"
     } else {
-        return Err(format!("{name} is no program: give a .bin, .elf or .uf2 file"));
+        return Err(format!("{name} is no program: give a .bin, .elf, .uf2 or .hex file"));
     };
     let image = image(name, bytes, flash_start(chip, bytes))?;
     if image.segments.iter().all(|segment| segment.bytes.is_empty()) {
@@ -105,6 +170,7 @@ pub fn read(chip: &str, files: &[(String, Vec<u8>)]) -> Result<Program, String> 
     match format {
         "elf" => check_elf(chip, name, bytes, &image)?,
         "uf2" => check_uf2(chip, name, &image)?,
+        "hex" => {}
         _ => check_bin(chip, name, bytes)?,
     }
     Ok(Program {
@@ -124,11 +190,13 @@ fn check_elf(chip: &str, name: &str, bytes: &[u8], image: &Image) -> Result<(), 
     let wanted = match chip {
         "esp32c3" | "esp32c6" => 243,
         "esp32" | "esp32s3" => 94,
+        "atmega328p" => 83,
         _ => 40,
     };
     if machine != wanted {
         let what = match machine {
             40 => "an ARM controller",
+            83 => "an AVR controller",
             94 => "an Xtensa controller (ESP32, ESP32-S3)",
             243 => "a RISC-V controller",
             _ => "another processor",
@@ -225,6 +293,16 @@ fn check_esp_image(chip: &str, name: &str, bytes: &[u8], at: usize) -> Result<()
 }
 
 fn check_bin(chip: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+    if chip == "atmega328p" {
+        // No header to look at: it has to fit and to begin with an instruction.
+        return if bytes.len() <= 0x8000 && !bytes.starts_with(&[0xff, 0xff]) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{name} is no program for the {chip}: too large or empty at the start"
+            ))
+        };
+    }
     if esp_id(chip).is_none() {
         // The RP2040 has its second stage in front of the table: datasheet 2.8.1.3.
         let skip = if matches!(chip, "pico" | "rp2040") { 0x100 } else { 0 };
@@ -339,4 +417,31 @@ fn parts(chip: &str, list: &[u8], files: &[(String, Vec<u8>)]) -> Result<Program
         format: "esp-parts",
         names,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intel_hex_is_read_for_the_atmega328p() {
+        let text = b":0400000001020304F2\r\n:020004000506EF\r\n:020000040001F9\r\n:01001000AA45\r\n:00000001FF\r\n";
+        let program = read("atmega328p", &[("a.hex".into(), text.to_vec())]).unwrap();
+        assert_eq!(program.format, "hex");
+        let parts: Vec<_> = program
+            .image
+            .segments
+            .iter()
+            .map(|s| (s.load, s.bytes.clone()))
+            .collect();
+        assert_eq!(parts, [(0, vec![1, 2, 3, 4, 5, 6]), (0x1_0010, vec![0xaa])]);
+        for broken in [
+            &b":0400000001020304F3\n:00000001FF\n"[..],
+            b":0400000001020304F2\n",
+            b":04000000",
+        ] {
+            assert!(read("atmega328p", &[("a.hex".into(), broken.to_vec())]).is_err());
+        }
+        assert!(read("samd21", &[("a.hex".into(), text.to_vec())]).is_err());
+    }
 }

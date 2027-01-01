@@ -8,6 +8,7 @@ description = "Local browser interface for simulated circuit boards"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+avr = { path = "../engine/crates/avr" }
 board = { path = "../engine/crates/board" }
 copper = { path = "../engine/crates/copper" }
 diagram = { path = "../engine/crates/diagram" }

@@ -144,7 +144,8 @@ function small(g, list) {
 }
 
 function socket(g, cx, top, kind, up) {
-  const [w, h] = kind === 'c' ? [8.9 * MM, 7.3 * MM] : [7.6 * MM, 5.6 * MM];
+  // USB-C, micro, the square USB-B and mini: width and depth.
+  const [w, h] = { c: [8.9, 7.3], b: [12, 16], mini: [7.7, 9.2] }[kind]?.map(size => size * MM) ?? [7.6 * MM, 5.6 * MM];
   const y = up ? top : top - h;
   box(g, cx - w / 2, y, w, h, { rx: kind === 'c' ? 2.5 : 1.2, fill: 'url(#shell)', stroke: '#757c83', 'stroke-width': 0.6 });
   // The lip at its mouth, the seam of the folded sheet, and the four feet in the board.
@@ -296,6 +297,150 @@ BOARDS.xiaosamd = (g, w, h) => {
   lamp(g, middle + 8, 6.3 * MM, '#3f7fd6');
   return [middle, 6.3 * MM];
 };
+/** A female header seen from above, with a square hole at each place. */
+function header(g, x, y, holes) {
+  box(g, x - 4.8, y - 4.8, (holes - 1) * 9.6 + 9.6, 9.6, { rx: 0.8, fill: '#17191b', stroke: '#050606', 'stroke-width': 0.5 });
+  for (let i = 0; i < holes; i++) box(g, x + i * 9.6 - 2.1, y - 2.1, 4.2, 4.2, { rx: 0.4, fill: '#050606', stroke: '#565c62', 'stroke-width': 0.7 });
+}
+
+/** The Arduino Zero: two USB sockets and the supply jack at the left, the chip turned by 45 degrees. */
+BOARDS.zero = (g, w, h) => {
+  const light = { fill: '#eef4f5' };
+  for (const [x, y] of [[15.2, 2.5], [14, 50.8], [66, 17.8], [66, 45.7]]) draw('circle', { cx: x * MM, cy: y * MM, r: 1.6 * MM, fill: '#22271f', stroke: '#cdb06a', 'stroke-width': 1.4 }, g);
+  // The native port comes first: the cable goes to the first socket drawn. Below it the port of the debugger.
+  for (const [y, name] of [[50, 'NATIVE'], [112, 'PROG']]) {
+    socket(draw('g', { transform: `translate(-3 ${y}) rotate(-90)` }, g), 0, 0, 'micro', true);
+    words(g, 24, y + 1.5, name, 4.4, { ...light, 'text-anchor': 'start' });
+  }
+  // The supply jack.
+  box(g, -6, 153, 54, 36, { rx: 2, fill: 'url(#plastic)', stroke: '#050606', 'stroke-width': 0.6 });
+  box(g, -6, 156, 12, 30, { rx: 1, fill: '#0b0c0d' });
+  draw('path', { d: 'M20 153v36M38 153v36', stroke: '#4d5154', 'stroke-width': 0.8 }, g);
+  key(g, 46, 26, 'RESET');
+  // The debugger with its crystal, and the regulator.
+  chip(g, 66, 96, 26, 26, 'EDBG');
+  crystal(g, 66, 126, 18, 8);
+  regulator(g, 66, 160);
+  chip(draw('g', { transform: 'translate(140 112) rotate(45)' }, g), 0, 0, 7 * MM, 7 * MM, 'SAMD21');
+  crystal(g, 104, 122, 16, 7);
+  small(g, [[26, 22, 'c'], [28.5, 22, 'c'], [31, 22, 'r'], [43.5, 25, 'c'], [43.5, 27, 'r'], [43.5, 34, 'c'], [30, 38, 'r'], [33, 38, 'c'], [36, 38, 'c'], [53, 36, 'r', true], [56, 36, 'c', true], [22, 36, 'r', true], [52, 45, 'c']]);
+  words(g, 196, 82, 'ZERO', 17, { ...light, 'font-weight': 700, 'letter-spacing': 1.5 });
+  // The LEDs of the serial port stay dark; the one of the supply is lit.
+  for (const [y, name] of [[62, 'TX'], [72, 'RX']]) {
+    lamp(g, 108, y, '#dfe3dc');
+    words(g, 114, y + 1.5, name, 4.2, { ...light, 'text-anchor': 'start' });
+  }
+  lamp(g, 216, 106, '#3ad06a');
+  words(g, 216, 115, 'ON', 4.2, light);
+  words(g, 96, 49.5, 'L', 4.6, light);
+  // The headers, each with its pin names beside it.
+  header(g, 71.04, 9.6, 10);
+  header(g, 172.8, 9.6, 8);
+  header(g, 105.6, h * MM - 9.6, 8);
+  header(g, 192, h * MM - 9.6, 6);
+  box(g, 235.2, 81.6, 19.2, 28.8, { rx: 0.8, fill: '#17191b' });
+  for (const x of [240, 249.6]) for (const y of [86.4, 96, 105.6]) joint(g, x, y);
+  words(g, 244.8, 118, 'ICSP', 4.4, light);
+  words(g, 158, 41, 'DIGITAL (PWM~)', 5, light);
+  words(g, 139, 162, 'POWER', 5, light);
+  words(g, 216, 162, 'ANALOG IN', 5, light);
+  return [106, 48];
+};
+/** The Uno outline: two corners cut at the right. In pixels. */
+BOARDS.zero.outline = 'M2 0H243.8L249.6 5.8V51.8L259.2 61.4V177.6L249.6 187.2V199.6Q249.6 201.6 247.6 201.6H2Q0 201.6 0 199.6V2Q0 0 2 0Z';
+/** The names of its pins, upright beside the headers: the drawing's own, as the holes are in rows. */
+BOARDS.zero.pins = (g, part) => {
+  const name = (x, y, text, anchor) => words(g, x + 1.6, y, text, 4.6, { fill: '#eef4f5', transform: `rotate(-90 ${x + 1.6} ${y})`, 'text-anchor': anchor });
+  for (const [pin, [x, y]] of Object.entries(part.pins)) {
+    // The ICSP header carries only its own name.
+    const icsp = y > 20 && y < part.size[1] - 20;
+    if (!icsp) name(x, y < 20 ? y + 6.5 : y - 6.5, pin.replace(/\.\d$/, ''), y < 20 ? 'end' : 'start');
+    draw('title', {}, draw('circle', { cx: x, cy: y, r: 3.6, fill: 'transparent' }, g), pin);
+  }
+  name(96, part.size[1] - 16.1, 'ATN', 'start');
+};
+/** The Arduino Uno R3: the square USB socket and the supply jack at the left, the controller in its socket. */
+BOARDS.uno = (g, w, h) => {
+  const light = { fill: '#eef4f5' };
+  for (const [x, y] of [[15.2, 2.5], [14, 50.8], [66, 17.8], [66, 45.7]]) draw('circle', { cx: x * MM, cy: y * MM, r: 1.6 * MM, fill: '#22271f', stroke: '#cdb06a', 'stroke-width': 1.4 }, g);
+  socket(draw('g', { transform: 'translate(-23 58) rotate(-90)' }, g), 0, 0, 'b', true);
+  box(g, -8, 153, 56, 36, { rx: 2, fill: 'url(#plastic)', stroke: '#050606', 'stroke-width': 0.6 });
+  box(g, -8, 156, 12, 30, { rx: 1, fill: '#0b0c0d' });
+  draw('path', { d: 'M20 153v36M38 153v36', stroke: '#4d5154', 'stroke-width': 0.8 }, g);
+  key(g, 30, 17, 'RESET');
+  // The USB converter with its programming pads, the crystals and the regulator.
+  chip(g, 66, 66, 5 * MM, 5 * MM, '16U2');
+  for (const x of [56, 66, 76]) for (const y of [36, 45]) joint(g, x, y);
+  crystal(g, 66, 91, 16, 7);
+  regulator(g, 66, 132, '1117 5.0');
+  // The controller, a DIP-28 in its socket: fourteen legs a side, the notch at the left.
+  box(g, 106, 122, 142, 36, { rx: 1.5, fill: '#17191b', stroke: '#050606', 'stroke-width': 0.6 });
+  for (let i = 0; i < 14; i++) for (const y of [126, 149]) box(g, 113.4 + i * 9.6, y, 3.6, 5, { fill: '#c9ced2' });
+  box(g, 110, 130.5, 134, 19, { rx: 1, fill: 'url(#plastic)', stroke: '#050606', 'stroke-width': 0.5 });
+  draw('path', { d: 'M110 136a4 4 0 0 1 0 8z', fill: '#050606' }, g);
+  words(g, 177, 142, 'ATMEGA328P', 6, { fill: '#b8bec3' });
+  crystal(g, 120, 108, 26, 10);
+  small(g, [[15, 24, 'c'], [19, 24, 'r'], [23, 24, 'c'], [25, 28, 'r', true], [40, 30, 'c'], [43, 30, 'r'], [46, 30, 'c'], [49, 30, 'r'], [25, 33, 'c', true]]);
+  words(g, 184, 89, 'UNO', 24, { ...light, 'font-weight': 700, 'letter-spacing': 2 });
+  for (const [y, name] of [[62, 'TX'], [72, 'RX']]) {
+    lamp(g, 108, y, '#dfe3dc');
+    words(g, 114, y + 1.5, name, 4.2, { ...light, 'text-anchor': 'start' });
+  }
+  lamp(g, 222, 70, '#3ad06a');
+  words(g, 222, 79, 'ON', 4.2, light);
+  words(g, 96, 49.5, 'L', 4.6, light);
+  header(g, 71.04, 9.6, 10);
+  header(g, 172.8, 9.6, 8);
+  header(g, 105.6, h * MM - 9.6, 8);
+  header(g, 192, h * MM - 9.6, 6);
+  box(g, 235.2, 81.6, 19.2, 28.8, { rx: 0.8, fill: '#17191b' });
+  for (const x of [240, 249.6]) for (const y of [86.4, 96, 105.6]) joint(g, x, y);
+  words(g, 244.8, 118, 'ICSP', 4.4, light);
+  words(g, 158, 41, 'DIGITAL (PWM~)', 5, light);
+  words(g, 139, 169, 'POWER', 5, light);
+  words(g, 216, 169, 'ANALOG IN', 5, light);
+  return [106, 48];
+};
+BOARDS.uno.outline = BOARDS.zero.outline;
+BOARDS.uno.pins = (g, part) => {
+  const name = (x, y, text, anchor) => words(g, x + 1.6, y, text, 4.6, { fill: '#eef4f5', transform: `rotate(-90 ${x + 1.6} ${y})`, 'text-anchor': anchor });
+  const other = { 'A4.2': 'SDA', 'A5.2': 'SCL' };
+  for (const [pin, [x, y]] of Object.entries(part.pins)) {
+    name(x, y < 20 ? y + 6.5 : y - 6.5, other[pin] ?? pin.replace(/\.\d$/, ''), y < 20 ? 'end' : 'start');
+    draw('title', {}, draw('circle', { cx: x, cy: y, r: 3.6, fill: 'transparent' }, g), pin);
+  }
+};
+/** The Arduino Nano: the mini USB socket at the upper end, the controller turned by 45 degrees. */
+BOARDS.nano = (g, w, h) => {
+  const middle = (w * MM) / 2, light = { fill: '#eef4f5' };
+  for (const x of [1.6, w - 1.6]) for (const y of [1.6, h - 1.6]) draw('circle', { cx: x * MM, cy: y * MM, r: 0.8 * MM, fill: '#22271f', stroke: '#cdb06a', 'stroke-width': 1 }, g);
+  socket(g, middle, -1.2 * MM, 'mini', true);
+  chip(draw('g', { transform: `translate(${middle} 66) rotate(45)` }, g), 0, 0, 5.8 * MM, 5.8 * MM, '328P');
+  crystal(g, middle, 40, 16, 6);
+  key(g, middle, 103, 'RST');
+  for (const [x, name] of [[27, 'TX'], [41, 'RX']]) {
+    lamp(g, x, 114, '#dfe3dc');
+    words(g, x, 120, name, 3.6, light);
+  }
+  lamp(g, 41, 127, '#3ad06a');
+  words(g, 41, 133, 'ON', 3.6, light);
+  words(g, 27, 133, 'L', 3.6, light);
+  words(g, middle, 145, 'NANO', 9, { ...light, 'font-weight': 700, 'letter-spacing': 1 });
+  // The ICSP header at the far end.
+  box(g, middle - 14.4, 147.8, 28.8, 19.2, { rx: 0.8, fill: '#17191b' });
+  for (const x of [-9.6, 0, 9.6]) for (const y of [152.6, 162.2]) joint(g, middle + x, y);
+  return [27, 127];
+};
+/** The names as the board prints them, beside the pins inside the two rows. */
+BOARDS.nano.pins = (g, part) => {
+  const printed = { 0: 'RX0', 1: 'TX1', '3.3V': '3V3', AREF: 'REF', RESET: 'RST' };
+  for (const [pin, [x, y]] of Object.entries(part.pins)) {
+    const plain = pin.replace(/\.\d$/, ''), left = x < part.size[0] / 2;
+    joint(g, x, y);
+    draw('title', {}, g.lastChild, pin);
+    words(g, left ? x + 4.6 : x - 4.6, y + 1.5, printed[plain] ?? (/^\d+$/.test(plain) ? `D${plain}` : plain), 4.2, { fill: '#eef4f5', 'text-anchor': left ? 'start' : 'end' });
+  }
+};
 BOARDS.rust = (g, w, h) => {
   socket(g, (w * MM) / 2, -1.2 * MM, 'c', true);
   radio(g, (w * MM) / 2, (h - 17) * MM, { ...MINI, name: 'ESP32-C3-MINI-1' });
@@ -358,10 +503,10 @@ BOARDS.blackpill = (g, w, h) => {
 };
 
 /** A voltage regulator with its wide cooling tab. */
-function regulator(g, cx, cy) {
+function regulator(g, cx, cy, name = '1117 3.3') {
   draw('path', { d: `M${cx - 8} ${cy + 8}v5M${cx} ${cy + 8}v5M${cx + 8} ${cy + 8}v5M${cx - 5} ${cy - 10}h10`, stroke: '#c9ced2', 'stroke-width': 3 }, g);
   box(g, cx - 12, cy - 6.5, 24, 13.2, { rx: 0.5, fill: 'url(#plastic)', stroke: '#16181a', 'stroke-width': 0.4 });
-  words(g, cx, cy + 1.6, '1117 3.3', 3.8, { fill: '#9ba1a6' });
+  words(g, cx, cy + 1.6, name, 3.8, { fill: '#9ba1a6' });
 }
 
 function lamp(g, x, y, fill) {
@@ -525,14 +670,17 @@ export const SHAPES = {
   controller(part, g) {
     // The Pico and the XIAO boards have half holes at the rim instead of headers.
     const [w, h] = part.size, pico = /^(pico|xiao)/.test(part.look);
-    draw('rect', { class: `pcb ${part.look}`, width: w, height: h, rx: pico ? 1.5 : 2 }, g);
+    const { outline, pins: named } = BOARDS[part.look];
+    if (outline) draw('path', { class: `pcb ${part.look}`, d: outline }, g);
+    else draw('rect', { class: `pcb ${part.look}`, width: w, height: h, rx: pico ? 1.5 : 2 }, g);
     copper(g, w, h);
     // A board without an LED answers no place for one.
     const spot = BOARDS[part.look](g, w / MM, h / MM), [x, y] = spot ?? [0, 0];
     const glow = draw('circle', { class: 'glow', cx: x, cy: y, r: 8, opacity: 0 }, g);
     const plain = part.look !== 's3' && part.look !== 'c3' && part.look !== 'c6';
     const light = !spot ? null : plain ? lamp(g, x, y, '#dfe3dc') : draw('circle', { cx: x, cy: y, r: 3.4, fill: '#dfe3dc', opacity: 0 }, g);
-    pins(g, part, !pico);
+    if (named) named(g, part);
+    else pins(g, part, !pico);
     return ({ onboard }) => {
       if (!onboard || !light) return;
       const { level, rgb } = ledLight(onboard), on = level > 0.02;

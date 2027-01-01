@@ -31,7 +31,7 @@ Many simulators replace the program or treat a wire as "on" or "off". Here
 
 | | |
 |---|---|
-| Chips | RP2040 (Raspberry Pi Pico), ESP32, ESP32-S3, ESP32-C3, ESP32-C6, STM32F103, F405, F407, F411 (Blue Pill, Black Pill), SAMD21G18 (Seeed XIAO SAMD21) |
+| Chips | RP2040 (Raspberry Pi Pico), ESP32, ESP32-S3, ESP32-C3, ESP32-C6, STM32F103, F405, F407, F411 (Blue Pill, Black Pill), SAMD21G18 (Seeed XIAO SAMD21, Arduino Zero), ATmega328P (Arduino Uno, Nano) |
 | Basic parts | resistor, capacitor, coil, diode, LED, transistors, regulators, battery and charger |
 | Chips without a program | NE555, op-amps, comparators, 74HC and CD4000 logic; more from SPICE files (`.lib`, `.mod`): diodes, transistors and subcircuits made of them |
 | Input | button, switch, DIP switch, tilt switch, knob, slider, joystick, rotary encoder, touch pads, keypad |
@@ -66,7 +66,7 @@ python start.py
 
 Then open the address it prints.
 
-The ESP32, STM32 and SAMD21 projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
+The ESP32, STM32, SAMD21 and ATmega328P projects start right away. Projects with a Pico ask for the boot ROM of the RP2040, which may not
 be passed on here; `engine/scripts/rp2040-rom.sh` fetches it from Raspberry Pi. More about the
 Studio, and how to open your own board, is in [studio/README.md](studio/README.md).
 
@@ -77,7 +77,7 @@ Plain Rust and plain JavaScript, without a framework.
 | Folder | What it does |
 |---|---|
 | `engine/crates/arm`, `riscv`, `xtensa` | run the instructions of the processors |
-| `engine/crates/rp2`, `esp`, `stm32` | the chips around them: timers, pins, buses, radio |
+| `engine/crates/rp2`, `esp`, `stm32`, `samd`, `avr` | the chips around them: timers, pins, buses, radio |
 | `engine/crates/solver` | voltages and currents of a circuit over time |
 | `engine/crates/board` | parts, wires, checks, defects and run-throughs |
 | `engine/crates/copper`, `diagram` | read KiCad boards and Wokwi diagrams |
@@ -96,7 +96,7 @@ cd engine
 cargo test --workspace
 ```
 
-These are 1372 tests. Those that need a file which may not be passed on say so and are skipped.
+These are 1417 tests. Those that need a file which may not be passed on say so and are skipped.
 
 ## Not there yet
 

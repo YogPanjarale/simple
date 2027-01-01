@@ -99,7 +99,7 @@ fn is_settings(value: &Value) -> bool {
 }
 
 fn only_program(session: &Session, files: &Files) -> Result<Option<(String, String)>, String> {
-    let ends = [".bin", ".elf", ".uf2"];
+    let ends = [".bin", ".elf", ".uf2", ".hex"];
     let programs: Vec<_> = files
         .iter()
         .map(|file| &file.0)

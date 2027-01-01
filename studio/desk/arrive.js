@@ -44,7 +44,7 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
     list.push({ state: 'missing', what: 'MicroPython', detail: 'Required for .py files. Add the .uf2 file; it is stored in this browser.', python: true });
   } else {
     const asked = picked?.asked ? `wokwi.toml refers to ${picked.asked}. ` : '';
-    const detail = source ? `${asked}${base(source.name)} is source code. Compile it and add the resulting firmware file.` : `${asked}Add the compiled firmware: .bin, .elf or .uf2.`;
+    const detail = source ? `${asked}${base(source.name)} is source code. Compile it and add the resulting firmware file.` : `${asked}Add the compiled firmware: .bin, .elf or .uf2, or .hex for the ATmega328P.`;
     list.push({ state: 'missing', what: 'Firmware', detail, ways: BUILD, write: needsRom && !board && !source });
   }
   if (needsRom) {
@@ -57,7 +57,7 @@ export function checklist(given, { needsRom = false, rom = false, python = null 
   if (files.some(file => base(file.name) === 'test.json')) list.push({ state: 'extra', what: 'Test script', detail: 'test.json' });
   return list;
 }
-export const stem = name => base(name).replace(/(\.merged)?\.(bin|elf|uf2)$/i, '');
+export const stem = name => base(name).replace(/(\.merged)?\.(bin|elf|uf2|hex)$/i, '');
 
 /** Without the others of its kind: what remains when the person has chosen `name`. */
 export function only(files, name) {

@@ -14,6 +14,7 @@ pub fn registry(name: &str) -> Option<Box<dyn Chip>> {
         "esp32s3" => Some(Box::new(esp::Esp32S3::new(esp::Parts::default()).ok()?)),
         "esp32c3" => Some(Box::new(esp::Esp::new(esp::Model::C3, esp::Parts::default()).ok()?)),
         "esp32c6" => Some(Box::new(esp::Esp::new(esp::Model::C6, esp::Parts::default()).ok()?)),
+        "atmega328p" => Some(Box::new(avr::Atmega328p::new())),
         "samd21" => Some(Box::new(samd::Samd21::new())),
         "stm32f103" => Some(Box::new(stm32::Stm32::new(&stm32::part::F103C8))),
         "stm32f411" => Some(Box::new(stm32::Stm32::new(&stm32::part::F411CE))),

@@ -106,8 +106,11 @@ test('A drawn circuit is a file, and that file is the circuit', () => {
   assert.equal(JSON.parse(new TextDecoder().decode(files[0].bytes)).parts.length, 3);
 });
 
-test('Every board goes into a breadboard: rotated when it is dropped, or told that it must be', () => {
-  const boards = CATALOG.filter(({ type }) => isBoard(type));
+// These have sockets on top, not pins below, and lie beside a breadboard.
+const BESIDE = ['board-arduino-zero', 'wokwi-arduino-uno'];
+
+test('Every board with pins below goes into a breadboard: rotated when it is dropped, or told that it must be', () => {
+  const boards = CATALOG.filter(({ type }) => isBoard(type) && !BESIDE.includes(type));
   for (const { type } of boards) for (const shift of [0, 4, 9]) {
     const draft = blank(), board = draft.part(draft.add('wokwi-breadboard-half', { x: 200, y: 120 })), id = draft.add(type, { x: 200 + shift, y: 120 + shift });
     const pins = Object.keys(lookOf(type).pins).length;
@@ -122,6 +125,16 @@ test('Every board goes into a breadboard: rotated when it is dropped, or told th
     assert.equal(draft.plugs(id).length, pins, type);
     draft.turn(board.id);
     assert.equal(draft.plugs(id).length, pins, type);
+  }
+});
+
+test('The Arduino Uno and Zero do not plug into a breadboard, in no rotation', () => {
+  for (const type of BESIDE) {
+    assert.ok(CATALOG.some(part => part.type === type), type);
+    const draft = blank();
+    draft.add('wokwi-breadboard-half', { x: 200, y: 120 });
+    const id = draft.add(type, { x: 200, y: 120 });
+    for (let turn = 0; turn < 4; turn += 1, draft.turn(id)) assert.ok(draft.plugs(id).length < Object.keys(lookOf(type).pins).length, type);
   }
 });
 

@@ -1,0 +1,16 @@
+{
+  "board": "safety.kicad_pcb",
+  "firmware": { "U1": "safety.elf", "U2": "safety-b.elf" },
+  "parts": {
+    "J1": { "kind": "source", "type": "bench", "v": 24, "limit": 5, "r": 0.05, "pins": { "1": "+", "2": "-" } },
+    "J2": { "kind": "estop" },
+    "J3": { "kind": "source", "type": "bench", "v": 24, "limit": 5, "r": 0.05, "pins": { "1": "+", "2": "-" } },
+    "J4": { "kind": "heater", "v": 24, "w": 4.8 },
+    "J5": { "kind": "terminal", "pins": { "1": "RXD", "2": "GND" } },
+    "J6": { "kind": "terminal", "pins": { "1": "RXD", "2": "GND" } },
+    "Y1": { "kind": "open" },
+    "Y2": { "kind": "open" },
+    "K1": { "guided": 1 },
+    "K2": { "guided": 1 }
+  }
+}

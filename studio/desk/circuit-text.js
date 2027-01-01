@@ -230,12 +230,14 @@ export const circuitFile = circuit => ({ name: `${(circuit.name || 'circuit').re
 
 /** The pins of a board that its text comes from and goes to. */
 const SERIAL = [['TX', 'RX'], ['TX0', 'RX0'], ['GP0', 'GP1']];
+/** Boards that name the two by number. */
+const NUMBERED = { 'board-arduino-zero': ['1', '0'], 'wokwi-arduino-uno': ['1', '0'], 'wokwi-arduino-nano': ['1', '0'] };
 
 /** The circuit as the diagram that the engine reads. The serial monitor is added if its pins are free. */
 export function toDiagram({ parts, wires }) {
   const connections = wires.map(({ from, to, color, path }) => [from, to, color, path]);
   const board = parts.find(part => isBoard(part.type)), pins = board ? lookOf(board.type, board.attrs)?.pins ?? {} : {};
-  const pair = SERIAL.find(([tx]) => Object.hasOwn(pins, tx));
+  const pair = NUMBERED[board?.type] ?? SERIAL.find(([tx]) => Object.hasOwn(pins, tx));
   const used = new Set(wires.flatMap(({ from, to }) => [from, to]));
   if (pair && !pair.some(pin => used.has(`${board.id}:${pin}`))) {
     connections.push([`${board.id}:${pair[0]}`, `${MONITOR}:RX`, '', []], [`${board.id}:${pair[1]}`, `${MONITOR}:TX`, '', []]);

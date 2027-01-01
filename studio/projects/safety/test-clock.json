@@ -1,0 +1,16 @@
+{
+  "name": "the clock of chip B runs 8 % slow after 1 s: load off",
+  "steps": [
+    { "wait": "100ms" },
+    { "do": { "part": "SW3", "do": "press" } },
+    { "wait": "50ms" },
+    { "do": { "part": "SW3", "do": "release" } },
+    { "expect": { "within": "100ms", "state": { "J4": { "amps": [0.19, 0.21] } } } },
+    { "expect": { "within": "1s", "state": { "J4": { "amps": [null, 0.001] } }, "serial": { "J5": "fault: the other chip is silent" } } },
+    { "do": { "part": "SW3", "do": "press" } },
+    { "wait": "50ms" },
+    { "do": { "part": "SW3", "do": "release" } },
+    { "wait": "100ms" },
+    { "expect": { "within": "1ms", "state": { "J4": { "amps": [null, 0.001] } } } }
+  ]
+}

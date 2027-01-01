@@ -13,6 +13,8 @@ const NOTHING = new Set(['wokwi-text', 'wokwi-junction', 'wokwi-gnd', 'wokwi-vcc
 const ROW = 20, LONG = 60, STUB = 20, WIDE = 6.2;
 /** With more pins than this, only those in use are drawn. */
 const ALL = 16;
+/** Boards whose numbers are Arduino's, not the chip's. */
+const NUMBERED = new Set(['board-arduino-zero', 'wokwi-arduino-uno', 'wokwi-arduino-nano']);
 
 const split = end => [end.slice(0, end.indexOf(':')), end.slice(end.indexOf(':') + 1)];
 /** Pins that are one inside the part, such as GND.1 and GND.2, or the two legs of one side of a button. */
@@ -20,7 +22,7 @@ const plain = pin => pin.replace(/\.(\d+|[lr])$/, '');
 
 /** What to say of a pin or a hole: `{ name, net }`, such as "esp.5 (GPIO5)" and what it is joined to. */
 export function pinText(diagram, end) {
-  const [id, pin] = split(end), part = diagram.parts.find(part => part.id === id), gpio = part && isBoard(part.type) && /^(GP)?(\d+)$/.exec(pin);
+  const [id, pin] = split(end), part = diagram.parts.find(part => part.id === id), gpio = part && isBoard(part.type) && !NUMBERED.has(part.type) && /^(GP)?(\d+)$/.exec(pin);
   const name = `${id}.${pin}${gpio ? ` (GPIO${gpio[2]})` : ''}`;
   // A wire from a hole to itself changes nothing, and puts its strip among the nets.
   const probe = { id: '\0', type: 'probe' }, nets = netsOf({ ...diagram, parts: [...diagram.parts, probe], wires: [...diagram.wires, { from: '\0:0', to: end, path: [] }] });
@@ -51,7 +53,7 @@ export function netsOf(diagram) {
     const group = groups.get(root(end)), source = isBoard(part.type);
     if (part.type === 'wokwi-gnd' || (source && /^A?GND$/i.test(pin))) group.ground = true;
     else if (part.type === 'wokwi-vcc') group.supply ||= '5V';
-    else if (source && /^(3V3|5V|VBUS|VSYS|VIN)$/i.test(pin)) group.supply ||= pin.toUpperCase();
+    else if (source && /^(3V3|3\.3V|IOREF|5V|VBUS|VSYS|VIN)$/i.test(pin)) group.supply ||= pin.toUpperCase();
     if (!isBreadboard(part.type) && !NOTHING.has(part.type)) group.pins.push({ id, pin });
   }
   const boards = diagram.parts.filter(part => isBoard(part.type)), used = new Set(), nets = [];

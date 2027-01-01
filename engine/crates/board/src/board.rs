@@ -313,7 +313,9 @@ pub(crate) fn whole_characters(bytes: &mut Vec<u8>) -> String {
 /// The pad that a pin names. KiCad's symbols add what else a pad can do, as `GPIO26_ADC0`, and
 /// Espressif's module symbols write `IO6` and `IO20/RXD` for `GPIO6` and `GPIO20`.
 fn pad_of(chip: &dyn Chip, function: &str) -> Option<u8> {
-    chip.pad_by_name(function).or_else(|| {
+    // KiCad's ATmega symbols write `XTAL1/PB6` and `~{RESET}/PC6`.
+    let port = || function.split('/').skip(1).find_map(|name| chip.pad_by_name(name));
+    chip.pad_by_name(function).or_else(port).or_else(|| {
         let first = function.split(['/', '_']).next()?;
         let number = first.strip_prefix("GPIO").or_else(|| first.strip_prefix("IO"))?;
         chip.pad_by_name(&format!("GPIO{}", number.parse::<u8>().ok()?))
@@ -1268,6 +1270,14 @@ impl Board {
                         }
                     }
                     _ => {}
+                }
+            }
+            Step::Clock(part, factor) => {
+                if let Some(chip) = self.placed[part].at {
+                    let slot = &mut self.chips[chip];
+                    slot.time = slot.time.max(self.t);
+                    slot.chip.set_clock(self.t, factor);
+                    self.queue_chip_output(chip);
                 }
             }
             Step::Supply(element, forced) => {

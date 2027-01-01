@@ -5,6 +5,7 @@ edition = "2024"
 description = "Circuit boards, their parts and the chips connected to them"
 
 [dependencies]
+avr = { path = "../avr" }
 copper = { path = "../copper" }
 esp = { path = "../esp" }
 rp2 = { path = "../rp2" }

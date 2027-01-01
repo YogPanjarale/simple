@@ -1166,6 +1166,19 @@ export function mover(g, spot, part) {
       piece.classList.toggle('low', closed);
     };
   }
+  if (spot.kind === 'mushroom') {
+    // The head of an emergency stop: it stays down when pushed, and its contacts are open then.
+    const piece = draw('g', { class: 'cap' }, g);
+    dot(piece, x, y, spot.r, '#e0b400', rimmed(spot.r));
+    const head = draw('g', {}, piece);
+    const face = dot(head, x, y, spot.r * 0.74, '#c62828', rimmed(spot.r));
+    dot(head, x, y, spot.r * 0.34, '#e04a4a');
+    return closed => {
+      head.setAttribute('transform', closed ? '' : `translate(${x * 0.18} ${y * 0.18}) scale(0.82)`);
+      face?.setAttribute('fill', closed ? '#c62828' : '#6d1616');
+      piece.classList.toggle('low', !closed);
+    };
+  }
   if (spot.kind === 'slide') {
     const piece = draw('g', { class: 'cap' }, g);
     rect(piece, x - 1.6, y - 1.5, 3.2, 3, FLAT.cap, { rx: 0.3, ...rimmed(1.6) });

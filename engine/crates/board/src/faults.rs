@@ -34,6 +34,8 @@ pub(crate) enum Step {
     Joint(ElId, f64),
     /// A resistance, capacitance or inductance is this many times what the part says.
     Drift(ElId, f64),
+    /// The clock of the chip that this part is, as a factor of its crystal.
+    Clock(usize, f64),
     /// A supply gives this instead of its own voltage.
     Supply(ElId, Option<Weak>),
     Silent(usize, bool),
@@ -284,6 +286,14 @@ fn change(fault: &Value, part: Option<usize>, built: &Built) -> Result<(Vec<Step
     let own = |element: &usize| part.is_some() && built.element_parts[*element] == part;
     let kind = fault["kind"].as_str().unwrap_or("");
     match (kind, part) {
+        // A chip has no value to drift but its clock.
+        ("drift", Some(part)) if built.placed[part].status == Status::Chip => {
+            let factor = number(&fault["factor"])
+                .filter(|factor| *factor > 0.0 && factor.is_finite())
+                .ok_or("fault drift needs a factor above 0")?;
+            on.push(Step::Clock(part, factor));
+            off.push(Step::Clock(part, 1.0));
+        }
         ("drift", _) => {
             let factor = number(&fault["factor"])
                 .filter(|factor| *factor > 0.0 && factor.is_finite())

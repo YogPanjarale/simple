@@ -30,10 +30,15 @@ test_program() { # crate, name, chip, then as above
 build bluepill -mcpu=cortex-m3 0x08000000 64K 20K
 build blackpill "-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard" 0x08000000 512K 128K
 build xiaolight -mcpu=cortex-m0plus 0 256K 32K
+build zero -mcpu=cortex-m0plus 0 256K 32K
 cubesat=$root/studio/projects/cubesat
 compile cubesat "$cubesat/source/main.c" "$cubesat/obc.elf" -mcpu=cortex-m0plus 0 256K 32K
 compile cubesat-first "$cubesat/source/main.c" "$cubesat/obc-first.elf" "-mcpu=cortex-m0plus -DFIRST" 0 256K 32K
 compile fc2 "$root/studio/projects/fc2/source/main.c" "$root/studio/projects/fc2/fc2.elf" -mcpu=cortex-m0plus 0 256K 32K
+safety=$root/studio/projects/safety
+compile safety "$safety/source/main.c" "$safety/safety.elf" -mcpu=cortex-m3 0x08000000 64K 20K
+compile safety "$safety/source/main.c" "$safety/safety-b.elf" -mcpu=cortex-m3 0x08000000 64K 20K
+compile safety-hang "$safety/source/main.c" "$safety/safety-hang.elf" "-mcpu=cortex-m3 -DHANG" 0x08000000 64K 20K
 for name in buses can clock screen usb; do
     test_program stm32 $name f103 -mcpu=cortex-m3 0x08000000 64K 20K
 done

@@ -15,6 +15,7 @@ mcu | ESP32-C6* ESP32C6* | chip=esp32c6 | | | ESP32-C6 datasheet
 mcu | ESP32-S3* ESP32S3* | chip=esp32s3 | | | ESP32-S3 datasheet
 mcu | ESP32-WROOM-32* ESP32-WROVER* | chip=esp32 | | | ESP32-WROOM-32 datasheet
 mcu | ATSAMD21G18* SAMD21G18* | chip=samd21 | | | SAM D21 datasheet DS40001882
+mcu | ATmega328P* ATMEGA328P* | chip=atmega328p | | | ATmega328P data sheet 7810D
 mcu | STM32F103*8* STM32F103*B* STM32F103 | chip=stm32f103 | | | STM32F103x8/B datasheet DS5319
 mcu | STM32F411* | chip=stm32f411 | | | STM32F411xC/E datasheet DS10314
 mcu | STM32F405* | chip=stm32f405 | | | STM32F405/407 datasheet DS8626
@@ -192,6 +193,8 @@ lcd | *LCD*1602*I2C* *1602A*I2C* | cols=16 rows=2 addr=0x27 | | HD44780U data sh
 lcd | *2004A* *LCD*2004* | cols=20 rows=4 | | HD44780U data sheet table 6
 lcd | *LCD*1602* *1602A* *HD44780* s:Display_Character:WC1602* s:Display_Character:RC1602* | cols=16 rows=2 | | HD44780U data sheet table 6
 hc595 | *74HC595* *74HCT595* *74AHC595* | | | 74HC595 data sheet
+# TE, Power PCB Relay RT2, 05-2011, Rev. 0511, page 1, coil 024.
+dpdt | RT424024* | ohm=1440 pull=16.8 drop=2.4 operate=8m release=6m i=8 | A1=COIL1 A2=COIL2 11=P1 12=NC1 14=NO1 21=P2 22=NC2 24=NO2 | TE data sheet RT2, Rev. 0511, page 1
 relay | *Relay*Module* *SRD-05VDC*Module* | | | SRD-05VDC data sheet
 motion | *HC-SR501* | | | HC-SR501 data sheet
 # The module has its own 3.3 V regulator and the resistors of the bus; the bare chip has neither.

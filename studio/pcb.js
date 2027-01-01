@@ -237,7 +237,7 @@ function body(part, shape, area, group, states, back, act) {
   const moving = draw('g', { class: 'pkg', ...placing }, group);
   const spots = { ...shape.spots };
   const whole = own ?? (spots['']?.at ? null : main);
-  if (whole && !spots['']?.at) spots[''] = defaultSpot(part, handling(whole.state.kind), small);
+  if (whole && !spots['']?.at) spots[''] = whole.state.estop ? { kind: 'mushroom', at: middle(part), r: Math.max(3, small * 0.45) } : defaultSpot(part, handling(whole.state.kind), small);
   for (const [sub, spot] of Object.entries(spots)) {
     if (spot.kind === 'led' || spot.kind === 'screen') continue;
     const one = sub === '' ? whole : mine.find(entry => entry.sub === sub && handling(entry.state.kind));

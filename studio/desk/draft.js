@@ -80,11 +80,12 @@ export function createDraft(circuit) {
       const base = { ...place(board), size: sizeOf(board) }, free = holeNames(board.type).filter(({ name }) => !taken.has(`${board.id}:${name}`)).map(({ name, at }) => ({ name, at: turned(base, at) }));
       for (const [sx, sy] of beside) {
         const pairs = [];
+        // Of holes at one distance the first counts, so that all pins of a part between them choose alike.
         for (const [pin, x, y] of pins) {
           let best = null, least = PITCH * 0.75;
           for (const { name, at } of free) {
             const far = Math.hypot(at[0] - x - sx * PITCH, at[1] - y - sy * PITCH);
-            if (far <= least) { least = far; best = [pin, name, at[0] - x, at[1] - y]; }
+            if (best ? far < least - 0.01 : far <= least) { least = far; best = [pin, name, at[0] - x, at[1] - y]; }
           }
           if (!best) break;
           pairs.push(best);
