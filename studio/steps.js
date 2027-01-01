@@ -35,9 +35,10 @@ export function stepText(step) {
     case 'set': return `Set ${pairs(value, (part, values) => pairs(values, (name, to) => `${part} ${name} to ${to}`)).flat().join(', ')}`;
     case 'do': return `Do: ${[].concat(value).map(command).join('; ')}`;
     case 'fault': return `Inject fault: ${[].concat(value).map(command).join('; ')}`;
+    case 'ramp': return `Ramp ${value.part} to ${value.to} V over ${value.over}`;
     case 'expect': {
       const parts = Object.entries(value).filter(([key]) => EXPECT[key]).flatMap(([key, want]) => EXPECT[key](want));
-      return `Check${value.within ? ` within ${value.within}` : ''}: ${parts.join('; ')}`;
+      return `Check${value.at !== undefined ? ` at ${value.at}` : ''}${value.within ? ` within ${value.within}` : ''}: ${parts.join('; ')}`;
     }
     default: return String(what ?? 'Empty step');
   }
@@ -48,7 +49,7 @@ export function stepStates(script, play) {
   return script.steps.map((step, index) => {
     const done = play?.steps[index];
     if (done) return { mark: done.ok ? 'ok' : 'failed', why: done.why.join('; '), t: done.t };
-    return { mark: play && !play.finished && !play.error && index === play.steps.length ? 'now' : '', why: '' };
+    return { mark: play && !play.finished && !play.error && index === (play.step ?? play.steps.length) ? 'now' : '', why: '' };
   });
 }
 

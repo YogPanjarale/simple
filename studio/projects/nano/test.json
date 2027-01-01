@@ -1,0 +1,10 @@
+{
+  "name": "the potentiometer sets the angle",
+  "steps": [
+    {"expect": {"within": "200ms", "serial": {"$serialMonitor": "Nano is running"}}},
+    {"set": {"pot": {"turn": 1}}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "angle 180"}}},
+    {"set": {"pot": {"turn": 0}}},
+    {"expect": {"within": "1s", "serial": {"$serialMonitor": "angle 0"}, "findings": "none"}}
+  ]
+}

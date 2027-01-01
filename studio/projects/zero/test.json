@@ -1,0 +1,9 @@
+{
+  "name": "the potentiometer sets the number of lit LEDs",
+  "steps": [
+    {"set": {"pot": {"turn": 1}}},
+    {"expect": {"within": "1s", "state": {"led1": {"light": [0.1, 1]}, "led4": {"light": [0.1, 1]}}, "serial": {"$serialMonitor": "level 4"}}},
+    {"set": {"pot": {"turn": 0}}},
+    {"expect": {"within": "1s", "state": {"led1": {"light": [0, 0.02]}, "led4": {"light": [0, 0.02]}}, "serial": {"$serialMonitor": "level 0"}, "findings": "none"}}
+  ]
+}
