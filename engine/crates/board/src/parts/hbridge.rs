@@ -193,7 +193,9 @@ impl HBridge {
 
     /// Switches the bridge off if a current above the trip level lasted.
     fn protect(&mut self, context: &mut Context, index: usize, lasted: bool) {
-        let trip = self.spec.num("trip", 0.0);
+        // A module project that names no level gets the 2 A of the rule for the chip.
+        let preset = if self.spec.num("module", 0.0) != 0.0 { 2.0 } else { 0.0 };
+        let trip = self.spec.num("trip", preset);
         if trip <= 0.0 || self.bridges[index].tripped {
             return;
         }
@@ -362,7 +364,16 @@ impl Device for HBridge {
                 ohms,
             });
         };
+        // TI SLVSAR1E page 6: 500 kohm inside to ground.
         pull(build, self.enable, if drv { 500e3 } else { 200e3 });
+        // Some modules pull the pin up to their motor supply.
+        if let Some(ohms) = self.spec.opt("sleeppull") {
+            build.add(ElementDef::Resistor {
+                a: self.motor,
+                b: self.enable,
+                ohms,
+            });
+        }
         if !self.enable_open {
             build.logic(
                 enable_name,
@@ -373,6 +384,8 @@ impl Device for HBridge {
                 source.clone(),
             );
         }
+        // With a pull-up the open pin is no mistake.
+        self.enable_open &= self.spec.opt("sleeppull").is_none();
         let names: [[&str; 6]; 2] = if drv {
             [
                 ["AIN1|IN1", "AIN2|IN2", "", "AOUT1|OUT1", "AOUT2|OUT2", "AISEN"],

@@ -9,7 +9,7 @@ open | f:MountingHole* f:Fiducial* f:TestPoint* r:TP r:H r:FID
 open | s:Device:Crystal*
 terminal | CP210* CH340* CH343* FT232* CH9102* | min=3 max=5.5 iq=10m | | CP2102N datasheet
 mcu | script&!s:Connector* | chip=script
-mcu | Pico* RP2040* SC0914* | chip=pico | | | Raspberry Pi Pico datasheet
+mcu | Pico* RaspberryPi_Pico* RP2040* SC0914* | chip=pico | | | Raspberry Pi Pico datasheet
 mcu | ESP32-C3* ESP32C3* | chip=esp32c3 | | | ESP32-C3 datasheet
 mcu | ESP32-C6* ESP32C6* | chip=esp32c6 | | | ESP32-C6 datasheet
 mcu | ESP32-S3* ESP32S3* | chip=esp32s3 | | | ESP32-S3 datasheet
@@ -72,6 +72,8 @@ st7920 | *ST7920* *12864B* *LCD12864* *QC12864* | min=2.7 max=5.5 | | ST7920 dat
 tmc2209 | *TMC2209* | min=4.75 max=29 rds=170m sense=110m vref=1.13 i=2.8 trip=4 rth=45 warm=4 ohm=1.65 l=2.8m | | TMC2209 datasheet rev 1.08
 # Motor drivers. The pin numbers are those of the usual package.
 # The QFN cases are numbered differently: the names of the board file count.
+# The 12 pin plug-in module has AISEN and BISEN on ground.
+drv8833 | *DRV8833*Module* *DRV8833*Breakout* | module=1 trip=2 | 1=nSLEEP 2=AOUT1 3=AOUT2 4=BOUT1 5=BOUT2 6=nFAULT 7=AIN1 8=AIN2 9=VM 10=GND 11=BIN1 12=BIN2 | DRV8833 data sheet (TI SLVSAR1E), module as sold
 drv8833 | *DRV8833RT* | trip=2 | | DRV8833 data sheet (TI SLVSAR1E)
 drv8833 | *DRV8833* | trip=2 | 1=nSLEEP 2=AOUT1 3=AISEN 4=AOUT2 5=BOUT2 6=BISEN 7=BOUT1 8=nFAULT 9=BIN1 10=BIN2 11=VCP 12=VM 13=GND 14=VINT 15=AIN2 16=AIN1 17=GND | DRV8833 data sheet (TI SLVSAR1E)
 tb6612 | *TB6612* | | 1=AO1 2=AO1 3=PGND1 4=PGND1 5=AO2 6=AO2 7=BO2 8=BO2 9=PGND2 10=PGND2 11=BO1 12=BO1 13=VM2 14=VM3 15=PWMB 16=BIN2 17=BIN1 18=GND 19=STBY 20=VCC 21=AIN1 22=AIN2 23=PWMA 24=VM1 | TB6612FNG data sheet (Toshiba)
@@ -214,6 +216,8 @@ hc165 | *74HC165* *74AHC165* | | 1=PL 2=CP 3=D4 4=D5 5=D6 6=D7 7=~Q7 8=GND 9=Q7 
 # Humidity and temperature sensors; the DFN case of the SHT3x.
 sht3x | *SHT30* *SHT31* *SHT35* | | 1=SDA 2=ADDR 3=ALERT 4=SCL 5=VDD 6=~{RESET} 7=R 8=VSS | SHT3x-DIS data sheet (Sensirion)
 aht20 | *AHT20* | | 2=VDD 3=SCL 4=SDA 5=GND | AHT20 data sheet (Aosong) version 1.1
+# Magnetic angle sensor, the pins of the SOIC-8 chip.
+as5600 | *AS5600* | | 1=VDD5V 2=VDD3V3 3=OUT 4=GND 5=PGO 6=SDA 7=SCL 8=DIR | AS5600 data sheet (ams) v1-06
 # Ambient light in lux.
 bh1750 | *BH1750* | | 1=VCC 2=ADDR 3=GND 4=SDA 5=DVI 6=SCL | BH1750FVI data sheet (ROHM)
 vl53l0x | *VL53L0X*Module* *GY*VL53L0X* *GY-530* *Adafruit*VL53L0X* | regulator=3.3 pullup=10k | | VL53L0X data sheet (ST DS11555)

@@ -39,6 +39,9 @@ struct Motor {
     blocked: bool,
     /// Radians per second, positive when `+` is the positive pin.
     speed: f64,
+    /// Radians turned since the start, and the parts that asked to be told of them.
+    angle: f64,
+    watchers: Vec<String>,
     coil: ElId,
     emf: ElId,
     emf_volts: f64,
@@ -70,6 +73,8 @@ impl Motor {
             load: spec.num("load", 0.0),
             blocked: false,
             speed: 0.0,
+            angle: 0.0,
+            watchers: Vec::new(),
             coil: 0,
             emf: 0,
             emf_volts: 0.0,
@@ -90,6 +95,7 @@ impl Motor {
 
     fn turn(&mut self, context: &mut Context) {
         let seconds = TICK as f64 * 1e-12;
+        let before = self.speed;
         let pushed = self.speed + self.constant * std::mem::take(&mut self.charge) / self.inertia;
         // Friction and load only ever slow it down.
         let slowed = (self.friction + self.load) * seconds / self.inertia;
@@ -98,6 +104,12 @@ impl Motor {
         } else {
             pushed - slowed * pushed.signum()
         };
+        self.angle += (before + self.speed) / 2.0 * seconds;
+        if before != 0.0 || self.speed != 0.0 {
+            for part in &self.watchers {
+                context.tell(part, "shaft", json!([self.angle, self.speed]));
+            }
+        }
         let volts = self.constant * self.speed;
         if (volts - self.emf_volts).abs() > 0.001 || (volts == 0.0 && self.emf_volts != 0.0) {
             self.emf_volts = volts;
@@ -162,6 +174,8 @@ impl Device for Motor {
             ("block", _) => self.blocked = value != &json!(false),
             // Newton metres that hold the shaft back.
             ("load", Some(torque)) => self.load = torque.max(0.0),
+            // A sensor on the shaft, by its reference.
+            ("watch", _) if value.is_string() => self.watchers.extend(value.as_str().map(String::from)),
             _ => return Err(format!("understands block and load with a number, not {name:?}")),
         }
         Ok(())

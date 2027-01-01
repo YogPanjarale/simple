@@ -4,6 +4,7 @@ mod a4988;
 mod acs712;
 mod adxl345;
 mod apa102;
+mod as5600;
 mod basic;
 mod bh1750;
 mod bipolar;
@@ -398,6 +399,7 @@ pub fn make(spec: &Spec, part: &Part) -> Result<Made, String> {
         .or_else(|| dpdt::make(spec, part))
         .or_else(|| humidity::make(spec, part))
         .or_else(|| bh1750::make(spec, part))
+        .or_else(|| as5600::make(spec, part))
         .or_else(|| vl53l0x::make(spec, part))
         .or_else(|| mcp3x0x::make(spec, part))
         .or_else(|| pca9685::make(spec, part))
@@ -486,5 +488,6 @@ mod tests {
         }
         assert_eq!(kind("Device:LED", "LED"), "led");
         assert_eq!(kind("Custom:Script", "script"), "mcu");
+        assert_eq!(kind("", "RaspberryPi_Pico"), "mcu");
     }
 }

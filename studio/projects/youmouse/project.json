@@ -1,0 +1,21 @@
+{
+  "board": "youmouse.kicad_pcb",
+  "power": [{ "net": "+5V", "volts": 5, "type": "usb" }],
+  "parts": {
+    "SW1": { "rest": 12 },
+    "U3": { "kind": "drv8833", "module": 1, "sleeppull": 47000, "pins": { "1": "nSLEEP", "2": "AOUT1", "3": "AOUT2", "4": "BOUT1", "5": "BOUT2", "6": "nFAULT", "7": "AIN1", "8": "AIN2", "9": "VM", "10": "GND", "11": "BIN1", "12": "BIN2" } },
+    "J14": { "kind": "dcmotor", "pins": { "1": "+", "2": "-" } },
+    "J15": { "kind": "dcmotor", "pins": { "1": "+", "2": "-" } },
+    "J9": { "kind": "as5600", "pullup": 4700, "motor": "J14", "gear": 30, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA" } },
+    "J10": { "kind": "as5600", "pullup": 4700, "motor": "J15", "gear": 30, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA" } },
+    "J1": { "kind": "vl53l0x", "value": "VL53L0X", "distance": 90, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA", "5": "XSHUT" } },
+    "J2": { "kind": "vl53l0x", "value": "VL53L0X", "distance": 130, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA", "5": "XSHUT" } },
+    "J3": { "kind": "vl53l0x", "value": "VL53L0X", "distance": 800, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA", "5": "XSHUT" } },
+    "J4": { "kind": "vl53l0x", "value": "VL53L0X", "distance": 130, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA", "5": "XSHUT" } },
+    "J5": { "kind": "vl53l0x", "value": "VL53L0X", "distance": 90, "pins": { "1": "VCC", "2": "GND", "3": "SCL", "4": "SDA", "5": "XSHUT" } },
+    "U1": { "kind": "mpu6050", "pullup": 4700, "pins": { "2": "AD0" } },
+    "R1": { "value": "330" }, "R2": { "value": "330" }, "R3": { "value": "330" },
+    "R4": { "value": "4.7k" }, "R5": { "value": "4.7k" },
+    "C1": { "value": "10uF" }, "C2": { "value": "10uF" }
+  }
+}
