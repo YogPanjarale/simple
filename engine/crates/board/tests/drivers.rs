@@ -415,3 +415,65 @@ fn drv8833_in_the_square_case_goes_by_its_names() {
     let across = volts(&session, "O1") - volts(&session, "O2");
     assert!((5.8..6.0).contains(&across), "{across}");
 }
+
+/// The 12 pin plug-in module by its pin numbers: no sense pins, VCP or VINT.
+fn module(value: &str, sleep: &str) -> String {
+    format!(
+        "V1 6V Symbol=Simulation_SPICE:VDC: 1=VM 2=GND\n\
+         V2 3.3V Symbol=Simulation_SPICE:VDC: 1=3V3 2=GND\n\
+         U1 script: VDD=3V3 GND=GND IO2=I1 IO3=I2\n\
+         U3 {value}: 1={sleep} 2=O1 3=O2 4=- 5=- 6=- 7=I1 8=I2 9=VM 10=GND 11=GND 12=GND\n\
+         {M}"
+    )
+}
+
+#[test]
+fn drv8833_module_drives_both_ways_and_sleeps_with_nsleep_open() {
+    for (one, two, sign) in [(1, 0, 1.0), (0, 1, -1.0)] {
+        let script = format!("out 2 {one}\nout 3 {two}");
+        let session = after(&module("DRV8833-Module", "3V3"), &script, 1.5);
+        let rpm = number(&session, "M1", "rpm");
+        assert!((rpm - 8950.0 * sign).abs() < 250.0, "{rpm}");
+        assert!(codes(&session).is_empty(), "{:#?}", session.board.findings);
+    }
+    let session = after(&module("DRV8833-Module", "-"), "out 2 1\nout 3 0", 0.2);
+    assert_eq!(number(&session, "M1", "rpm"), 0.0);
+    assert_eq!(codes(&session), ["input-open"], "{:#?}", session.board.findings);
+}
+
+/// A part with no value, chosen by kind in the project, whose module pulls nSLEEP up.
+#[test]
+fn drv8833_module_by_kind_with_a_sleep_pull_up() {
+    let mut side = Sidecar::default();
+    side.parts.insert(
+        "U1".into(),
+        BTreeMap::from([("script".into(), "out 2 1\nout 3 0".into())]),
+    );
+    side.parts.insert(
+        "U3".into(),
+        BTreeMap::from([
+            ("kind".into(), "drv8833".into()),
+            ("module".into(), "1".into()),
+            ("sleeppull".into(), "47k".into()),
+            ("pins.1".into(), "nSLEEP".into()),
+            ("pins.2".into(), "AOUT1".into()),
+            ("pins.3".into(), "AOUT2".into()),
+            ("pins.4".into(), "BOUT1".into()),
+            ("pins.5".into(), "BOUT2".into()),
+            ("pins.6".into(), "nFAULT".into()),
+            ("pins.7".into(), "AIN1".into()),
+            ("pins.8".into(), "AIN2".into()),
+            ("pins.9".into(), "VM".into()),
+            ("pins.10".into(), "GND".into()),
+            ("pins.11".into(), "BIN1".into()),
+            ("pins.12".into(), "BIN2".into()),
+        ]),
+    );
+    let registry: Registry<'static> = &no_chips;
+    let design = Design::from_text(&module("~", "-")).unwrap();
+    let mut session = Session::new(design, &side, registry).unwrap();
+    session.run(1.5).unwrap();
+    let rpm = number(&session, "M1", "rpm");
+    assert!((rpm - 8950.0).abs() < 250.0, "{rpm}");
+    assert!(codes(&session).is_empty(), "{:#?}", session.board.findings);
+}

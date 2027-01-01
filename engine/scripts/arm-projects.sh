@@ -41,5 +41,7 @@ for name in serial timers memory screen usb; do
     test_program samd $name d21 -mcpu=cortex-m0plus 0 256K 32K
 done
 crate=$root/engine/crates/rp2
+compile youmouse "$root/studio/projects/youmouse/source/main.c" "$root/studio/projects/youmouse/youmouse.elf" -mcpu=cortex-m0plus 0x10000000 2M 256K \
+    "$root/engine/crates/rp2/programs/link.ld"
 compile screen-rp2 "$crate/programs/screen.c" "$crate/fixtures/screen.elf" -mcpu=cortex-m0plus 0x10000000 2M 256K \
     "$crate/programs/link.ld"

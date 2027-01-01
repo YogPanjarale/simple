@@ -17,7 +17,7 @@ const KINDS = {
   tl431: 'voltage reference', optocoupler: 'optocoupler', ssr: 'solid state relay', can: 'CAN / RS-485 transceiver', translator: 'level shifter', buffer: 'logic IC', multi: 'logic IC', analog: 'analog switch',
   hc595: 'logic IC', hc165: 'logic IC', eeprom: 'EEPROM', flash: 'flash memory', sd: 'memory card', terminal: 'USB-UART bridge',
   ntc: 'NTC thermistor', ds18b20: 'temperature sensor', max6675: 'thermocouple converter, temperature sensor', max31855: 'thermocouple converter, temperature sensor',
-  dht: 'environmental sensor', bmp280: 'environmental sensor', sht3x: 'environmental sensor', aht20: 'environmental sensor', bh1750: 'light sensor', sonar: 'distance sensor', vl53l0x: 'distance sensor',
+  dht: 'environmental sensor', bmp280: 'environmental sensor', sht3x: 'environmental sensor', aht20: 'environmental sensor', bh1750: 'light sensor', as5600: 'magnetic angle sensor', sonar: 'distance sensor', vl53l0x: 'distance sensor',
   motion: 'motion sensor', mpu6050: 'motion sensor', adxl345: 'motion sensor', hmc5883: 'magnetometer', qmc5883: 'magnetometer', mpr121: 'touch sensor',
   ds1307: 'real-time clock', ds3231: 'real-time clock', pcf8563: 'real-time clock', pcf8574: 'I/O expander', mcp23017: 'I/O expander', ads1115: 'ADC', mcp3x0x: 'ADC', mcp4725: 'DAC',
   i2cswitch: 'I2C switch', inmp441: 'microphone', pcm5102: 'audio DAC', dfplayer: 'MP3 player',

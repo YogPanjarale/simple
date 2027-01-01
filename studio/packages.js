@@ -929,6 +929,40 @@ const doubleHeader = (count, pitch) => ({
   paint(g, t) { for (const x of [0, pitch]) header(count, pitch).paint(draw('g', { transform: `translate(${x} 0)` }, g), t); },
 });
 
+/** A GY-521 style MPU6050 board on a row of eight pins along +x, its body towards +y. */
+const gyro = {
+  ext: [-1.7, -1.8, 19.5, 14.2], high: 3, through: true,
+  paint(g, t) {
+    t.block(g, -1.7, -1.8, 21.2, 16, '#1d4f9c', { high: 2, rx: 0.6 });
+    for (const [i, name] of ['INT', 'AD0', 'XCL', 'XDA', 'SDA', 'SCL', 'GND', 'VCC'].entries()) {
+      headerPads(g, t, [[i * 2.54, 0]], 0);
+      t.say(g, i * 2.54, 2.7, name, 0.95, '#e8ecf0', -90);
+    }
+    for (const x of [1, 16.8]) dot(g, x, 11.6, 1.5, '#0b1830', { stroke: GOLD, 'stroke-width': 0.4 });
+    square(24, 4, 0.5).paint(draw('g', { transform: 'translate(8.9 9)' }, g), t, { value: 'MPU6050' });
+    for (const [x, y] of [[4.8, 7], [4.8, 9], [4.8, 11], [13, 7], [13, 9], [13, 11]]) passive('C', 1.6, 0.8).paint(draw('g', { transform: `translate(${x} ${y})` }, g), t, {});
+  },
+};
+/** A DRV8833 board of twelve pins: outputs at x 1.27, inputs and supply at x 16.51. */
+const bridgeBoard = {
+  ext: [0, -15.6, 17.8, 0.4], high: 3, through: true,
+  paint(g, t) {
+    t.block(g, 0, -15.6, 17.8, 16, '#6a2c8a', { high: 2, rx: 0.6 });
+    headerPads(g, t, ['EEP', 'OUT1', 'OUT2', 'OUT3', 'OUT4', 'ULT'].map((name, i) => [1.27, -13.97 + i * 2.54, name]), 8.89);
+    headerPads(g, t, ['IN1', 'IN2', 'VCC', 'GND', 'IN3', 'IN4'].map((name, i) => [16.51, -1.27 - i * 2.54, name]), 8.89);
+    square(16, 4, 0.65).paint(draw('g', { transform: 'translate(8.9 -8.6)' }, g), t, { value: 'DRV8833' });
+    for (const y of [-13, -3.4]) passive('C', 2, 1.25).paint(draw('g', { transform: `translate(8.9 ${y})` }, g), t, {});
+  },
+};
+/** A resistor in a box, on two pads `pitch` apart. */
+const boxResistor = (l, w, pitch) => ({
+  ext: [(pitch - l) / 2, -w / 2, (pitch + l) / 2, w / 2], high: 3,
+  paint(g, t, part) {
+    pins(g, part);
+    axialResistor(g, t, part, (pitch - l) / 2, l, w);
+  },
+});
+
 // ---------------------------------------------------------------- which drawing
 
 const number = text => Number(text);
@@ -978,6 +1012,9 @@ const RULES = [
   [/^HOPERF_RFM9X/, () => rfm],
   [/^OLED_SSD1306_0\.96/, () => oled96],
   [/^ER_OLEDM0\.91/, () => oled91],
+  [/^R_Box_L([\d.]+)mm_W([\d.]+)mm_P([\d.]+)mm/, m => boxResistor(number(m[1]), number(m[2]), number(m[3]))],
+  [/^MPU6050_Breakout/, (m, part) => (part.pads.length === 8 ? gyro : null)],
+  [/^DRV8833$/, (m, part) => (part.pads.length === 12 ? bridgeBoard : null)],
   [/^MountingHole/, () => ({ ext: null })],
   // Common parts of KiCad's libraries, with the sizes from their names.
   [/^(?:CER)?P?DIP-(\d+)_W([\d.]+)mm/, (m, part) => dipAt(number(m[1]), number(m[2]), part, /Socket/i.test(m.input))],

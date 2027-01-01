@@ -399,14 +399,18 @@ impl Board {
             });
         }
 
+        // Values first: a part may ask what else is on the board.
+        for part in &mut design.parts {
+            if let Some(value) = side.parts.get(&part.id).and_then(|settings| settings.get("value")) {
+                part.value = value.clone();
+            }
+        }
+
         for part_index in 0..design.parts.len() {
             let id = design.parts[part_index].id.clone();
             // The ground of the part's own board.
             let home = design.ground_of(&id).unwrap_or(ground);
             let settings = side.parts.get(&id).cloned().unwrap_or_default();
-            if let Some(value) = settings.get("value") {
-                design.parts[part_index].value = value.clone();
-            }
             for (key, name) in &settings {
                 if let Some(number) = key.strip_prefix("pins.") {
                     for pin in design.parts[part_index]

@@ -21,7 +21,7 @@ const waiting = (id, name) => {
 
 test('The full projects are a group of their own, and each carries its programs', () => {
   assert.ok(GROUPS.some(([id, title]) => id === 'full' && title === 'Full projects'));
-  assert.deepEqual(full.map(({ id }) => id), ['car', 'cubesat', 'fc2', 'console', 'musickit', 'printer']);
+  assert.deepEqual(full.map(({ id }) => id), ['car', 'cubesat', 'fc2', 'youmouse', 'console', 'musickit', 'printer']);
   for (const project of full) {
     for (const variant of [project, ...(project.variants ?? []).map(variant => withVariant(project, variant))]) {
       const programs = variant.files.filter(name => /\.(bin|elf|uf2)$/.test(name));

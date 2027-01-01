@@ -134,7 +134,7 @@ fn check_settings(design: &Design, configuration: &Value, side: &Sidecar) -> Res
                 return Err(format!("project file: {id} has no pin {number}"));
             }
             // The parts that act on each other without a wire.
-            if matches!(key.as_str(), "engine" | "wheel") && design.part(value).is_none() {
+            if matches!(key.as_str(), "engine" | "wheel" | "motor") && design.part(value).is_none() {
                 return Err(format!("project file: {id}: there is no part {value}"));
             }
         }

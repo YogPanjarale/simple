@@ -1,0 +1,24 @@
+{
+  "name": "open corridor, a wall ahead with the left side open, open again",
+  "steps": [
+    { "expect": { "within": "2s", "state": { "J14": { "rpm": [1500, null] }, "J15": { "rpm": [1500, null] } } } },
+    { "wait": "500ms" },
+    { "do": [
+      { "part": "J1", "do": "distance", "value": 600 },
+      { "part": "J2", "do": "distance", "value": 300 },
+      { "part": "J3", "do": "distance", "value": 60 }
+    ] },
+    { "do": { "part": "U1", "do": "rotationZ", "value": 180 } },
+    { "expect": { "within": "200ms", "state": { "BZ1": { "hz": [2200, 2400] } } } },
+    { "expect": { "within": "500ms", "state": { "J14": { "rpm": [null, -800] }, "J15": { "rpm": [800, null] }, "D2": { "amps": [0.001, null] } } } },
+    { "do": [
+      { "part": "J1", "do": "distance", "value": 90 },
+      { "part": "J2", "do": "distance", "value": 130 },
+      { "part": "J3", "do": "distance", "value": 800 }
+    ] },
+    { "expect": { "within": "1s", "state": { "D1": { "amps": [0.001, null] }, "D2": { "amps": [null, 0.0001] } } } },
+    { "do": { "part": "U1", "do": "rotationZ", "value": 0 } },
+    { "expect": { "within": "1s", "state": { "J14": { "rpm": [1500, null] }, "J15": { "rpm": [1500, null] } } } },
+    { "wait": "500ms" }
+  ]
+}
