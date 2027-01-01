@@ -156,6 +156,12 @@ pub(crate) struct Plan {
     places: Vec<[Option<usize>; 3]>,
 }
 
+impl Plan {
+    pub fn is_linear(&self) -> bool {
+        self.curved.is_empty()
+    }
+}
+
 impl Held {
     fn nodes(&mut self, moment: Moment) -> &mut Vec<usize> {
         match moment {

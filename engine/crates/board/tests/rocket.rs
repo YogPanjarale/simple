@@ -90,6 +90,11 @@ fn firing_puts_the_battery_on_the_processor() {
         led = led.max(session.states()["U4"]["led"].as_f64().unwrap());
     }
     println!("LED {:.1} mA", led * 1e3);
-    let over = session.board.findings.iter().filter(|finding| finding.code == "pin-voltage").count();
+    let over = session
+        .board
+        .findings
+        .iter()
+        .filter(|finding| finding.code == "pin-voltage")
+        .count();
     assert_eq!(over, 2);
 }

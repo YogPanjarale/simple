@@ -166,6 +166,33 @@ pub struct BitRow {
     pub count: u8,
 }
 
+/// The pads of an I2C bus on which a chip may hand over whole bytes that it writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct I2cWires {
+    pub scl: u8,
+    pub sda: u8,
+}
+
+/// Bytes that a master is about to write, from just after SCL fell for the acknowledge before
+/// them. The chip then rests until `Chip::answer_i2c`; its pads show SCL low and SDA released.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct I2cRow {
+    pub t: Ps,
+    pub wires: I2cWires,
+    pub bytes: Vec<u8>,
+    /// What one clock lasted on these wires just before.
+    pub clock: Ps,
+    /// The first byte that nobody acknowledges is the last one.
+    pub check: bool,
+}
+
+/// How many bytes of a row went over the wires, and whether the last one was acknowledged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct I2cAnswer {
+    pub taken: usize,
+    pub acknowledged: bool,
+}
+
 /// The object-safe electrical and scheduling contract between a board and chip.
 /// Time never moves backwards. After `RunStop::Waiting`, `Run.at` is still the
 /// chip's time; a later input or `run` call may use a later time.
@@ -189,6 +216,15 @@ pub trait Chip: Send {
     fn drain_bits(&mut self) -> Vec<BitRow> {
         Vec::new()
     }
+    /// The I2C buses on which the chip may hand over whole bytes instead of single edges. It need
+    /// not do so.
+    fn pass_i2c(&mut self, _wires: &[I2cWires]) {}
+    /// Removes and returns the bytes that wait for an answer.
+    fn drain_i2c(&mut self) -> Vec<I2cRow> {
+        Vec::new()
+    }
+    /// What became of a row. `None`: it has to go over the wires edge by edge.
+    fn answer_i2c(&mut self, _wires: I2cWires, _answer: Option<I2cAnswer>) {}
     /// Tells what is connected to a pad, in farads, for chips that feel a touch.
     fn set_capacitance(&mut self, _pin: u8, _farads: f64) {}
     /// Returns the number of named pads.

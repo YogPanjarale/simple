@@ -8,7 +8,9 @@ use crate::sys::{Model, Reset, Scope};
 use crate::trace::{self, PLUMBING};
 use crate::two_cores::{self, Fronts, NOWHERE};
 use crate::{image, Parts, POWER_ON, POWER_ON_VOLTS, START_TIME, SUPPLY};
-use silicon::chip::{BitRow, BitWires, Chip, Finding, Pad, Run, RunStop, Severity, Stamped, Supply};
+use silicon::chip::{
+    BitRow, BitWires, Chip, Finding, I2cAnswer, I2cRow, I2cWires, Pad, Run, RunStop, Severity, Stamped, Supply,
+};
 use silicon::core::{Bus as _, Processor, Stop};
 use silicon::elf::Image;
 use silicon::time::{Ps, NEVER};
@@ -254,6 +256,10 @@ impl Esp32S3 {
             if let Some(pad) = self.bus.s.stopped.take() {
                 self.time = self.time.max(self.bus.s.now);
                 return RunStop::Pad(pad);
+            }
+            if std::mem::take(&mut self.bus.s.asked) {
+                self.time = self.time.max(self.bus.s.now);
+                return RunStop::Waiting;
             }
             if self.time >= until {
                 return RunStop::Until;
@@ -549,6 +555,21 @@ impl Chip for Esp32S3 {
 
     fn drain_bits(&mut self) -> Vec<BitRow> {
         std::mem::take(&mut self.bus.s.rows)
+    }
+
+    fn pass_i2c(&mut self, wires: &[I2cWires]) {
+        self.bus.s.passing_i2c = wires.to_vec();
+    }
+
+    fn drain_i2c(&mut self) -> Vec<I2cRow> {
+        std::mem::take(&mut self.bus.s.i2c_rows)
+    }
+
+    fn answer_i2c(&mut self, wires: I2cWires, answer: Option<I2cAnswer>) {
+        let bus = &mut self.bus;
+        for i2c in &mut bus.i2c {
+            i2c.answer(&mut bus.s, &mut bus.pins, wires, answer);
+        }
     }
 
     fn drain_events(&mut self) -> Vec<Stamped> {

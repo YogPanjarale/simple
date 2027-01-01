@@ -139,6 +139,10 @@ struct Passive {
 }
 
 impl Device for Passive {
+    fn hears_edges(&self) -> bool {
+        false
+    }
+
     fn build(&mut self, build: &mut Build) {
         let (a, b) = (build.pin("1|A|+"), build.pin("2|B|-"));
         self.element = build.add(match self.kind {
@@ -274,6 +278,10 @@ fn led(spec: &Spec, part: &Part) -> Result<(Spec, Led), String> {
 }
 
 impl Device for Junction {
+    fn hears_edges(&self) -> bool {
+        false
+    }
+
     fn build(&mut self, build: &mut Build) {
         let (anode, cathode) = (build.pin("A|2"), build.pin("K|C|1"));
         let (mut saturation, mut emission, mut series) = fit(&self.spec.points("f"), 1.8);
@@ -519,6 +527,10 @@ impl Contact {
 }
 
 impl Device for Contact {
+    fn hears_edges(&self) -> bool {
+        false
+    }
+
     fn build(&mut self, build: &mut Build) {
         let (a, b) = if self.latching {
             (build.pin("2|B|C"), build.pin("1|A"))

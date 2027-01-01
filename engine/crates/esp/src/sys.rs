@@ -1,7 +1,7 @@
 //! What every peripheral shares: time, deadlines, interrupt sources, outgoing events, findings.
 
 use crate::reg::Table;
-use silicon::chip::{BitRow, BitWires, Event, Finding, Severity, Stamped};
+use silicon::chip::{BitRow, BitWires, Event, Finding, I2cRow, I2cWires, Severity, Stamped};
 use silicon::time::{Ps, NEVER, SEC};
 use std::collections::HashSet;
 
@@ -143,6 +143,10 @@ pub struct Sys {
     /// Pads that may be given rows of bits, and the rows.
     pub passing: Vec<BitWires>,
     pub rows: Vec<BitRow>,
+    /// The same for whole bytes on I2C, and whether the board has to answer before time goes on.
+    pub passing_i2c: Vec<I2cWires>,
+    pub i2c_rows: Vec<I2cRow>,
+    pub asked: bool,
     pub findings: Vec<Finding>,
     noted: HashSet<(&'static str, u32)>,
 }
@@ -196,6 +200,9 @@ impl Sys {
             events: Vec::new(),
             passing: Vec::new(),
             rows: Vec::new(),
+            passing_i2c: Vec::new(),
+            i2c_rows: Vec::new(),
+            asked: false,
             findings: Vec::new(),
             noted: HashSet::new(),
         }
@@ -296,6 +303,12 @@ impl Sys {
         if self.stop_on >> wires.clock & 1 != 0 {
             (self.stopped, self.end) = (Some(wires.clock), true);
         }
+    }
+
+    /// Hands over bytes for an I2C bus and ends the run: how they fare is for the board to say.
+    pub fn ask(&mut self, row: I2cRow) {
+        self.i2c_rows.push(row);
+        (self.asked, self.end) = (true, true);
     }
 
     /// Asks for a reset; the widest one wins if several arrive together.

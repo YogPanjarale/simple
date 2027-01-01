@@ -1,7 +1,7 @@
 //! Linear equations. Most of a circuit is linear and stays as it is while the search for the
 //! working points goes on, so [`Equations`] takes all linear unknowns out once and leaves a small
-//! [`Dense`] rest for the search. Most boards are solved in small islands, where dense is fast
-//! enough. Boards joined by cables make large ones, with a handful of entries in each row: there
+//! [`Dense`] rest for the search. Most islands are small, and dense is fast enough. Those with a
+//! supply, and boards joined by cables, are larger, with a handful of entries in each row: there
 //! the order of elimination is chosen to keep it so, and kept from one solution to the next.
 //! There the factors are also stored packed, and those of values met before are used again.
 
@@ -17,9 +17,9 @@ const SMALLEST_PIVOT: f64 = 1e-13;
 /// it costs at most three digits. What fails here waits for the rest, where all rows can serve.
 const GOOD_PIVOT: f64 = 1e-3;
 
-/// From this many unknowns on the equations are treated as sparse. Own choice, above what a
-/// single small board needs, so that such a board is solved as it always was.
-const LARGE: usize = 128;
+/// From this many unknowns on the equations are treated as sparse. Own choice, measured: the
+/// main island of a small board has about 50, and is solved twice as fast this way.
+const LARGE: usize = 24;
 
 /// Most factorisations of large equations that are kept. Own choice: some megabytes.
 const KEPT: usize = 512;
@@ -568,22 +568,25 @@ impl Dense {
                 self.right.swap(k, best);
             }
             let (above, below) = self.cells.split_at_mut((k + 1) * n);
-            let pivot_row = &above[k * n..];
+            let pivot = above[k * n + k];
+            let beside = &above[k * n + k + 1..];
             for (offset, row) in below.chunks_exact_mut(n).enumerate() {
-                let factor = row[k] / pivot_row[k];
+                let factor = row[k] / pivot;
                 if factor != 0.0 {
-                    for column in k + 1..n {
-                        row[column] -= factor * pivot_row[column];
+                    // Pairs instead of places: nothing to check, so several at once.
+                    for (cell, from) in row[k + 1..].iter_mut().zip(beside) {
+                        *cell -= factor * from;
                     }
                     self.right[k + 1 + offset] -= factor * self.right[k];
                 }
             }
         }
         for k in (0..n).rev() {
-            let known: f64 = (k + 1..n)
-                .map(|column| self.cells[k * n + column] * self.right[column])
+            let row = &self.cells[k * n + k..(k + 1) * n];
+            let known: f64 = (row[1..].iter().zip(&self.right[k + 1..]))
+                .map(|(cell, value)| cell * value)
                 .sum();
-            self.right[k] = (self.right[k] - known) / self.cells[k * n + k];
+            self.right[k] = (self.right[k] - known) / row[0];
         }
         Ok(&self.right)
     }

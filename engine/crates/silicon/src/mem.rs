@@ -129,6 +129,18 @@ impl Mem {
         addr.checked_add(size - 1).ok_or(Fault::Unmapped)
     }
 
+    /// Four little-endian bytes that lie in one page and one bank.
+    #[inline(always)]
+    pub fn word(&self, addr: u32) -> Option<u32> {
+        if addr % PAGE_SIZE > PAGE_SIZE - 4 {
+            return None;
+        }
+        let mapping = self.pages[(addr / PAGE_SIZE) as usize]?;
+        let index = mapping.offset as usize + (addr % PAGE_SIZE) as usize;
+        let bytes = self.banks[mapping.bank.0].data.get(index..)?;
+        bytes.first_chunk().map(|&word| u32::from_le_bytes(word))
+    }
+
     /// Reads one, two, or four little-endian bytes without alignment restrictions.
     pub fn read(&self, addr: u32, size: u32) -> Result<u32, Fault> {
         let last = self.access_end(addr, size)?;

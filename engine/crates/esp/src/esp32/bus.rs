@@ -106,7 +106,7 @@ pub struct Bus {
     rtcio: RtcIo,
     timg: [Timg; 2],
     uart: [Uart; 3],
-    i2c: [I2c; 2],
+    pub i2c: [I2c; 2],
     spi: [Spi; 4],
     i2s: [I2s; 2],
     pub flash: Flash,
@@ -932,6 +932,15 @@ impl core::Bus for Bus {
         self.put(word, value);
         self.follow_up();
         Ok(0)
+    }
+
+    /// The map of the memory changes only from one page of 64 KiB to the next.
+    #[inline(always)]
+    fn fetch_word(&self, address: u32) -> Option<u32> {
+        if address & 0xffff > 0xfffc {
+            return None;
+        }
+        self.mem.word(self.memory(self.core, address)?)
     }
 
     #[inline]
