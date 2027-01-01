@@ -169,6 +169,10 @@ pub struct Circuit {
     pub(crate) held: Held,
     /// One more step would give this same solution again, bit for bit.
     pub(crate) still: bool,
+    /// Steps until the next look whether all has come to rest, and how many the last one waited.
+    pub(crate) look: (u32, u32),
+    /// The time constant found last, and the values of the elements it belongs to.
+    pub(crate) tau: Option<(Vec<u64>, Option<f64>)>,
     /// Counts the solutions, and those that had to be calculated.
     pub(crate) version: u64,
     pub(crate) calculated: u64,
@@ -208,6 +212,8 @@ impl Circuit {
             changed: true,
             held: Held::default(),
             still: false,
+            look: (1, 1),
+            tau: None,
             version: 0,
             calculated: 0,
             known: Known::default(),

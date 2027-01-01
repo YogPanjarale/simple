@@ -430,6 +430,11 @@ pub trait Device: Send {
     fn build(&mut self, build: &mut Build);
     fn timer(&mut self, context: &mut Context, id: u32) {}
     fn input(&mut self, context: &mut Context, node: NodeId, volts: f64) {}
+    /// Whether the part does anything when the voltage on a pin changes. One that does not may
+    /// share a wire on which whole bytes are handed over.
+    fn hears_edges(&self) -> bool {
+        true
+    }
     /// The inputs for clock and data, if the part takes bits in rows as well as edge by edge, and
     /// whether it does so at rising edges.
     fn bit_wires(&self) -> Option<(NodeId, NodeId, bool)> {

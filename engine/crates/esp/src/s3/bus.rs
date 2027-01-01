@@ -121,7 +121,7 @@ pub struct Bus {
     pub usb: Usb,
     dma: Gdma,
     spi: [Spi; 2],
-    i2c: [I2c; 2],
+    pub i2c: [I2c; 2],
     i2s: [I2s; 2],
     ledc: Ledc,
     rmt: Rmt,
@@ -967,6 +967,15 @@ impl core::Bus for Bus {
         }
         self.reclock();
         Ok(0)
+    }
+
+    /// The map of the memory changes only from one page of 64 KiB to the next.
+    #[inline(always)]
+    fn fetch_word(&self, address: u32) -> Option<u32> {
+        if address & 0xffff > 0xfffc {
+            return None;
+        }
+        self.mem.word(self.memory(self.core, address)?)
     }
 
     #[inline(always)]

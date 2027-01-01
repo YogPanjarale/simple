@@ -6,7 +6,7 @@
 use crate::reg::{Field, Regs};
 use crate::regs::*;
 use crate::sys::{Model, Sys};
-use silicon::chip::{BitWires, Event, Pad, Source as Volts};
+use silicon::chip::{BitWires, Event, I2cWires, Pad, Source as Volts};
 
 const SIGNALS: usize = 257;
 
@@ -420,6 +420,31 @@ impl Pins {
     /// Whether the matrix or a fixed function leads this output signal to any pad.
     pub fn drives(&self, signal: u8) -> bool {
         self.drivers.contains(&Some(signal as usize))
+    }
+
+    /// The pads of an I2C master, if whole bytes may be handed over there: each line has one pad
+    /// that nothing else in the chip listens to.
+    pub fn passing_i2c(&self, sys: &Sys, scl: u8, sda: u8) -> Option<I2cWires> {
+        let only = |signal: u8| {
+            let mut pads = (0..self.count).filter(|&pad| self.drivers[pad] == Some(signal as usize));
+            let (pad, None) = (pads.next()?, pads.next()) else {
+                return None;
+            };
+            let select = self.gpio[self.out_register(pad)];
+            let inverted = self.function(pad) == self.layout.matrix && self.layout.out_inverted.on(select);
+            let heard =
+                (0..=u8::MAX).any(|input| input != signal && self.in_pad(input) == Ok(pad) && self.input_enabled(pad));
+            let free = !inverted && !heard && self.hold >> pad & 1 == 0 && self.interrupt_type(pad) == 0;
+            (free && self.in_pad(signal) == Ok(pad)).then_some(pad as u8)
+        };
+        if sys.passing_i2c.is_empty() {
+            return None;
+        }
+        let wires = I2cWires {
+            scl: only(scl)?,
+            sda: only(sda)?,
+        };
+        sys.passing_i2c.contains(&wires).then_some(wires)
     }
 
     /// The clock and data pads of a master, if rows of bits may be handed over there: each signal

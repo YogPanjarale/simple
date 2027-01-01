@@ -775,3 +775,82 @@ fn a_decay_takes_few_steps() {
     near(c.voltage(out), 5.0 * (-5.0f64).exp(), 5e-4);
     assert!(taken < 140, "{taken}");
 }
+
+#[test]
+fn one_store_among_linear_parts_goes_exactly() {
+    // 1 kohm to a source and 1 kohm to ground see the capacitor as 500 ohm: 500 us with 1 uF, on
+    // the way to half the source. The coil of 60 uH at 8 ohm: 7.5 us, on the way to u / 8.
+    // Sound like that comes in 48,000 steps per second.
+    let mut c = Circuit::new();
+    let (top, middle) = (c.node(), c.node());
+    let source = c.voltage_source(top, GROUND, Wave::Constant(0.0));
+    let upper = c.resistor(top, middle, 1e3);
+    c.resistor(middle, GROUND, 1e3);
+    let capacitor = c.capacitor(middle, GROUND, 1e-6);
+    let mut l = Circuit::new();
+    let (head, foot) = (l.node(), l.node());
+    let drive = l.voltage_source(head, GROUND, Wave::Constant(0.0));
+    l.resistor(head, foot, 8.0);
+    let coil = l.coil(foot, GROUND, 60e-6);
+    let (mut volts, mut amps) = (0.0, 0.0);
+    let (mut t, mut before) = (0, 0);
+    for k in 1..2000u64 {
+        let u = 3.0 * (k as f64 * 0.7).sin();
+        c.set_source(source, Wave::Constant(u));
+        l.set_source(drive, Wave::Constant(u));
+        // Steps of very different length.
+        t += [20 * US + 833_333, 3, 7 * NS, 900 * US][k as usize % 4];
+        c.run_to(t).unwrap();
+        l.run_to(t).unwrap();
+        let passed = (t - before) as f64 * 1e-12;
+        volts = u / 2.0 + (volts - u / 2.0) * (-passed / 500e-6).exp();
+        amps = u / 8.0 + (amps - u / 8.0) * (-passed / 7.5e-6).exp();
+        before = t;
+        near(c.voltage(middle), volts, 1e-9);
+        near(c.memory(capacitor), volts, 1e-9);
+        near(c.current(upper, 0), (u - volts) / 1e3, 1e-11);
+        near(c.current(capacitor, 0), (u - 2.0 * volts) / 1e3, 1e-11);
+        near(l.memory(coil), amps, 1e-9);
+        near(l.voltage(foot), u - 8.0 * amps, 1e-8);
+    }
+    assert!(l.calculated() < 4 * 2000, "{} solutions", l.calculated());
+}
+
+#[test]
+fn a_probe_sees_the_way_and_changes_nothing() {
+    // 5 V through 1 kohm into 100 nF for half a time constant, then through 10 kohm for five.
+    let run = |watched: bool| {
+        let mut c = Circuit::new();
+        let (top, middle) = (c.node(), c.node());
+        c.voltage_source(top, GROUND, Wave::Constant(5.0));
+        let r = c.resistor(top, middle, 1e3);
+        c.capacitor(middle, GROUND, 100e-9);
+        if watched {
+            c.watch(vec![middle]);
+        }
+        c.run_to(50 * US).unwrap();
+        c.set_resistance(r, 10e3);
+        c.run_to(5050 * US).unwrap();
+        c.set_resistance(r, f64::INFINITY);
+        c.run_to(5150 * US).unwrap();
+        let points: Vec<_> = c.seen().collect();
+        (c.voltage(middle), points)
+    };
+    let (alone, probed) = (run(false), run(true));
+    assert_eq!(alone.0.to_bits(), probed.0.to_bits());
+    near(alone.0, 5.0 * (1.0 - (-5.5f64).exp()), 1e-9);
+    assert!(probed.1.len() > 20, "{} points", probed.1.len());
+    for pair in probed.1.windows(2) {
+        assert!(pair[0].time <= pair[1].time, "in order of time");
+    }
+    for point in &probed.1 {
+        let t = point.time as f64 * 1e-12;
+        let turns = if t <= 50e-6 {
+            t / 100e-6
+        } else {
+            (0.5 + (t - 50e-6) / 1e-3).min(5.5)
+        };
+        // Time is counted in whole picoseconds.
+        near(point.volts, 5.0 * (1.0 - (-turns).exp()), 1e-6);
+    }
+}

@@ -32,6 +32,11 @@ const MOST_GROWTH: f64 = 5.0;
 /// A step without convergence is cut to an eighth, as SPICE does (UCB/ERL M520).
 const CUT: u64 = 8;
 
+/// So near to where they stay for ever, in volts and amperes, capacitors and coils have arrived.
+const ARRIVED: f64 = STEP_ABSOLUTE;
+/// Most steps between two looks whether they have. Own choice.
+const LONGEST_WAIT: u32 = 1024;
+
 /// Picoseconds. Own choice; the error estimate corrects it within a few steps.
 pub(crate) const FIRST_STEP: u64 = 1_000;
 
@@ -40,6 +45,14 @@ pub(crate) const FIRST_STEP: u64 = 1_000;
 const STEPS_PER_PERIOD: f64 = 20.0;
 
 const PICOSECOND: f64 = 1e-12;
+
+/// After so many time constants less than a rounding error is left of what was to go.
+const OVER: f64 = 40.0;
+/// First distance between the points that a probe gets, in time constants. Own choice: a line
+/// between two of them misses the curve by a thousandth of the way at most.
+const POINTS: f64 = 0.09;
+/// Tries to find the time constant, each with a span nearer to it.
+const GUESSES: usize = 8;
 
 impl Circuit {
     /// Goes to the state that the circuit reaches if nothing changes any more,
@@ -75,6 +88,9 @@ impl Circuit {
         if self.still {
             self.time = until;
         }
+        if self.time < until && self.leap(until) {
+            return Ok(());
+        }
         while self.time < until {
             let room = self.next_corner().min(until) - self.time;
             self.step = self.step.min(self.longest_step());
@@ -88,7 +104,7 @@ impl Circuit {
                     self.time += length;
                     self.version += 1;
                     self.note(false);
-                    if self.is_steady() && self.solution == self.before {
+                    if self.is_steady() && self.solution == self.before || self.has_arrived() {
                         self.still = true;
                         self.time = until;
                     }
@@ -109,11 +125,105 @@ impl Circuit {
         Ok(())
     }
 
+    /// Goes to `until` at once and exactly, if a single capacitor or coil is all that takes time
+    /// among linear parts and constant sources. Its value then nears its end as `exp(-t/tau)`. An
+    /// implicit Euler step of span `h` leaves `1 / (1 + h/tau)` of the way, which is just that for
+    /// `h = tau * (exp(t/tau) - 1)`; its pace fits too, so all other voltages and currents do.
+    fn leap(&mut self, until: u64) -> bool {
+        let [store] = self.plan.stores[..] else { return false };
+        if !self.plan.is_linear() || !self.waves().all(|wave| matches!(wave, Wave::Constant(_))) {
+            return false;
+        }
+        let Some(tau) = self.time_constant(store) else {
+            return false;
+        };
+        let length = (until - self.time) as f64;
+        let turns = length * PICOSECOND / tau;
+        self.before.clone_from(&self.solution);
+        let memory = self.slots[store].memory;
+        if !self.watched.is_empty() {
+            self.note_way(store, tau, turns);
+        }
+        let Some(end) = self.euler(store, memory, tau * turns.min(OVER).exp_m1()) else {
+            std::mem::swap(&mut self.solution, &mut self.before);
+            return false;
+        };
+        self.slots[store].memory = end;
+        self.time = until;
+        self.version += 1;
+        self.note(false);
+        self.still = turns >= OVER || self.has_arrived();
+        true
+    }
+
+    /// Notes points between here and the end of a leap for whoever watches. The leap itself starts
+    /// from the same memory as without them, so it ends the same. They are drawing and no part of
+    /// the calculation, so they are not counted as solutions.
+    fn note_way(&mut self, store: usize, tau: f64, turns: f64) {
+        let (from, memory, calculated) = (self.time, self.slots[store].memory, self.calculated);
+        let mut at = POINTS;
+        while at < turns.min(OVER) {
+            if self.euler(store, memory, tau * at.exp_m1()).is_none() {
+                break;
+            }
+            self.time = from + (at * tau / PICOSECOND) as u64;
+            self.note(false);
+            // A straight line misses the curve by exp(-t) d^2 / 8: about the same everywhere.
+            at += POINTS * (at / 2.0).exp();
+        }
+        (self.time, self.calculated) = (from, calculated);
+    }
+
+    /// The value of the only capacitor or coil after an implicit Euler step from `memory`.
+    fn euler(&mut self, store: usize, memory: f64, span: f64) -> Option<f64> {
+        let mut base = std::mem::take(&mut self.work.base);
+        base.clear();
+        base.resize(self.slots.len(), 0.0);
+        base[store] = memory;
+        let moment = Moment::Moving {
+            later: 0.0,
+            span,
+            base: &base,
+        };
+        let solved = self.solve(moment, 0.0);
+        self.work.base = base;
+        solved.ok().map(|()| self.stored(store))
+    }
+
+    /// The time constant of a linear circuit with one capacitor or coil, in seconds. It depends on
+    /// the values of the parts alone, so it is measured once for them: from how much of a
+    /// difference of one volt or ampere is left after a step.
+    fn time_constant(&mut self, store: usize) -> Option<f64> {
+        if let Some((values, tau)) = &self.tau
+            && *values == self.values
+        {
+            return *tau;
+        }
+        let now = self.solution.clone();
+        let mut span = 1e-6;
+        let mut tau = None;
+        for _ in 0..GUESSES {
+            let (Some(low), Some(high)) = (self.euler(store, 0.0, span), self.euler(store, 1.0, span)) else {
+                break;
+            };
+            let left = high - low;
+            if (0.05..=0.95).contains(&left) {
+                tau = Some(span * left / (1.0 - left));
+                break;
+            }
+            span *= (left / (1.0 - left)).clamp(1e-6, 1e6);
+        }
+        self.solution = now;
+        self.tau = Some((self.values.clone(), tau));
+        tau
+    }
+
     /// Finds the voltages right after a change. Capacitors and coils keep what
     /// they hold, unless the change forces a jump on them, such as a voltage
     /// source joined to a capacitor. That jump gets one picosecond.
     fn take_in_change(&mut self) -> Result<(), Error> {
         self.still = false;
+        self.look = (1, 1);
         self.version += 1;
         // Without curved parts and memories nothing but the values of the elements counts.
         let known = self.recall();
@@ -156,6 +266,39 @@ impl Circuit {
             self.keep();
         }
         Ok(())
+    }
+
+    /// Whether all capacitors and coils are where they would stay for ever. Then the circuit is
+    /// in that state from now on, and needs no steps until something changes. A look costs one
+    /// solution, so the next one waits twice as long each time.
+    fn has_arrived(&mut self) -> bool {
+        let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= ARRIVED);
+        if self.plan.stores.is_empty()
+            || !near(&self.solution.volts, &self.before.volts)
+            || !self.waves().all(|wave| matches!(wave, Wave::Constant(_)))
+        {
+            return false;
+        }
+        self.look.0 -= 1;
+        if self.look.0 > 0 {
+            return false;
+        }
+        self.before.clone_from(&self.solution);
+        let arrived = self.solve(Moment::Rest, 0.0).is_ok()
+            && near(&self.solution.volts, &self.before.volts)
+            && (self.solution.currents.iter().zip(&self.before.currents)).all(|(a, b)| near(a, b));
+        if arrived {
+            for k in 0..self.plan.stores.len() {
+                let k = self.plan.stores[k];
+                self.slots[k].memory = self.stored(k);
+            }
+            self.version += 1;
+        } else {
+            std::mem::swap(&mut self.solution, &mut self.before);
+            let wait = (2 * self.look.1).min(LONGEST_WAIT);
+            self.look = (wait, wait);
+        }
+        arrived
     }
 
     /// Nothing in the circuit depends on the time.

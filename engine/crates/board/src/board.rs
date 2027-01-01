@@ -11,7 +11,9 @@ use crate::faults::{self, Fault, Noise, Step, Weak};
 use crate::parts::{self, Spec, Table};
 use crate::record::Record;
 use serde_json::{Map, Value, json};
-use silicon::chip::{BitRow, BitWires, Chip, Event, Finding, Pad, Severity, Source, Stamped};
+use silicon::chip::{
+    BitRow, BitWires, Chip, Event, Finding, I2cAnswer, I2cRow, I2cWires, Pad, Severity, Source, Stamped,
+};
 use silicon::elf::Image;
 use silicon::time::{NEVER, Ps};
 use solver::{Circuit, Element, GROUND, Node, Wave};
@@ -28,6 +30,11 @@ const NAMED: usize = 10;
 /// A smaller change of a voltage is noise of the solution, and nobody is told.
 /// Without it a chip and its supply can answer each other for ever.
 const STILL: f64 = 1e-6;
+
+/// The same for the supply of a chip. All its pads follow the supply, so each ripple that the
+/// chip's own current makes would come back as a change of every pad. Own choice, a thirtieth
+/// of what a step of the solver may miss at 3.3 V.
+const SUPPLY_STILL: f64 = 1e-4;
 
 fn moved(last: Option<f64>, volts: f64) -> bool {
     last.is_none_or(|last| (last - volts).abs() > STILL)
@@ -154,11 +161,38 @@ pub struct Work {
     pub events: u64,
 }
 
+/// An I2C bus while bytes go over it without the circuit.
+struct I2cBus {
+    /// The switches of the targets on SDA, with their resistance.
+    pulls: Vec<(ElId, f64)>,
+    /// All voltages, those of the two lines as they would be now.
+    volts: Vec<f64>,
+    low: f64,
+    high: f64,
+    t: Ps,
+    /// What else the targets did.
+    answers: Vec<(usize, Vec<Action>)>,
+}
+
+impl I2cBus {
+    fn level(&self, high: bool) -> f64 {
+        if high { self.high } else { self.low }
+    }
+
+    fn pulled(&self) -> bool {
+        self.pulls.iter().any(|(_, ohms)| ohms.is_finite())
+    }
+}
+
 /// What a chip does to its pads.
 enum Sent {
     Pad(Event),
     Bits(BitRow),
+    Bytes(I2cRow),
 }
+
+/// Below this a resistor on an I2C line is no pull-up but a closed switch or a short. Own choice.
+const PULL_UP: f64 = 500.0;
 
 pub struct Board {
     work: Work,
@@ -850,6 +884,7 @@ impl Board {
             address.address = whole.unwrap_or(address.address);
         }
         board.i2c_devices = i2c_devices;
+        board.pass_i2c();
         board.i2c_conflicts();
         board.i2c_pull_ups();
         Ok(board)
@@ -1386,7 +1421,7 @@ impl Board {
             }
             for supply in &mut slot.supplies {
                 let volts = self.volts[supply.node] - self.volts[slot.ground];
-                if moved(supply.last_volts, volts) {
+                if supply.last_volts.is_none_or(|last| (last - volts).abs() > SUPPLY_STILL) {
                     slot.chip.set_supply(t, supply.index, volts);
                     supply.last_volts = Some(volts);
                     changed = true;
@@ -1497,6 +1532,7 @@ impl Board {
         let mut events = slot.chip.drain_events();
         events.sort_by_key(|Stamped { t, .. }| *t);
         let rows = slot.chip.drain_bits();
+        let bytes = slot.chip.drain_i2c();
         for Stamped { t, event } in events {
             // A pad without a wire only marks a moment, which another event may do as well.
             let Event::Pad { pin, .. } = event;
@@ -1518,6 +1554,16 @@ impl Board {
                 .count();
             self.chip_events
                 .insert(self.chip_events.len() - later, (row.t, index, Sent::Bits(row)));
+        }
+        for row in bytes {
+            let later = self
+                .chip_events
+                .iter()
+                .rev()
+                .take_while(|event| event.0 > row.t)
+                .count();
+            self.chip_events
+                .insert(self.chip_events.len() - later, (row.t, index, Sent::Bytes(row)));
         }
     }
 
@@ -1543,6 +1589,10 @@ impl Board {
             match event {
                 Sent::Pad(event) => self.apply_chip_event(chip, event),
                 Sent::Bits(row) => self.hand_over(chip, row),
+                Sent::Bytes(row) => {
+                    let answer = self.write_i2c(chip, &row);
+                    self.chips[chip].chip.answer_i2c(row.wires, answer);
+                }
             }
         }
     }
@@ -1600,6 +1650,157 @@ impl Board {
                 }
             }
             self.chips[index].chip.pass_bits(&wires);
+        }
+        self.pass_i2c();
+    }
+
+    /// The same for whole bytes on the I2C buses.
+    fn pass_i2c(&mut self) {
+        for index in 0..self.chips.len() {
+            let mut buses = Vec::new();
+            for (_, own) in self.i2c_devices.iter().filter(|_| !self.exact) {
+                let pads = &self.chips[index].pads;
+                let pad = |node| pads.iter().find(|pad| pad.node == node).map(|pad| pad.pin);
+                let (Some(scl), Some(sda)) = (pad(own.scl), pad(own.sda)) else {
+                    continue;
+                };
+                let wires = I2cWires { scl, sda };
+                if !buses.contains(&wires) && self.pulls(index, own.scl, own.sda).is_some() {
+                    buses.push(wires);
+                }
+            }
+            self.chips[index].chip.pass_i2c(&buses);
+        }
+    }
+
+    /// The switches with which targets pull SDA down, if on both lines of this I2C bus there is
+    /// nothing but one pad of the chip, targets, pull-ups, open buttons, capacitance and clamps,
+    /// and nobody else looks at the edges.
+    fn pulls(&self, chip: usize, scl: NodeId, sda: NodeId) -> Option<Vec<(ElId, f64)>> {
+        let mut pulls = Vec::new();
+        for node in [scl, sda] {
+            let on = |slot: &ChipSlot| slot.pads.iter().filter(|pad| pad.node == node).count();
+            let quiet = !self.record.tracks.iter().any(|track| track.node == node)
+                && !self.joined.values().flatten().any(|&(a, b)| a == node || b == node);
+            if !quiet || self.chips.iter().map(on).sum::<usize>() != 1 {
+                return None;
+            }
+            let targets = self.listeners[node].iter().all(|&device| {
+                let slot = &self.devices[device];
+                let own = slot.device.i2c_address();
+                let target = own.is_some_and(|own| own.scl == scl && own.sda == sda) && !slot.silent;
+                (target || !slot.device.hears_edges()) && slot.noise.rate <= 0.0
+            });
+            if !targets {
+                return None;
+            }
+            let pad = self.chips[chip].pads.iter().find(|pad| pad.node == node)?;
+            for (at, element) in self.elements.iter().enumerate() {
+                if at == pad.drive.1 || at == pad.pull.1 || !element.nodes().contains(&node) {
+                    continue;
+                }
+                match *element {
+                    ElementDef::Capacitor { .. } | ElementDef::Diode { .. } => {}
+                    ElementDef::Resistor { a, b, ohms } => {
+                        let part = self.element_parts.get(at).copied().flatten();
+                        let of = |heard: bool| {
+                            let mut own = (self.listeners[node].iter()).map(|&device| &self.devices[device]);
+                            own.any(|slot| Some(slot.part) == part && slot.device.hears_edges() == heard)
+                        };
+                        let target = of(true);
+                        if node == sda && a == sda && self.is_ground(b) && target {
+                            pulls.push((at, ohms));
+                        } else if ohms < PULL_UP || ohms.is_infinite() && !of(false) {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        Some(pulls)
+    }
+
+    /// Writes bytes to the targets on a bus as the wires would, clock by clock, but without the
+    /// circuit: each target gets the levels through its own inputs and answers with its own
+    /// switch. `None` if the bus is not as simple any more.
+    fn write_i2c(&mut self, chip: usize, row: &I2cRow) -> Option<I2cAnswer> {
+        let slot = &self.chips[chip];
+        let node = |pin| slot.pads.iter().find(|pad| pad.pin == pin).map(|pad| pad.node);
+        let (scl, sda) = (node(row.wires.scl)?, node(row.wires.sda)?);
+        let mut bus = I2cBus {
+            pulls: self.pulls(chip, scl, sda)?,
+            volts: self.volts.clone(),
+            low: self.volts[slot.ground],
+            high: self.volts[slot.supplies.first()?.node],
+            t: row.t,
+            answers: Vec::new(),
+        };
+        let released = !bus.pulled();
+        bus.volts[sda] = bus.level(released);
+        self.tell_i2c(&mut bus, scl, false);
+        let mut answer = I2cAnswer {
+            taken: 0,
+            acknowledged: false,
+        };
+        for &byte in &row.bytes {
+            for bit in 0..9 {
+                // The master lets go for the ninth.
+                let sent = bit == 8 || byte >> (7 - bit) & 1 != 0;
+                let high = sent && !bus.pulled();
+                self.tell_i2c(&mut bus, sda, high);
+                bus.t += row.clock / 2;
+                self.tell_i2c(&mut bus, scl, true);
+                bus.t += row.clock - row.clock / 2;
+                self.tell_i2c(&mut bus, scl, false);
+                answer.acknowledged = !high;
+            }
+            answer.taken += 1;
+            if row.check && !answer.acknowledged {
+                break;
+            }
+        }
+        let released = !bus.pulled();
+        self.tell_i2c(&mut bus, sda, released);
+        for (device, answers) in std::mem::take(&mut bus.answers) {
+            self.apply_device_actions(device, answers);
+        }
+        for (element, ohms) in bus.pulls {
+            self.set_resistance(element, ohms);
+        }
+        Some(answer)
+    }
+
+    /// Gives one of the two lines a level and tells the targets, if it is another one.
+    fn tell_i2c(&mut self, bus: &mut I2cBus, node: NodeId, high: bool) {
+        let volts = bus.level(high);
+        if bus.volts[node] == volts {
+            return;
+        }
+        bus.volts[node] = volts;
+        for listener in 0..self.listeners[node].len() {
+            let device = self.listeners[node][listener];
+            let mut actions = std::mem::take(&mut self.spare);
+            let mut context = Context {
+                t: bus.t,
+                volts: &bus.volts,
+                amps: &self.amps,
+                actions: &mut actions,
+            };
+            self.devices[device].device.input(&mut context, node, volts);
+            let mut others = Vec::new();
+            for action in actions.drain(..) {
+                match action {
+                    Action::Resistance(element, ohms) if bus.pulls.iter().any(|pull| pull.0 == element) => {
+                        (bus.pulls.iter_mut().filter(|pull| pull.0 == element)).for_each(|pull| pull.1 = ohms);
+                    }
+                    other => others.push(other),
+                }
+            }
+            if !others.is_empty() {
+                bus.answers.push((device, others));
+            }
+            self.spare = actions;
         }
     }
 

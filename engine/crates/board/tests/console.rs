@@ -345,3 +345,34 @@ fn the_example_script_passes() {
     let result = board::script::run(&mut session, &script).unwrap();
     assert_eq!(result["passed"], true, "{result:#}");
 }
+
+/// Whole bytes on the I2C bus leave the same behind as every edge of the clock, and a probe on the
+/// bus still gets its edges.
+#[test]
+fn whole_bytes_draw_the_same_pictures() {
+    let Some(folder) = programs() else { return };
+    let mut runs = [0, 1, 2].map(|_| console(&folder, "console-fixed", "pong", 0.8));
+    runs[0].board.set_exact(true);
+    runs[2].board.probe(&["SCL".to_string()]).unwrap();
+    for step in 0..8 {
+        for session in &mut runs {
+            session.run(0.05).unwrap();
+        }
+        let [exact, bytes, probed] = &runs;
+        let seen = |session: &Session| session.board.picture("M1").map(|picture| picture.rgb);
+        assert!(seen(exact) == seen(bytes), "picture at step {step}");
+        assert!(seen(exact) == seen(probed), "picture with a probe at step {step}");
+        assert_eq!(codes(exact), codes(bytes), "step {step}");
+    }
+    let [exact, bytes, probed] = &runs;
+    assert!(lit(bytes) > 0, "nothing was drawn");
+    let lines = |session: &Session| {
+        (session.board.console.iter())
+            .map(|line| line.text.clone())
+            .collect::<String>()
+    };
+    assert_eq!(lines(exact), lines(bytes));
+    let [exact, bytes, probed] = [exact, bytes, probed].map(|session| session.board.work().moments);
+    assert!(bytes * 4 < exact, "{bytes} moments instead of {exact}");
+    assert_eq!(probed, exact, "with a probe every edge goes through the circuit");
+}

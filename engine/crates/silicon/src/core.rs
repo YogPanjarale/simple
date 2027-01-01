@@ -10,6 +10,12 @@ pub trait Bus {
     fn write(&mut self, addr: u32, size: u32, value: u32) -> Result<u32, Fault>;
     /// Fetches a halfword and returns it with its additional cycle cost.
     fn fetch(&mut self, addr: u32) -> Result<(u16, u32), Fault>;
+    /// The four bytes from an address on, if fetching each of them would cost nothing, change
+    /// nothing and not fail. An instruction can be taken from them at once.
+    #[inline(always)]
+    fn fetch_word(&self, _addr: u32) -> Option<u32> {
+        None
+    }
     /// The interrupt lines, one bit each, if any has changed since the last call. Asked before
     /// every instruction, so that a handler which clears its source is not entered twice.
     fn interrupts(&mut self) -> Option<u128> {

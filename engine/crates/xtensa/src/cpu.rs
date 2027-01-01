@@ -371,6 +371,9 @@ impl Cpu {
     #[inline(always)]
     fn fetch(&mut self, bus: &mut impl Bus) -> Result<u32, Trap> {
         let pc = self.pc;
+        if let Some(word) = bus.fetch_word(pc) {
+            return Ok(word & u32::MAX >> (32 - 8 * length(word as u8, &self.config)));
+        }
         let first = self.fetch_halfword(bus, pc & !1)?;
         let (mut word, mut have) = if pc & 1 == 0 { (first, 2) } else { (first >> 8, 1) };
         let length = length(word as u8, &self.config);

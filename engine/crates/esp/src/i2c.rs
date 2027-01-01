@@ -10,7 +10,7 @@ use crate::pins::Pins;
 use crate::reg::{Field, Regs};
 use crate::regs::*;
 use crate::sys::{periods, Model, Source, Sys};
-use silicon::chip::Severity;
+use silicon::chip::{I2cAnswer, I2cRow, I2cWires, Severity};
 use silicon::time::Ps;
 use std::collections::VecDeque;
 
@@ -63,6 +63,10 @@ enum Phase {
     StartHold,
     StopSetup,
     StopHold,
+    /// Whole bytes wait since this moment for the board to say how they fare, and then go over
+    /// the wires. SCL is low.
+    Asked(Ps),
+    Row(I2cAnswer),
 }
 
 /// The target side: what has gone by since the last start condition.
@@ -106,6 +110,11 @@ pub struct I2c {
     at: u32,
     left: u32,
     last_ack: bool,
+    /// When SCL fell last after a data pulse, and what the last two clocks lasted.
+    fell_at: Ps,
+    clock: [Ps; 2],
+    /// Bytes handed over, as they were in the FIFO.
+    row: Vec<u8>,
     /// Levels of SCL and SDA when last looked at.
     lines: [bool; 2],
     /// A start was seen on the lines and no stop yet.
@@ -170,6 +179,9 @@ impl I2c {
             at: 0,
             left: 0,
             last_ack: false,
+            fell_at: 0,
+            clock: [0; 2],
+            row: Vec::new(),
             lines: [true; 2],
             busy: false,
             target: Target::default(),
@@ -337,13 +349,93 @@ impl I2c {
         if self.left == 0 {
             return self.finish(s, p);
         }
+        if self.hand_over(s, p) {
+            return;
+        }
         let Some(byte) = self.tx.pop_front() else {
             self.phase = Phase::Starved;
             return;
         };
-        let reversed = self.registers.on(I2C_CTR_REG, I2C_TX_LSB_FIRST);
-        let byte = if reversed { byte.reverse_bits() } else { byte };
+        let byte = self.on_wire(byte);
         self.pulse(s, What::Write(byte, 0));
+    }
+
+    fn on_wire(&self, byte: u8) -> u8 {
+        let reversed = self.registers.on(I2C_CTR_REG, I2C_TX_LSB_FIRST);
+        if reversed {
+            byte.reverse_bits()
+        } else {
+            byte
+        }
+    }
+
+    /// Hands the bytes that are ready to the board, all at once, if nobody could tell. The byte
+    /// before them went over the wires edge by edge and was acknowledged: so a target is there,
+    /// the levels are good, and it is known what a clock lasts with the slopes of this bus.
+    fn hand_over(&mut self, s: &mut Sys, p: &mut Pins) -> bool {
+        let command = self.registers[I2C_COMD0_REG + 4 * self.at];
+        let check = command >> 8 & 1 != 0;
+        let [before, last] = self.clock;
+        // The same twice: nobody stretches it.
+        let steady = last > 0 && before.abs_diff(last) <= last / 50;
+        let refusal_wanted = check && command >> 9 & 1 != 0;
+        if !steady || !self.last_ack || s.now != self.fell_at || refusal_wanted || self.tx.is_empty() {
+            return false;
+        }
+        let Some(wires) = p.passing_i2c(s, self.scl, self.sda) else {
+            return false;
+        };
+        let count = self.tx.len().min(self.left as usize);
+        self.row = self.tx.drain(..count).collect();
+        let bytes = self.row.iter().map(|&byte| self.on_wire(byte)).collect();
+        self.phase = Phase::Asked(s.now);
+        s.ask(I2cRow {
+            t: s.now,
+            wires,
+            bytes,
+            clock: last,
+            check,
+        });
+        true
+    }
+
+    /// The board says how the row fares.
+    pub fn answer(&mut self, s: &mut Sys, p: &mut Pins, wires: I2cWires, answer: Option<I2cAnswer>) {
+        let Phase::Asked(since) = self.phase else { return };
+        if p.passing_i2c(s, self.scl, self.sda).is_some_and(|own| own != wires) {
+            return;
+        }
+        let taken = answer.map_or(0, |answer| answer.taken);
+        for byte in self.row.drain(..).skip(taken).rev() {
+            self.tx.push_front(byte);
+        }
+        match answer {
+            Some(answer) if taken > 0 => {
+                self.phase = Phase::Row(answer);
+                s.at(self.deadline, since + 9 * taken as Ps * self.clock[1]);
+            }
+            _ => {
+                let byte = self.tx.pop_front().expect("a row has bytes");
+                let byte = self.on_wire(byte);
+                self.pulse(s, What::Write(byte, 0));
+            }
+        }
+    }
+
+    /// The last clock of a row is over: all is as after the same bytes edge by edge.
+    fn row_over(&mut self, s: &mut Sys, p: &mut Pins, answer: I2cAnswer) {
+        self.fell_at = s.now;
+        self.last_ack = answer.acknowledged;
+        self.raw |= BYTE;
+        let check = self.registers[I2C_COMD0_REG + 4 * self.at] >> 8 & 1 != 0;
+        self.left -= answer.taken as u32;
+        if check && !answer.acknowledged {
+            // The command stands at the byte that was refused.
+            self.left += 1;
+            self.raw |= NACK;
+            return self.pulse(s, What::Stop(true));
+        }
+        self.write_byte(s, p);
     }
 
     /// The level the master gives SDA during the pulse.
@@ -396,6 +488,8 @@ impl I2c {
     /// The high time of a data pulse is over.
     fn fell(&mut self, s: &mut Sys, p: &mut Pins) {
         p.set(s, self.scl, false);
+        self.clock = [self.clock[1], s.now - self.fell_at];
+        self.fell_at = s.now;
         match self.what {
             What::Write(byte, bit) if bit < 8 => self.pulse(s, What::Write(byte, bit + 1)),
             What::Write(..) => {
@@ -486,7 +580,8 @@ impl I2c {
                     self.phase = Phase::Idle;
                 }
             }
-            Phase::Idle | Phase::Held | Phase::Starved => {}
+            Phase::Row(answer) => self.row_over(s, p, answer),
+            Phase::Idle | Phase::Held | Phase::Starved | Phase::Asked(_) => {}
         }
         self.interrupt(s);
     }
